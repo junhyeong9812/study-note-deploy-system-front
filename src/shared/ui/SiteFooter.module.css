@@ -1,0 +1,32 @@
+/* 모든 화면의 푸터 — 고지와 내 기록 지우기. 색은 기존 토큰만. */
+.footer {
+  border-top: 1px solid var(--line);
+  padding: var(--space-4) var(--space-6);
+  display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2);
+  color: var(--muted); font-size: var(--text-sm);
+}
+.notice { max-width: var(--reading-width); }
+.button {
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--bg); color: var(--fg); cursor: pointer;
+  padding: var(--space-1) var(--space-3); font-size: var(--text-sm); line-height: 1.4;
+}
+.button:disabled { cursor: default; color: var(--muted); }
+
+.confirmation {
+  display: flex; flex-direction: column; gap: var(--space-2);
+  padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md);
+  background: var(--code-bg); color: var(--fg);
+}
+.actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.message { color: var(--fg); }
+
+/* 실패 알림 — 왼쪽의 굵은 테두리(색만으로 뜻을 전하지 않게 글이 함께 있다) */
+.alert {
+  border-left: 4px solid var(--accent); background: var(--accent-bg); color: var(--fg);
+  padding: var(--space-2) var(--space-3);
+}
+
+@media (max-width: 719px) {
+  .footer { padding: var(--space-4); }
+}

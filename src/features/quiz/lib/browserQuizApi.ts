@@ -2,7 +2,7 @@ import type { QuizApi, QuizApiResponse } from "./quizFlow";
 
 /** front 의 퀴즈 경로를 부르고 상태 코드와 읽은 본문을 돌려준다 — 2xx 가 아니어도 던지지 않는다(JSON 이 아닌 본문은 null).
  *  fetch 가 거절하면 그대로 던진다(`runQuizEffect` 가 503 사건으로 바꾼다). 같은 출처라 방문자 쿠키는 브라우저가 싣는다. */
-async function callQuizRoute(path: string, init?: RequestInit): Promise<QuizApiResponse> {
+export async function callQuizRoute(path: string, init?: RequestInit): Promise<QuizApiResponse> {
   const response = await fetch(path, init);
   const text = await response.text();
   let body: unknown = null;

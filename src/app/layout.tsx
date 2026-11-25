@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import "./globals.css";
 import { THEME_BOOT_SCRIPT } from "@/shared/lib/theme";
+import SiteFooter from "@/shared/ui/SiteFooter";
 
 export const metadata = {
   title: "study-note",
@@ -14,7 +15,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        <SiteFooter />
+      </body>
     </html>
   );
 }

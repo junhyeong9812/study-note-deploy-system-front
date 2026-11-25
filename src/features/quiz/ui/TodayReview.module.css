@@ -1,0 +1,12 @@
+/* 첫 화면의 오늘 복습할 것 — README 앞의 한 칸. 색은 기존 토큰만. */
+.review {
+  margin-bottom: var(--space-6); padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line); border-radius: var(--radius-md);
+}
+.heading { font-size: var(--text-md); margin-bottom: var(--space-2); }
+.topics { list-style: none; display: grid; gap: var(--space-1); }
+.topic { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-3); min-width: 0; }
+.topic a { overflow-wrap: anywhere; }
+.count { color: var(--muted); font-size: var(--text-sm); white-space: nowrap; }
+.quiet { color: var(--muted); font-size: var(--text-sm); }
+.quiet + .quiet, .topics + .quiet { margin-top: var(--space-2); }
