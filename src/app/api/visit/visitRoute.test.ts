@@ -16,15 +16,22 @@ import { parseObserveVisit } from "@/features/visit/lib/observeVisitParser.testi
  * - 요청: 본문은 JSON `{ "path": string, "referrer_host"?: string }`(그 밖의 칸은 무시), 매체 종류 `text/plain`(인자 무관) · `application/json` 만,
  *   본문 4096 바이트까지(넘으면 버림 · 그 너머를 읽지 않음), 본문 읽기는 1초까지.
  * - 환경 변수: `VISITS_REDIS_URL`(없으면 기록하지 않음) · `VISITS_STREAM`(기본 `visits`) · `VISITS_TRUSTED_PROXIES`(쉼표로 가른 주소 — 엣지).
- *   믿는 프록시 목록에서 주소 꼴이 아닌 값은 버리고, 남은 것이 없으면(없음 · 빈 글자 · 쉼표와 빈칸뿐 · 오타뿐) 기록을 끈다 —
- *   Redis 클라이언트를 만들지 않고, 프로세스에서 한 번만 `log(…, "visit recording off: VISITS_TRUSTED_PROXIES is empty", "warning")`.
+ *   믿는 프록시 목록의 항목은 주소 또는 CIDR(`198.51.100.0/24` · `2001:db8::/32`). 글자가 아니라 주소로 비교한다
+ *   (대소문자 · 0 을 줄이거나 풀어 쓴 IPv6 · `::ffff:` 로 싼 IPv4 는 같은 주소). 꼴이 틀린 항목은 버리고 뜬 뒤 첫 요청에서 한 번
+ *   `log(…, "visit trusted proxies ignored: <수> invalid", "warning")`(값은 싣지 않는다 · 빈 항목은 세지 않는다).
+ *   남은 것이 없으면 기록을 끈다 — Redis 클라이언트를 만들지 않고, 뜬 뒤 첫 요청에서 한 번 `log(…, "visit recording off: VISITS_TRUSTED_PROXIES is empty", "warning")`.
+ *   `VISITS_REDIS_URL` 이 없어도 같다 — 첫 요청에서 한 번 `log(…, "visit recording off: VISITS_REDIS_URL is empty", "warning")`.
+ *   줄의 차례: REDIS_URL 꺼짐 → 믿는 프록시 무시 → 믿는 프록시 꺼짐(해당하는 것만, 각각 프로세스에서 한 번).
  * - 항목: `XADD <stream> MAXLEN ~ 50000 * v 1 path … screen … [referrer_host …] device … visitor … ip …`.
  * - 주소: `X-Forwarded-For` 를 오른쪽부터 읽어 믿는 프록시(VISITS_TRUSTED_PROXIES)를 건너뛴 첫 칸. 없거나 주소 꼴이 아니면 버림.
  * - 구분값: sha256_hex(소금 + "|" + 주소 + "|" + 기기). 소금 = Redis 열쇠 `visits:salt:<서울 날짜 YYYY-MM-DD>` 의 값(16진 32자 이상),
- *   `SET <열쇠> <소금> PX <다음 서울 자정까지 남은 ms> NX` 로 만든다(`EXAT` · `PXAT` 는 쓰지 않는다 — Redis 6.2 미만에서 오류).
+ *   먼저 `GET` 하고, 없을 때만 `SET <열쇠> <소금> PX <다음 서울 자정까지 남은 ms> NX` 뒤 다시 `GET`(차례 GET → SET → GET).
+ *   `EXAT` · `PXAT` 는 쓰지 않는다(Redis 6.2 미만에서 오류).
  * - 속도 제한: 주소마다 60초 창에 30번. 넘으면 조용히 버림.
  * - 출처: `Sec-Fetch-Site` 가 same-origin 이거나 없을 때만 기록.
- * - 실패: `log(requestId, "visit record failed: <salt_unavailable|stream_write_failed> n=<지난 줄 뒤로 센 수>", "warning")` — 60초에 한 줄까지.
+ * - 실패: `log(requestId, "visit record failed: <salt_unavailable|stream_write_failed> n=<수>", "warning")` — 종류마다 따로.
+ *   창이 닫혀 있을 때의 실패는 곧바로 `n=1` 을 내고 60초 창을 연다. 창 안의 실패는 모아 두었다가 창이 끝날 때(타이머 — `unref`)
+ *   모인 것이 있으면 `n=<모인 수>` 한 줄을 내고 창을 다시 연다. 모인 것이 없으면 창을 닫는다(더 내지 않는다).
  * - Redis 클라이언트: `new Redis(VISITS_REDIS_URL, { commandTimeout ≤ 500, connectTimeout ≤ 500, maxRetriesPerRequest: 0, … })`, error 사건을 받는다.
  */
 
@@ -157,6 +164,8 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  vi.unstubAllGlobals();   // 가짜 setTimeout 을 감싼 것을 먼저 떼고(떼면 감쌀 때의 가짜로 돌아간다) 그다음 진짜 시계로
+  vi.useRealTimers();
   await settle(20);
   process.off("unhandledRejection", onUnhandled);
   expect(unhandled, "처리되지 않은 거절이 있다").toEqual([]);
@@ -288,6 +297,12 @@ describe("경로 — 사이트의 경로 꼴만 · 관측 서버가 버릴 것�
     [`/wiki/${hangul506}`, `/wiki/${hangul506}`],                                  // 512 자(UTF-16)
     [`/wiki/${"가".repeat(503)} `, `/wiki/${"가".repeat(503)}%20`],                 // %20 을 붙인 뒤 512
     [`/wiki/${"😀".repeat(253)}`, `/wiki/${"😀".repeat(253)}`],                     // 보충 평면 글자는 하나가 2 — 512
+    ["/wiki/100%25", "/wiki/100%25"],                                              // 풀면 "100%" — 구분자가 아니다
+    ["/wiki/100%25ab", "/wiki/100%25ab"],
+    ["/wiki/%253", "/wiki/%253"],                                                  // 풀면 "%3" — 두 자리가 아니다
+    ["/wiki/%253G", "/wiki/%253G"],                                                // 풀면 "%3G" — 16진이 아니다
+    ["/wiki/%25%33", "/wiki/%253"],
+    ["/wiki/a%252Fb", "/wiki/a%252Fb"],                                            // 풀면 "%2F" — 막는 구분자는 ? # ; 셋
   ])("받는다: %j → %j", async (path, stored) => {
     const route = await loadVisitRoute();
     await post(route, visitRequest({ json: { path } }));
@@ -323,6 +338,14 @@ describe("경로 — 사이트의 경로 꼴만 · 관측 서버가 버릴 것�
     ["풀면 물음표", "/wiki/a%3Fb"],
     ["풀면 샵", "/wiki/a%23b"],
     ["풀면 쌍반점", "/wiki/a%3Bb"],
+    ["두 번 인코딩한 물음표와 검색어", "/wiki/%253Fq%253Dx"],
+    ["두 번 인코딩한 샵", "/wiki/a%2523b"],
+    ["두 번 인코딩한 쌍반점", "/wiki/a%253Bb"],
+    ["두 번 인코딩한 물음표(소문자)", "/wiki/a%253fb"],
+    ["두 번 인코딩한 쌍반점(소문자)", "/wiki/a%253bb"],
+    ["끝에 두 번 인코딩한 샵", "/wiki/a%2523"],
+    ["자리 수를 인코딩해 풀면 %3F", "/wiki/%25%33F"],
+    ["자리 수를 인코딩해 풀면 %23", "/wiki/a%25%32%33b"],
     ["API 경로", "/api/visit"],
     ["정적 파일", "/_next/static/chunks/main.js"],
     ["어드민", "/admin"],
@@ -478,15 +501,84 @@ describe("주소 — X-Forwarded-For 를 오른쪽부터, 믿는 프록시(엣�
 });
 
 // =====================================================================================
+describe("믿는 프록시 — 글자가 아니라 주소로 비교 · CIDR", () => {
+  const V6_EDGE = "2001:db8::1";
+  it.each([
+    ["IPv6 대문자", `${VISITOR_ADDRESS}, 2001:DB8::1`, V6_EDGE, VISITOR_ADDRESS],
+    ["IPv6 0 을 풀어 씀", `${VISITOR_ADDRESS}, 2001:db8:0:0:0:0:0:1`, V6_EDGE, VISITOR_ADDRESS],
+    ["IPv6 앞자리 0", `${VISITOR_ADDRESS}, 2001:0db8::0001`, V6_EDGE, VISITOR_ADDRESS],
+    ["IPv6 모두 풀어 쓴 대문자", `${VISITOR_ADDRESS}, 2001:0DB8:0000:0000:0000:0000:0000:0001`, V6_EDGE, VISITOR_ADDRESS],
+    ["IPv6 다른 곳을 줄임", `${VISITOR_ADDRESS}, 2001:db8:0:0::0:1`, V6_EDGE, VISITOR_ADDRESS],
+    ["목록이 대문자 · 칸이 소문자", `${VISITOR_ADDRESS}, 2001:db8::1`, "2001:DB8:0:0:0:0:0:1", VISITOR_ADDRESS],
+    ["IPv4 를 ::ffff: 로 싼 칸", `${VISITOR_ADDRESS}, ::ffff:${EDGE}`, EDGE, VISITOR_ADDRESS],
+    ["::FFFF: 대문자", `${VISITOR_ADDRESS}, ::FFFF:${EDGE}`, EDGE, VISITOR_ADDRESS],
+    ["::ffff: 16진 꼴(c633:640a = 198.51.100.10)", `${VISITOR_ADDRESS}, ::ffff:c633:640a`, EDGE, VISITOR_ADDRESS],
+    ["목록이 ::ffff: 꼴 · 칸이 IPv4", `${VISITOR_ADDRESS}, ${EDGE}`, `::ffff:${EDGE}`, VISITOR_ADDRESS],
+    ["IPv4 CIDR 안", `${VISITOR_ADDRESS}, 198.51.100.77`, "198.51.100.0/24", VISITOR_ADDRESS],
+    ["IPv4 CIDR 안의 둘을 건너뜀", `6.6.6.6, ${VISITOR_ADDRESS}, 198.51.100.5, 198.51.100.77`, "198.51.100.0/24", VISITOR_ADDRESS],
+    ["IPv4 CIDR 밖은 방문자", `${VISITOR_ADDRESS}, 198.51.101.1`, "198.51.100.0/24", "198.51.101.1"],
+    ["IPv4 CIDR 안 · ::ffff: 꼴", `${VISITOR_ADDRESS}, ::ffff:198.51.100.200`, "198.51.100.0/24", VISITOR_ADDRESS],
+    ["IPv6 CIDR 안", `${VISITOR_ADDRESS}, 2001:db8:ffff::9`, "2001:db8::/32", VISITOR_ADDRESS],
+    ["IPv6 CIDR 밖은 방문자", `${VISITOR_ADDRESS}, 2001:db9::1`, "2001:db8::/32", "2001:db9::1"],
+    ["IPv4 /32 — 그 주소", `${VISITOR_ADDRESS}, ${EDGE}`, `${EDGE}/32`, VISITOR_ADDRESS],
+    ["IPv4 /32 — 이웃 주소는 방문자", `${VISITOR_ADDRESS}, 198.51.100.11`, `${EDGE}/32`, "198.51.100.11"],
+    ["IPv6 /128 — 그 주소(다른 표기)", `${VISITOR_ADDRESS}, 2001:DB8::1`, "2001:db8::1/128", VISITOR_ADDRESS],
+    ["IPv6 /128 — 이웃 주소는 방문자", `${VISITOR_ADDRESS}, 2001:db8::2`, "2001:db8::1/128", "2001:db8::2"],
+    ["주소와 CIDR 을 섞은 목록", `${VISITOR_ADDRESS}, 2001:db8:1::5, 172.18.0.1`, "172.16.0.0/12, 2001:db8::/32", VISITOR_ADDRESS],
+    ["싣는 주소는 받은 글자 그대로(정규화하지 않는다)", `2001:0DB8::0007, ${EDGE}`, EDGE, "2001:0DB8::0007"],
+  ])("%s", async (_label, forwardedFor, trusted, address) => {
+    const route = await loadVisitRoute({ VISITS_TRUSTED_PROXIES: trusted });
+    await post(route, visitRequest({ forwardedFor }));
+    const [entry] = await waitForXadds(1);
+    expect(entry.fields.ip).toBe(address);
+    expect(entry.fields.visitor).toBe(expectedVisitor(TODAY_SALT_KEY, address, "desktop"));
+  });
+
+  it("CIDR 안의 칸뿐이면(건너뛰고 나니 없음) 기록하지 않는다", async () => {
+    const route = await loadVisitRoute({ VISITS_TRUSTED_PROXIES: "198.51.100.0/24" });
+    await post(route, visitRequest({ forwardedFor: "198.51.100.5, 198.51.100.77" }));
+    await settle();
+    expect(recordedXadds()).toEqual([]);
+  });
+
+  const IGNORED = (count: number) => `visit trusted proxies ignored: ${count} invalid`;
+  it.each([
+    ["오타 · 틀린 자릿수", `edge-typo, 198.51.100.0/33, ${EDGE}`, 2],
+    ["IPv6 /129 · 글자 자릿수 · 빈 자릿수 · 주소 없는 자릿수", `2001:db8::/129, 198.51.100.0/abc, 198.51.100.0/, /24, ${EDGE}`, 4],
+    ["대괄호 · 범위 밖 IPv4", `[2001:db8::1], 198.51.100.300, ${EDGE}`, 2],
+  ])("꼴이 틀린 항목(%s)은 버리고 수만 한 번 알린다 — 남은 엣지로 기록은 계속", async (_label, trusted, count) => {
+    const route = await loadVisitRoute({ VISITS_TRUSTED_PROXIES: trusted });
+    await settle();
+    expect(logCalls, "모듈을 올릴 때 찍었다(첫 요청에서 한 번)").toEqual([]);
+    for (const visitor of ["203.0.113.7", "203.0.113.8", "203.0.113.9"]) await post(route, visitRequest({ forwardedFor: `6.6.6.6, ${visitor}, ${EDGE}` }));
+    const entries = await waitForXadds(3);
+    expect(entries.map((entry) => entry.fields.ip)).toEqual(["203.0.113.7", "203.0.113.8", "203.0.113.9"]);
+    await settle();
+    expect(logCalls.map((call) => [call[1], call[2]])).toEqual([[IGNORED(count), "warning"]]);
+    for (const secret of ["edge-typo", "/33", "/129", "abc", "198.51.100.300", EDGE]) expect(everythingWritten()).not.toContain(secret);
+  });
+
+  it("빈 항목(쉼표 사이의 빈칸)은 틀린 항목으로 세지 않는다 — 알리지 않는다", async () => {
+    const route = await loadVisitRoute({ VISITS_TRUSTED_PROXIES: ` , ${EDGE}, ` });
+    await post(route);
+    await waitForXadds(1);
+    await settle();
+    expect(logCalls).toEqual([]);
+  });
+});
+
+// =====================================================================================
 describe("믿는 프록시가 비면 기록을 끈다 — 엣지의 주소 하나로 조용히 세지 않는다", () => {
   const OFF_LINE = "visit recording off: VISITS_TRUSTED_PROXIES is empty";
   it.each([
     ["없음", undefined],
     ["빈 글자", ""],
     ["쉼표와 빈칸뿐", " , ,"],
-    ["주소 꼴이 아닌 값뿐(오타)", "edge-typo, 198.51.100.300, [198.51.100.10]"],
-  ])("%s → Redis 를 만들지도 부르지도 않고 같은 204, 꺼짐 로그는 프로세스에서 한 번", async (_label, trusted) => {
+    ["주소 꼴이 아닌 값뿐(오타 · 틀린 CIDR)", "edge-typo, 198.51.100.300, [198.51.100.10], 198.51.100.0/33"],
+  ])("%s → Redis 를 만들지도 부르지도 않고 같은 204, 꺼짐 로그는 뜬 뒤 첫 요청에서 한 번", async (label, trusted) => {
     const route = await loadVisitRoute({ VISITS_TRUSTED_PROXIES: trusted });
+    await settle();
+    expect(logCalls, "모듈을 올릴 때 찍었다(첫 요청에서 한 번)").toEqual([]);
     for (const forwardedFor of [`${VISITOR_ADDRESS}, ${EDGE}`, `203.0.113.8, ${EDGE}`, "192.0.2.50"]) {
       const response = await post(route, visitRequest({ forwardedFor }));
       expect(await responseShape(response)).toEqual(QUIET_ACCEPT);
@@ -494,7 +586,10 @@ describe("믿는 프록시가 비면 기록을 끈다 — 엣지의 주소 하�
     await settle();
     expect(fakeRedisState().instances, "Redis 클라이언트를 만들었다").toEqual([]);
     expect(fakeRedisState().commands).toEqual([]);
-    expect(logCalls.map((call) => [call[1], call[2]])).toEqual([[OFF_LINE, "warning"]]);
+    const expected = label.startsWith("주소 꼴이 아닌")
+      ? [["visit trusted proxies ignored: 4 invalid", "warning"], [OFF_LINE, "warning"]]
+      : [[OFF_LINE, "warning"]];
+    expect(logCalls.map((call) => [call[1], call[2]])).toEqual(expected);
     expect(everythingWritten()).not.toContain(VISITOR_ADDRESS);
     expect(everythingWritten()).not.toContain("edge-typo");
   });
@@ -515,6 +610,36 @@ describe("그날의 구분값 — 소금은 Redis 에 서울 날짜마다 하나
     expect(sets.every((args) => args.includes("NX")), "소금을 SET NX 없이 썼다(다른 자리의 소금을 덮을 수 있다)").toBe(true);
     expect(sets.every((args) => args.includes("PX")), "소금의 만료를 PX(남은 밀리초)로 주지 않았다").toBe(true);
     expect(sets.some((args) => args.includes("PXAT") || args.includes("EXAT")), "PXAT · EXAT 는 Redis 6.2 미만에서 오류다").toBe(false);
+  });
+
+  it("소금이 없으면 GET → SET(PX · NX) → GET 차례로 만든다", async () => {
+    const route = await loadVisitRoute();
+    await post(route);
+    await waitForXadds(1);
+    const saltCommands = fakeRedisState().commands.filter((command) => command.name !== "xadd").map((command) => `${command.name} ${command.args[0]}`);
+    expect(saltCommands).toEqual([`get ${TODAY_SALT_KEY}`, `set ${TODAY_SALT_KEY}`, `get ${TODAY_SALT_KEY}`]);
+  });
+
+  it("소금이 이미 있으면 SET 을 부르지 않는다 — GET 만 하고 그 소금으로 싣는다", async () => {
+    const presetSalt = "ab".repeat(32);
+    fakeRedisState().strings.set(TODAY_SALT_KEY, { value: presetSalt, expiresAtMs: NEXT_SEOUL_MIDNIGHT_MS });
+    const route = await loadVisitRoute();
+    await post(route);
+    const [entry] = await waitForXadds(1);
+    expect(entry.fields.visitor).toBe(sha256Hex(`${presetSalt}|${VISITOR_ADDRESS}|desktop`));
+    expect(fakeRedisState().commands.filter((command) => command.name !== "xadd").map((command) => command.name)).toEqual(["get"]);
+  });
+
+  it("SET 이 거절돼도(메모리 초과) 소금이 이미 있으면 기록된다 — salt_unavailable 로 세지 않는다", async () => {
+    const presetSalt = "cd".repeat(32);
+    fakeRedisState().strings.set(TODAY_SALT_KEY, { value: presetSalt, expiresAtMs: NEXT_SEOUL_MIDNIGHT_MS });
+    fakeRedisState().overrides.set = () => Promise.reject(new Error("OOM command not allowed when used memory > 'maxmemory'"));
+    const route = await loadVisitRoute();
+    await post(route);
+    const [entry] = await waitForXadds(1);
+    expect(entry.fields.visitor).toBe(sha256Hex(`${presetSalt}|${VISITOR_ADDRESS}|desktop`));
+    await settle();
+    expect(logCalls).toEqual([]);
   });
 
   it("다시 뜬 front(모듈을 새로 올림)도 같은 날이면 같은 구분값이다 — 소금은 한 번만 만든다", async () => {
@@ -758,27 +883,87 @@ describe("실패는 화면을 막지 않는다 — 같은 응답 · 빠르게 ·
     }
   });
 
-  it("실패가 쏟아져도 로그는 60초에 한 줄 — 다음 줄이 그 사이에 센 수를 싣는다", async () => {
+  /** 이 묶음은 setTimeout 까지 가짜로 — 창이 끝나는 타이머를 시계로 민다. settle() 대신 flush() */
+  function fakeAllTimers() {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    vi.setSystemTime(new Date(NOW));
+    const created: { delay: number; handle: { hasRef?: () => boolean } }[] = [];
+    const fakeSetTimeout = globalThis.setTimeout;
+    vi.stubGlobal("setTimeout", ((callback: () => void, delay?: number, ...rest: unknown[]) => {
+      const handle = fakeSetTimeout(callback, delay, ...rest) as unknown as { hasRef?: () => boolean };
+      created.push({ delay: delay ?? 0, handle });
+      return handle;
+    }) as unknown as typeof setTimeout);
+    return created;
+  }
+  const flush = () => vi.advanceTimersByTimeAsync(1);
+  const failureLines = () => logCalls.map((call) => call[1]);
+
+  it("창 안의 실패는 창이 끝날 때 한 줄로 나온다 — 그 뒤 실패가 없으면 더 나오지 않는다(타이머는 프로세스를 붙잡지 않는다)", async () => {
+    const created = fakeAllTimers();
     const route = await loadVisitRoute();
+    fakeRedisState().overrides.xadd = () => Promise.reject(new Error("LOADING"));
     await post(route);
     await waitForXadds(1);
+    await flush();
+    expect(failureLines()).toEqual(["visit record failed: stream_write_failed n=1"]);
+    for (let index = 0; index < 5; index += 1) await post(route, visitRequest({ forwardedFor: `198.18.0.${index}, ${EDGE}` }));
+    await waitForXadds(6);
+    await flush();
+    await vi.advanceTimersByTimeAsync(50_000);
+    expect(failureLines(), "창이 끝나기 전에 냈다").toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(10_100);
+    expect(failureLines()).toEqual(["visit record failed: stream_write_failed n=1", "visit record failed: stream_write_failed n=5"]);
+    await vi.advanceTimersByTimeAsync(5 * FAILURE_LOG_INTERVAL_MS);
+    expect(failureLines(), "실패가 없는데 줄이 더 나왔다").toHaveLength(2);
+    const windowTimers = created.filter((timer) => timer.delay > 1000);
+    expect(windowTimers.length, "창을 닫는 타이머가 없다").toBeGreaterThan(0);
+    for (const timer of windowTimers) if (typeof timer.handle.hasRef === "function") expect(timer.handle.hasRef(), "타이머가 프로세스를 붙잡는다(unref 없음)").toBe(false);
+  });
+
+  it("창이 닫힌 뒤의 실패는 다시 곧바로 n=1 이다", async () => {
+    fakeAllTimers();
+    const route = await loadVisitRoute();
+    fakeRedisState().overrides.xadd = () => Promise.reject(new Error("LOADING"));
+    await post(route);
+    await waitForXadds(1);
+    await vi.advanceTimersByTimeAsync(3 * FAILURE_LOG_INTERVAL_MS);
+    await post(route, visitRequest({ forwardedFor: `198.18.1.1, ${EDGE}` }));
+    await waitForXadds(2);
+    await flush();
+    expect(failureLines()).toEqual(["visit record failed: stream_write_failed n=1", "visit record failed: stream_write_failed n=1"]);
+  });
+
+  it("실패가 쏟아져도 60초에 한 줄 — 창이 끝날 때마다 그 창의 수를 내고, 이어지는 창도 같다", async () => {
+    fakeAllTimers();
+    const route = await loadVisitRoute();
     fakeRedisState().overrides.xadd = () => Promise.reject(new Error("LOADING"));
     for (let index = 0; index < 100; index += 1) await post(route, visitRequest({ forwardedFor: `198.18.0.${index}, ${EDGE}` }));
-    await waitForXadds(101);
-    await settle();
-    expect(logCalls.map((call) => call[1])).toEqual(["visit record failed: stream_write_failed n=1"]);
-    // vi.waitFor 가 가짜 시계를 조금씩 민다 — 첫 줄의 시각(지금 이전)에서 재지 않고 지금에서 잰다
-    const afterBurst = Date.now();
-    vi.setSystemTime(new Date(afterBurst + FAILURE_LOG_INTERVAL_MS / 2));
-    await post(route, visitRequest({ forwardedFor: `198.18.1.1, ${EDGE}` }));
-    await waitForXadds(102);
-    await settle();
-    expect(logCalls).toHaveLength(1);
-    vi.setSystemTime(new Date(afterBurst + FAILURE_LOG_INTERVAL_MS));
-    await post(route, visitRequest({ forwardedFor: `198.18.1.2, ${EDGE}` }));
+    await waitForXadds(100);
+    await flush();
+    expect(failureLines()).toEqual(["visit record failed: stream_write_failed n=1"]);
+    await vi.advanceTimersByTimeAsync(FAILURE_LOG_INTERVAL_MS + 100);
+    expect(failureLines()).toEqual(["visit record failed: stream_write_failed n=1", "visit record failed: stream_write_failed n=99"]);
+    for (let index = 0; index < 3; index += 1) await post(route, visitRequest({ forwardedFor: `198.18.2.${index}, ${EDGE}` }));
     await waitForXadds(103);
-    await vi.waitFor(() => expect(logCalls).toHaveLength(2), { timeout: 2000, interval: 5 });
-    expect(logCalls[1][1]).toBe("visit record failed: stream_write_failed n=101");
+    await flush();
+    expect(failureLines(), "이어지는 창 안에서 곧바로 냈다").toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(FAILURE_LOG_INTERVAL_MS + 100);
+    expect(failureLines().slice(2)).toEqual(["visit record failed: stream_write_failed n=3"]);
+  });
+
+  it("종류마다 따로 센다 — 소금 실패의 창 안에서도 스트림 실패는 곧바로 n=1", async () => {
+    fakeAllTimers();
+    const route = await loadVisitRoute();
+    fakeRedisState().overrides.get = () => Promise.reject(new Error("LOADING"));
+    await post(route);
+    await vi.waitFor(() => expect(logCalls).toHaveLength(1), { timeout: 2000, interval: 5 });
+    fakeRedisState().overrides.get = undefined;
+    fakeRedisState().overrides.xadd = () => Promise.reject(new Error("LOADING"));
+    await post(route, visitRequest({ forwardedFor: `203.0.113.8, ${EDGE}` }));
+    await waitForXadds(1);
+    await flush();
+    expect(failureLines()).toEqual(["visit record failed: salt_unavailable n=1", "visit record failed: stream_write_failed n=1"]);
   });
 
   it("Redis 클라이언트의 error 사건이 와도 던지지 않고, 그 글을 찍지 않는다", async () => {
@@ -809,13 +994,28 @@ describe("실패는 화면을 막지 않는다 — 같은 응답 · 빠르게 ·
     expect(fakeRedisState().instances, "방문마다 클라이언트를 새로 만든다").toHaveLength(1);
   });
 
-  it("VISITS_REDIS_URL 이 없으면 Redis 를 만들지 않고 기록하지 않는다 — 로그도 없다", async () => {
-    const route = await loadVisitRoute({ VISITS_REDIS_URL: undefined });
-    const response = await post(route);
-    expect(await responseShape(response)).toEqual(QUIET_ACCEPT);
+  it.each([["없음", undefined], ["빈 글자", ""]])("VISITS_REDIS_URL 이 %s 이면 Redis 를 만들지 않고 기록하지 않는다 — 뜬 뒤 첫 요청에서 한 번 알린다", async (_label, redisUrl) => {
+    const route = await loadVisitRoute({ VISITS_REDIS_URL: redisUrl });
+    await settle();
+    expect(logCalls, "모듈을 올릴 때 찍었다(첫 요청에서 한 번)").toEqual([]);
+    for (let index = 0; index < 3; index += 1) {
+      const response = await post(route, visitRequest({ forwardedFor: `203.0.113.${index}, ${EDGE}` }));
+      expect(await responseShape(response)).toEqual(QUIET_ACCEPT);
+    }
     await settle();
     expect(fakeRedisState().instances).toEqual([]);
-    expect(logCalls).toEqual([]);
+    expect(logCalls.map((call) => [call[1], call[2]])).toEqual([["visit recording off: VISITS_REDIS_URL is empty", "warning"]]);
+  });
+
+  it("VISITS_REDIS_URL 과 믿는 프록시가 둘 다 비면 두 줄(REDIS_URL 먼저) — 각각 한 번", async () => {
+    const route = await loadVisitRoute({ VISITS_REDIS_URL: undefined, VISITS_TRUSTED_PROXIES: undefined });
+    for (let index = 0; index < 3; index += 1) await post(route);
+    await settle();
+    expect(fakeRedisState().instances).toEqual([]);
+    expect(logCalls.map((call) => call[1])).toEqual([
+      "visit recording off: VISITS_REDIS_URL is empty",
+      "visit recording off: VISITS_TRUSTED_PROXIES is empty",
+    ]);
   });
 
   it("정상 기록에는 로그를 남기지 않는다(방문마다 주소가 지나가는 줄을 만들지 않는다)", async () => {
