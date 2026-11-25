@@ -42,3 +42,8 @@ services:
       # ci-cd agent 가 전환할 때 deploy/nginx/ 의 원본을 여기로 복사하고, 전환에 실패하면 이전 내용으로 되돌린다.
       - ./deploy/active:/etc/nginx:ro
     restart: unless-stopped
+    logging:   # 접속 기록(통신 규약 v1)이 표준 출력으로 가므로 크기를 묶는다 — 에이전트는 json-file 을 도커 API 로 읽는다
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
