@@ -38,7 +38,7 @@ function addressFamily(address: string): "ipv4" | "ipv6" {
   return isIP(address) === 4 ? "ipv4" : "ipv6";
 }
 
-/** 믿는 프록시 항목 하나 — 주소 또는 `주소/자릿수`(v4 ≤ 32 · v6 ≤ 128). 꼴이 틀리면 false(`addSubnet` 은 범위 밖에서 던지므로 먼저 거른다) */
+/** 믿는 프록시 항목 하나 — 주소 또는 `주소/자릿수`(1 이상 · 앞에 0 없음 · v4 ≤ 32 · v6 ≤ 128). 꼴이 틀리면 false(`addSubnet` 은 범위 밖에서 던지므로 먼저 거른다) */
 function addTrustedEntry(list: BlockList, entry: string): boolean {
   const parts = entry.split("/");
   if (parts.length > 2 || !isAddress(parts[0])) return false;
@@ -47,7 +47,7 @@ function addTrustedEntry(list: BlockList, entry: string): boolean {
     list.addAddress(parts[0], family);
     return true;
   }
-  if (!/^[0-9]{1,3}$/.test(parts[1])) return false;
+  if (!/^[1-9][0-9]{0,2}$/.test(parts[1])) return false;   // 0 · 앞에 0 이 붙은 자릿수는 틀린 항목(/0 은 모든 주소를 믿는다)
   const prefix = Number(parts[1]);
   if (prefix > (family === "ipv4" ? 32 : 128)) return false;
   list.addSubnet(parts[0], prefix, family);
