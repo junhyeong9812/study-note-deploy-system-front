@@ -16,7 +16,7 @@ import { parseObserveVisit } from "@/features/visit/lib/observeVisitParser.testi
  * - 요청: 본문은 JSON `{ "path": string, "referrer_host"?: string }`(그 밖의 칸은 무시), 매체 종류 `text/plain`(인자 무관) · `application/json` 만,
  *   본문 4096 바이트까지(넘으면 버림 · 그 너머를 읽지 않음), 본문 읽기는 1초까지.
  * - 환경 변수: `VISITS_REDIS_URL`(없으면 기록하지 않음) · `VISITS_STREAM`(기본 `visits`) · `VISITS_TRUSTED_PROXIES`(쉼표로 가른 주소 — 엣지).
- *   믿는 프록시 목록의 항목은 주소 또는 CIDR(`198.51.100.0/24` · `2001:db8::/32`). 글자가 아니라 주소로 비교한다
+ *   믿는 프록시 목록의 항목은 주소 또는 CIDR(`198.51.100.0/24` · `2001:db8::/32` — 자릿수는 0 이 아니고 앞에 0 이 붙지 않는 수: `/0` · `/024` 는 틀린 항목). 글자가 아니라 주소로 비교한다
  *   (대소문자 · 0 을 줄이거나 풀어 쓴 IPv6 · `::ffff:` 로 싼 IPv4 는 같은 주소). 꼴이 틀린 항목은 버리고 뜬 뒤 첫 요청에서 한 번
  *   `log(…, "visit trusted proxies ignored: <수> invalid", "warning")`(값은 싣지 않는다 · 빈 항목은 세지 않는다).
  *   남은 것이 없으면 기록을 끈다 — Redis 클라이언트를 만들지 않고, 뜬 뒤 첫 요청에서 한 번 `log(…, "visit recording off: VISITS_TRUSTED_PROXIES is empty", "warning")`.
@@ -526,6 +526,8 @@ describe("믿는 프록시 — 글자가 아니라 주소로 비교 · CIDR", ()
     ["IPv6 /128 — 이웃 주소는 방문자", `${VISITOR_ADDRESS}, 2001:db8::2`, "2001:db8::1/128", "2001:db8::2"],
     ["주소와 CIDR 을 섞은 목록", `${VISITOR_ADDRESS}, 2001:db8:1::5, 172.18.0.1`, "172.16.0.0/12, 2001:db8::/32", VISITOR_ADDRESS],
     ["싣는 주소는 받은 글자 그대로(정규화하지 않는다)", `2001:0DB8::0007, ${EDGE}`, EDGE, "2001:0DB8::0007"],
+    ["자릿수 /8 을 받는다", `${VISITOR_ADDRESS}, 198.51.100.77`, "198.0.0.0/8", VISITOR_ADDRESS],
+    ["자릿수 /1 을 받는다(대역 밖의 방문자는 그대로)", `10.1.2.3, ${EDGE}`, "128.0.0.0/1", "10.1.2.3"],
   ])("%s", async (_label, forwardedFor, trusted, address) => {
     const route = await loadVisitRoute({ VISITS_TRUSTED_PROXIES: trusted });
     await post(route, visitRequest({ forwardedFor }));
@@ -546,6 +548,7 @@ describe("믿는 프록시 — 글자가 아니라 주소로 비교 · CIDR", ()
     ["오타 · 틀린 자릿수", `edge-typo, 198.51.100.0/33, ${EDGE}`, 2],
     ["IPv6 /129 · 글자 자릿수 · 빈 자릿수 · 주소 없는 자릿수", `2001:db8::/129, 198.51.100.0/abc, 198.51.100.0/, /24, ${EDGE}`, 4],
     ["대괄호 · 범위 밖 IPv4", `[2001:db8::1], 198.51.100.300, ${EDGE}`, 2],
+    ["자릿수 0 · 앞에 0 이 붙은 자릿수", `192.0.2.1/024, 198.51.100.0/00, 198.51.100.0/032, 2001:db8::/0, 0.0.0.0/0, ${EDGE}`, 5],
   ])("꼴이 틀린 항목(%s)은 버리고 수만 한 번 알린다 — 남은 엣지로 기록은 계속", async (_label, trusted, count) => {
     const route = await loadVisitRoute({ VISITS_TRUSTED_PROXIES: trusted });
     await settle();
@@ -556,6 +559,24 @@ describe("믿는 프록시 — 글자가 아니라 주소로 비교 · CIDR", ()
     await settle();
     expect(logCalls.map((call) => [call[1], call[2]])).toEqual([[IGNORED(count), "warning"]]);
     for (const secret of ["edge-typo", "/33", "/129", "abc", "198.51.100.300", EDGE]) expect(everythingWritten()).not.toContain(secret);
+  });
+
+  it("0.0.0.0/0 만 있는 목록은 틀린 항목 하나 — 무시 한 줄과 꺼짐 한 줄, 기록 0(모든 칸을 믿어 방문을 조용히 버리지 않는다)", async () => {
+    const route = await loadVisitRoute({ VISITS_TRUSTED_PROXIES: "0.0.0.0/0" });
+    for (const forwardedFor of [`${VISITOR_ADDRESS}, ${EDGE}`, "192.0.2.50"]) await post(route, visitRequest({ forwardedFor }));
+    await settle();
+    expect(fakeRedisState().instances).toEqual([]);
+    expect(recordedXadds()).toEqual([]);
+    expect(logCalls.map((call) => call[1])).toEqual([IGNORED(1), "visit recording off: VISITS_TRUSTED_PROXIES is empty"]);
+  });
+
+  it("::/0 과 진짜 엣지가 함께면 무시 한 줄 — 엣지로 정상 기록(전체 대역이 방문자를 삼키지 않는다)", async () => {
+    const route = await loadVisitRoute({ VISITS_TRUSTED_PROXIES: `::/0, ${EDGE}` });
+    await post(route, visitRequest({ forwardedFor: `6.6.6.6, 2001:db8::7, ${EDGE}` }));
+    const [entry] = await waitForXadds(1);
+    expect(entry.fields.ip).toBe("2001:db8::7");
+    await settle();
+    expect(logCalls.map((call) => call[1])).toEqual([IGNORED(1)]);
   });
 
   it("빈 항목(쉼표 사이의 빈칸)은 틀린 항목으로 세지 않는다 — 알리지 않는다", async () => {
