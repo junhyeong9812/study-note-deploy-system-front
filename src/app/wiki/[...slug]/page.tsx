@@ -5,8 +5,9 @@ import PaneReader from "@/features/wiki/ui/PaneReader";
 import { backendGet, newRequestId, type DocData, type TreeData } from "@/shared/api/backend";
 import { CHAPTER_KINDS, findNode, otherDocs } from "@/features/wiki/lib/tree";
 import { documentsToLoad } from "@/features/wiki/lib/subjectDocuments";
-import { isCsTopic } from "@/features/quiz/lib/csTopic";
+import { quizTopicOf } from "@/features/quiz/lib/csTopic";
 import CsTopicView from "@/features/quiz/ui/CsTopicView";
+import QuizPanel from "@/features/quiz/ui/QuizPanel";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +29,7 @@ export default async function WikiPage({ params }: { params: Promise<{ slug: str
     : currentPath.split("/").slice(0, -1).join("/");
   const folder = findNode(treeData.tree, folderPath) ?? treeData.tree;
 
+  const quizTopic = node ? quizTopicOf(node) : null;   // cs 주제면 그 주제 값, 아니면 null
   let body;
   let wide = false;                        // 본문 폭 캡·패딩 제거(분할 리더 · cs 주제 화면)
   let singleDoc: { path: string; markdown: string } | null = null;   // 단일 문서 → 분할 리더
@@ -41,7 +43,7 @@ export default async function WikiPage({ params }: { params: Promise<{ slug: str
     } else {
       body = <FolderView node={node} />;   // README 없는 폴더는 목록 폴백
     }
-  } else if (node && isCsTopic(node)) {
+  } else if (node && quizTopic !== null) {
     // cs 주제 = 정리 글 · 퀴즈 · 질문 칸. 정리 문서만 가져온다 — 질문은 퀴즈가 내고, 정답은 답을 낸 뒤에만 퀴즈가 보인다.
     // 채팅은 CsTopicView 안의 질문 칸 하나 — LayoutShell 에는 넘기지 않는다(넘기면 오른쪽 aside 와 둘이 된다).
     const [summaryRef] = documentsToLoad(node);
@@ -49,7 +51,7 @@ export default async function WikiPage({ params }: { params: Promise<{ slug: str
     body = (
       <CsTopicView title={node.name}
                    summary={summary ? { path: summary.path, markdown: summary.markdown } : null}
-                   quiz={<p>퀴즈를 준비하고 있습니다.</p>}
+                   quiz={<QuizPanel topic={quizTopic} />}
                    chatDocPath={summary?.path ?? null} />
     );
     wide = true;
