@@ -78,6 +78,8 @@ export type QuizNotice =
   | { kind: "correct_answer_unavailable" }             // 정답을 지금 불러올 수 없음 — 다시 시도할 수 있음
   | { kind: "correct_answer_withdrawn" }               // 질문이 바뀌어 정답을 보일 수 없음
   | { kind: "grade_failed" }                           // 채점이 저장되지 않음(정답 보기는 그대로)
+  | { kind: "records_not_continuable" }                // 이 브라우저의 기록을 이어 갈 수 없음 — 이 질문의 채점을 막는다
+  | { kind: "answer_required" }                        // 빈 답으로 내려 함(요청은 나가지 않는다)
   | { kind: "submit_failed"; code: string };           // 그 밖의 거절(쓴 답은 남는다)
 
 export interface AnswerResult { saved: boolean; correctAnswer: CorrectAnswer | null }
@@ -181,7 +183,10 @@ function noQuiz(state: QuizState, reason: string | null): QuizStep {
 function onQuestionsResponse(state: QuizState, response: QuizApiResponse): QuizStep {
   const envelope = readEnvelope(response);
   if (!envelope.success) {
-    if (response.status >= 400 && response.status < 500 && envelope.code !== "invalid_envelope") return noQuiz(state, envelope.code);
+    // backend 가 "이 주제에는 퀴즈가 없다"고 말한 것만 퀴즈 없음 — 그 밖의 거절 · 장애는 다시 불러올 수 있게
+    const noQuizAnswer = (response.status === 404 && envelope.code === "not_found")
+      || (response.status === 409 && envelope.code === "quiz_unavailable");
+    if (noQuizAnswer) return noQuiz(state, envelope.code);
     return stay({ ...state, phase: "load_failed", notice: { kind: "retry_later" } });
   }
   const data = envelope.data as QuestionsData;
@@ -246,18 +251,28 @@ function onAnswerResponse(state: QuizState, response: QuizApiResponse, deps: Qui
   return stay({ ...answering, notice: { kind: "submit_failed", code: envelope.code } });
 }
 
+/** backend 가 이 방문자 · 시도를 모른다는 채점의 거절 — 쿠키가 꺼져 있거나 기록을 지운 뒤라 다시 골라도 성공하지 않는다 */
+const RECORDS_NOT_CONTINUABLE_CODES = ["visitor_unknown", "attempt_not_found"];
+
 function onGradeResponse(state: QuizState, response: QuizApiResponse): QuizStep {
-  if (readEnvelope(response).success) return stay({ ...state, phase: "graded" });
-  return stay({ ...state, phase: "reviewing", grade: null, notice: { kind: "grade_failed" } });
+  const envelope = readEnvelope(response);
+  if (envelope.success) return stay({ ...state, phase: "graded" });
+  const notContinuable = response.status === 404 && RECORDS_NOT_CONTINUABLE_CODES.includes(envelope.code);
+  const notice: QuizNotice = notContinuable ? { kind: "records_not_continuable" } : { kind: "grade_failed" };
+  return stay({ ...state, phase: "reviewing", grade: null, notice });
 }
 
 export function quizTransition(state: QuizState, event: QuizEvent, deps: QuizFlowDeps): QuizStep {
   switch (event.type) {
-    case "answer_changed":
-      return state.phase === "answering" ? stay({ ...state, draft: event.text }) : stay(state);
+    case "answer_changed": {
+      if (state.phase !== "answering") return stay(state);
+      const written = state.notice?.kind === "answer_required" && event.text.trim() !== "";
+      return stay({ ...state, draft: event.text, notice: written ? null : state.notice });
+    }
 
     case "submit_requested":
-      if (state.phase !== "answering" || state.draft.trim() === "") return stay(state);
+      if (state.phase !== "answering") return stay(state);
+      if (state.draft.trim() === "") return stay({ ...state, notice: { kind: "answer_required" } });
       return submit({ ...state, notice: null }, state.attemptId ?? deps.newAttemptId(), false);
 
     case "correct_answer_retry_requested":
@@ -266,6 +281,7 @@ export function quizTransition(state: QuizState, event: QuizEvent, deps: QuizFlo
 
     case "grade_requested": {
       if (state.phase !== "reviewing" || state.answerResult?.saved !== true || state.attemptId === null) return stay(state);
+      if (state.notice?.kind === "records_not_continuable") return stay(state);
       const body: GradeBody = { attempt_id: state.attemptId, grade: event.grade };
       return { state: { ...state, phase: "grading", grade: event.grade }, effects: [{ type: "submit_grade", body }] };
     }

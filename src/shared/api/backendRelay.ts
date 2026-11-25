@@ -4,18 +4,66 @@ import { log } from "@/shared/lib/logger";
 
 const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:8090";
 const BACKEND_TIMEOUT_MS = 10_000;
+/** 중계가 받는 요청 본문의 상한 — 답 하나(4,000자)의 봉투보다 넉넉하다 */
+const REQUEST_BODY_LIMIT_BYTES = 64 * 1024;
+/** 방문자마다 다른 응답 — 브라우저도 중간 캐시도 담아 두지 않는다 */
+const NO_STORE = "private, no-store";
 
 /** backend 의 응답 `source` 에 있는 Set-Cookie 를 `target` 에 하나씩 옮긴다(둘이면 둘 — 합치지 않는다) */
 export function copySetCookies(source: Headers, target: Headers): void {
   for (const setCookie of source.getSetCookie()) target.append("set-cookie", setCookie);
 }
 
+/** 중계 route 가 스스로 답하는 거절 — `{ success: false, error: { code } }` 봉투에 캐시 금지 머리글 */
+export function relayRejection(status: number, code: string): Response {
+  return Response.json({ success: false, error: { code } }, { status, headers: { "cache-control": NO_STORE } });
+}
+
+type RequestBodyRead = { kind: "read"; body: Uint8Array<ArrayBuffer> } | { kind: "too_large" } | { kind: "timed_out" };
+
+/** 요청 본문을 상한까지만 읽는다 — 넘으면 거기서 끊고, `signal` 이 끝나면(기한) 기다리던 조각을 버리고 끊는다 */
+async function readRequestBody(body: ReadableStream<Uint8Array>, signal: AbortSignal): Promise<RequestBodyRead> {
+  const reader = body.getReader();
+  const timedOut = new Promise<"timed_out">((resolve) => {
+    if (signal.aborted) resolve("timed_out");
+    signal.addEventListener("abort", () => resolve("timed_out"), { once: true });
+  });
+  const chunks: Uint8Array[] = [];
+  let receivedBytes = 0;
+  for (;;) {
+    const chunk = await Promise.race([reader.read(), timedOut]);
+    if (chunk === "timed_out") {
+      reader.cancel().catch(() => undefined);
+      return { kind: "timed_out" };
+    }
+    if (chunk.done) break;
+    receivedBytes += chunk.value.byteLength;
+    if (receivedBytes > REQUEST_BODY_LIMIT_BYTES) {
+      reader.cancel().catch(() => undefined);
+      return { kind: "too_large" };
+    }
+    chunks.push(chunk.value);
+  }
+  const wholeBody = new Uint8Array(receivedBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    wholeBody.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { kind: "read", body: wholeBody };
+}
+
 /**
  * 요청을 backend 의 고정 경로 `backendPath` 로 옮긴다 — 메서드 · 질의 문자열 · 본문은 그대로,
  * 헤더는 `cookie` · `content-type` 과 front 가 새로 낸 `X-Request-Id` 만. 응답의 상태 코드 · 본문(봉투)과 Set-Cookie(하나씩)를 그대로 돌려준다.
- * backend 에 닿지 못하면(거절 · 시간 초과 10초) 503 `{ success: false, error: { code: "backend_unreachable" } }`.
+ * 모든 응답에 `Cache-Control: private, no-store`(backend 가 준 값은 버린다).
+ * 본문이 64KB 를 넘으면 backend 를 부르지 않고 413 `request_body_too_large`, 본문이 기한 안에 다 오지 않으면 408 `request_body_timeout`.
+ * 기한 10초는 본문 읽기와 backend 호출을 함께 잰다. backend 에 닿지 못하면(거절 · 시간 초과) 503 `backend_unreachable`.
  */
 export async function relayToBackend(request: Request, backendPath: string): Promise<Response> {
+  if (Number(request.headers.get("content-length")) > REQUEST_BODY_LIMIT_BYTES) {
+    return relayRejection(413, "request_body_too_large");
+  }
   const requestId = newRequestId();
   const headers = new Headers({ "X-Request-Id": requestId });
   for (const name of ["cookie", "content-type"]) {
@@ -24,15 +72,19 @@ export async function relayToBackend(request: Request, backendPath: string): Pro
   }
   // 질의 문자열은 글자 그대로 붙인다 — 주소의 앞(BACKEND_URL + 고정 경로)은 요청이 바꿀 수 없다
   const backendAddress = `${BACKEND_URL}${backendPath}${new URL(request.url).search}`;
+  const deadline = AbortSignal.timeout(BACKEND_TIMEOUT_MS);
   try {
+    let body: Uint8Array<ArrayBuffer> | undefined;
+    if (request.body !== null) {
+      const read = await readRequestBody(request.body, deadline);
+      if (read.kind === "too_large") return relayRejection(413, "request_body_too_large");
+      if (read.kind === "timed_out") return relayRejection(408, "request_body_timeout");
+      body = read.body;
+    }
     const upstream = await fetch(backendAddress, {
-      method: request.method,
-      headers,
-      body: request.body === null ? undefined : await request.arrayBuffer(),
-      cache: "no-store",
-      signal: AbortSignal.timeout(BACKEND_TIMEOUT_MS),
+      method: request.method, headers, body, cache: "no-store", signal: deadline,
     });
-    const responseHeaders = new Headers();
+    const responseHeaders = new Headers({ "cache-control": NO_STORE });
     const contentType = upstream.headers.get("content-type");
     if (contentType !== null) responseHeaders.set("content-type", contentType);
     copySetCookies(upstream.headers, responseHeaders);
@@ -40,6 +92,6 @@ export async function relayToBackend(request: Request, backendPath: string): Pro
     return new Response(await upstream.arrayBuffer(), { status: upstream.status, headers: responseHeaders });
   } catch (error) {
     await log(requestId, `backend unreachable ${backendPath}: ${String(error).slice(0, 120)}`, "error");
-    return Response.json({ success: false, error: { code: "backend_unreachable" } }, { status: 503 });
+    return relayRejection(503, "backend_unreachable");
   }
 }

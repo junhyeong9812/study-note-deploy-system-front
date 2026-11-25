@@ -37,6 +37,8 @@ function noticeText(notice: QuizNotice, phase: QuizState["phase"]): string {
     case "correct_answer_unavailable": return "답은 기록됐지만 정답을 지금 불러올 수 없습니다.";
     case "correct_answer_withdrawn": return "답은 기록됐지만 질문이 바뀌어 정답을 보일 수 없습니다.";
     case "grade_failed": return "채점이 기록되지 않았습니다. 다시 골라 주세요.";
+    case "records_not_continuable": return "이 브라우저는 기록을 이어 갈 수 없습니다 — 쿠키가 꺼져 있거나 기록을 지웠습니다.";
+    case "answer_required": return "답을 써 주세요.";
     case "submit_failed":
       return notice.code === "answer_too_long"
         ? "답이 너무 깁니다 — 4,000자까지 낼 수 있습니다."
@@ -53,9 +55,12 @@ export default function QuizPanel({ topic }: QuizPanelProps) {
   const flowRef = useRef<object | null>(null);
   /** 이번에 풀 질문의 수 — 처음 받은 차례의 길이(다시 불러와도 그대로) */
   const [total, setTotal] = useState<number | null>(null);
-  const focusAnswerBoxNext = useRef(false);
+  /** "다음 질문"을 눌렀다 — 다음 그리기에서 초점을 새 질문의 글 상자(끝이면 끝 안내)로 옮긴다 */
+  const focusAfterNext = useRef(false);
   const answerBoxRef = useRef<HTMLTextAreaElement>(null);
   const correctAnswerHeadingRef = useRef<HTMLHeadingElement>(null);
+  const nextButtonRef = useRef<HTMLButtonElement>(null);
+  const finishedRef = useRef<HTMLParagraphElement>(null);
   const answerBoxId = useId();
   const correctAnswerHeadingId = useId();
 
@@ -98,14 +103,19 @@ export default function QuizPanel({ topic }: QuizPanelProps) {
   }, [correctAnswer]);
 
   useEffect(() => {
-    if (focusAnswerBoxNext.current && answerBoxRef.current) {
-      focusAnswerBoxNext.current = false;
-      answerBoxRef.current.focus();
+    const target = answerBoxRef.current ?? finishedRef.current;
+    if (focusAfterNext.current && target) {
+      focusAfterNext.current = false;
+      target.focus();
     }
+    // 정답을 보는 때 초점이 떨어졌으면(누른 단추가 사라졌거나 막힘 — 정답이 없는 응답 · 기록을 이어 갈 수 없음) "다음 질문"으로
+    const focused = document.activeElement;
+    const focusLost = focused === null || focused === document.body || (focused as HTMLButtonElement).disabled === true;
+    if (state.answerResult !== null && focusLost) nextButtonRef.current?.focus();
   }, [state]);
 
   const goNext = () => {
-    focusAnswerBoxNext.current = true;
+    focusAfterNext.current = true;
     dispatch({ type: "next_requested" });
   };
 
@@ -116,7 +126,7 @@ export default function QuizPanel({ topic }: QuizPanelProps) {
   if (phase === "no_quiz") return <p className={styles.quiet}>이 주제에는 퀴즈가 없습니다.</p>;
   if (phase === "finished") {
     return (
-      <p className={styles.quiet}>
+      <p ref={finishedRef} tabIndex={-1} className={styles.quiet}>
         {total === 0 ? "지금 풀 질문이 없습니다 — 복습일이 되면 다시 나옵니다." : "다 풀었습니다. 복습일이 되면 다시 나옵니다."}
       </p>
     );
@@ -186,7 +196,7 @@ export default function QuizPanel({ topic }: QuizPanelProps) {
                 const chosen = state.grade === grade;
                 return (
                   <button key={grade} type="button" className={styles.gradeButton} aria-pressed={chosen}
-                          disabled={phase === "graded" && !chosen}
+                          disabled={(phase === "graded" && !chosen) || notice?.kind === "records_not_continuable"}
                           onClick={() => dispatch({ type: "grade_requested", grade })}>
                     {chosen && <span aria-hidden="true">✓ </span>}{label}
                   </button>
@@ -194,7 +204,7 @@ export default function QuizPanel({ topic }: QuizPanelProps) {
               })}
             </div>
           )}
-          <button type="button" className={styles.button} disabled={phase === "submitting" || phase === "grading"}
+          <button ref={nextButtonRef} type="button" className={styles.button} disabled={phase === "submitting" || phase === "grading"}
                   onClick={goNext}>다음 질문</button>
         </>
       )}
