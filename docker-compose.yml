@@ -9,6 +9,10 @@ x-front: &front
     SERVER_NAME: front
     DEPLOY_MASTER_URL: ${DEPLOY_MASTER_URL:-}   # ci-cd master(.9:15000) — 배포 .env
     ALERT_URL: ${ALERT_URL:-}                   # 알림 서버 — 엣지 감시자의 헬스 확인·사건 접수 중계(배포 .env)
+    # 방문 기록 — 둘 중 하나라도 비면 기록하지 않는다(README "방문 기록")
+    VISITS_REDIS_URL: ${VISITS_REDIS_URL:-}             # 방문 스트림을 받는 Redis — 배포 .env
+    VISITS_STREAM: ${VISITS_STREAM:-}                   # 비면 visits
+    VISITS_TRUSTED_PROXIES: ${VISITS_TRUSTED_PROXIES:-} # 엣지의 주소(쉼표로 가름) — repo에 IP 금지, 배포 .env
   healthcheck:
     # localhost 금지 — 컨테이너 안에서 ::1로 풀리는 함정 (규약)
     test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:11000/ || exit 1"]

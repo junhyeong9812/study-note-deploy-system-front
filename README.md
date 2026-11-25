@@ -7,7 +7,7 @@ study-note 위키의 화면(Next.js BFF). backend의 콘텐츠·검색 API를 SS
   - 이름 없이 `docker compose up -d` 를 하면 nginx 만 뜬다(자리는 이름을 지정해야 뜬다). `deploy/active/` 는 서버에만 있고 git 에 없다.
   - 배포·전환·수동 조작은 ci-cd 저장소 README 의 "무중단 배포" 절을 따른다.
   - 한계: 배포 직전에 열린 화면은 구 버전의 스크립트 파일을 요청하므로, 전환 뒤 일부 동작에서 새로 고침이 필요할 수 있다.
-- 라우트: `/`(버킷) · `/wiki/<경로>`(폴더·주제 3탭) · `/search?q=` · `/api/search`(BFF) · `/api/sync`(Actions 중계)
+- 라우트: `/`(버킷) · `/wiki/<경로>`(폴더·주제 3탭) · `/search?q=` · `/api/search`(BFF) · `/api/sync`(Actions 중계) · `/api/visit`(방문 기록 — 아래)
 - requestId: **진입 서버(front)가 발행**해 X-Request-Id로 backend에 전달 (로그 규약 v2)
 - 공부 기록(퀴즈): 방문자에 매인 호출은 브라우저 → front `/api/quiz/…` → backend 로 가고 방문자는 쿠키로만 정해진다.
   - 저장하는 것: 이 브라우저의 퀴즈 기록(쓴 답과 채점)과 문서 질문 대화(서버) · 브라우저를 구분하는 값(쿠키). 퀴즈 기록은 마지막 방문부터 1년, 대화는 마지막 대화부터 7일 뒤에 지워진다 — 모든 화면의 푸터에 같은 고지가 있다.
@@ -15,6 +15,11 @@ study-note 위키의 화면(Next.js BFF). backend의 콘텐츠·검색 API를 SS
   - 첫 화면의 "오늘 복습할 것"은 브라우저가 `GET /api/quiz/review` 로 부른다(서버 렌더는 부르지도 기다리지도 않는다).
   - 중계(`shared/api/backendRelay.ts`)의 모든 응답은 `Cache-Control: private, no-store`(backend 가 준 값은 버린다). 요청 본문은 64KB 까지 — 넘으면 backend 를 부르지 않고 413, 본문 읽기와 backend 호출을 합쳐 10초 기한(본문이 늦으면 408, backend 가 늦으면 503).
   - 채점이 404 `visitor_unknown`·`attempt_not_found` 로 거절되면 화면은 "이 브라우저는 기록을 이어 갈 수 없습니다 — 쿠키가 꺼져 있거나 기록을 지웠습니다"를 알리고 그 질문의 채점 단추를 막는다(다음 질문으로는 간다).
+- 방문 기록: 화면 경로(`/` · `/search` · `/tree` · `/wiki/…`)가 바뀔 때마다 브라우저(`features/visit/ui/VisitBeacon` — 뿌리 레이아웃에 하나)가 `POST /api/visit` 를 한 번 보내고, front 가 Redis 스트림(`VISITS_STREAM`, 기본 `visits`)에 한 줄을 넣는다. 관측 서버가 모아 90일 보관한다.
+  - 환경 변수: `VISITS_REDIS_URL`(방문 스트림의 Redis) · `VISITS_STREAM` · `VISITS_TRUSTED_PROXIES`(엣지의 주소, 쉼표로 가름 — 값은 배포 `.env` 에만). **`VISITS_REDIS_URL` 이 없거나, `VISITS_TRUSTED_PROXIES` 가 비면(주소 꼴이 아닌 값뿐인 것 포함) 기록하지 않는다** — 믿는 프록시가 비면 뜬 뒤 첫 요청에서 `visit recording off: VISITS_TRUSTED_PROXIES is empty` 를 한 번 남긴다(엣지의 주소 하나로 모든 방문자가 조용히 세어지지 않게).
+  - 전제: 엣지가 방문자의 주소를 `X-Forwarded-For` 에 넣어 넘긴다. front 의 nginx 가 연결 주소(엣지)를 맨 끝에 덧붙이고, front 는 오른쪽부터 읽어 믿는 프록시를 건너뛴 첫 칸을 방문자 주소로 쓴다(그 앞 칸은 방문자가 꾸밀 수 있어 보지 않는다). 그 칸이 주소 꼴이 아니면 그 방문은 버린다.
+  - 남기는 것: 시각(스트림 ID) · 경로(`?` · `#` · `;` 뒤를 자르고 한 번 풀어 빈칸은 `%20`, `%` 는 `%25` 로) · 화면 종류 · 들어온 곳의 호스트 · 기기 갈래(`desktop`/`mobile`/`bot`) · 그날의 구분값(`sha256(그날의 소금|주소|기기)` — 소금은 Redis `visits:salt:<서울 날짜>`, 다음 서울 자정에 만료) · **주소 원문**. 남기지 않는 것: User-Agent 원문 · 쿼리 문자열(검색어) · 쿠키(읽지 않는다).
+  - 응답은 어떤 경우든 같은 204 · 빈 본문 · `no-store` 이고 Redis 를 기다리지 않는다. 받는 것: 매체 종류 `text/plain` · `application/json`, 본문 4096바이트 · 1초까지, `Sec-Fetch-Site` 가 `same-origin` 이거나 없을 때, 주소마다 60초에 30번까지. 실패는 `visit record failed: <salt_unavailable|stream_write_failed> n=<수>` 만(종류마다 60초에 한 줄 — 주소 · 경로 · 오류 글 없음), 정상 기록에는 로그가 없다.
 
 ## 임포트 정책 (2026-08-29 확정)
 

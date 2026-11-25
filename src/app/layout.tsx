@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import "./globals.css";
 import { THEME_BOOT_SCRIPT } from "@/shared/lib/theme";
 import SiteFooter from "@/shared/ui/SiteFooter";
+import VisitBeacon from "@/features/visit/ui/VisitBeacon";
 
 export const metadata = {
   title: "study-note",
@@ -18,6 +19,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         {children}
         <SiteFooter />
+        <VisitBeacon />
       </body>
     </html>
   );
