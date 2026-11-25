@@ -589,3 +589,42 @@ describe("QuizPanel — 그 밖의 갈래", () => {
     await waitForCorrectAnswerHeading();
   });
 });
+
+describe("QuizPanel — 기록이 됐다고 단정하지 않는다", () => {
+  /** 기록이 됐다(될 것이다)고 장담하는 말 */
+  const RECORDED_CLAIM = /기록됩니다|기록될 것|기록이 남습니다|기록됐습니다|기록되었습니다/;
+
+  it("기록을 불러올 수 없을 때(progress:unavailable) 그 한 줄은 이번에 푼 것이 기록된다고 장담하지 않는다", async () => {
+    renderQuiz({ questions: [questionsResponse({ progress: "unavailable" })] });
+    await waitForAnswerBox();
+    expect(pageText()).toMatch(/기록을 불러올 수 없/);
+    expect(pageText()).not.toMatch(RECORDED_CLAIM);
+  });
+
+  it("기록을 불러올 수 없고 답도 저장되지 않았으면 '기록되지 않았습니다'만 있고 '기록됩니다'와 엇갈리는 말이 없다", async () => {
+    const { user } = renderQuiz({
+      questions: [questionsResponse({ progress: "unavailable" })],
+      answers: [notSavedAnswer("storage_unavailable"), notSavedAnswer("storage_unavailable")],
+    });
+    await writeAndSubmit(user);
+    await expectAlert(/기록되지 않았습니다/);
+    expect(pageText()).not.toMatch(RECORDED_CLAIM);
+  });
+
+  it("저장되지 않은 답(saved:false)의 화면 어디에도 기록됐다는 말이 없다", async () => {
+    const { user } = renderQuiz({
+      questions: [questionsResponse({ progress: "loaded" })],
+      answers: [notSavedAnswer("daily_limit_reached"), notSavedAnswer("daily_limit_reached")],
+    });
+    await writeAndSubmit(user);
+    await expectAlert(/기록되지 않았습니다/);
+    expect(pageText()).not.toMatch(/기록됐|기록되었|기록됩니다/);
+  });
+
+  it("답을 내지 못했을 때(503) 쓴 답이 기록됐다고 말하지 않는다", async () => {
+    const { user } = renderQuiz({ questions: [questionsResponse({ progress: "unavailable" })], answers: [fail(503, "content_unavailable")] });
+    await writeAndSubmit(user);
+    await expectAlert(/잠시 뒤/);
+    expect(pageText()).not.toMatch(RECORDED_CLAIM);
+  });
+});
