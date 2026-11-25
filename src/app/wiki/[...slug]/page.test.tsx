@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { BackendError, backendGet, type DocData, type TreeData, type TreeNode } from "@/shared/api/backend";
+import { backendResponse } from "@/shared/api/fakeBackend.testing";
 import WikiPage from "./page";
 
 vi.mock("@/shared/lib/logger", () => ({ log: vi.fn() }));
@@ -75,6 +76,16 @@ const MARKDOWN_BY_PATH: Record<string, string> = {
 /** 서버가 backend 에 낸 `/api/doc?path=` 요청의 문서 경로 */
 let requestedDocPaths: string[] = [];
 let chatHistoryDocPaths: string[] = [];
+/** 브라우저가 부른 front 의 `/api/quiz/…` 주소 */
+let quizRequestUrls: URL[] = [];
+
+/** 퀴즈의 질문 목록 응답 — 그 주제의 질문 하나(질문 문서의 글과 다르다) */
+function quizQuestionsResponse(topic: string): Response {
+  return backendResponse(200, { success: true, data: {
+    topic, content_sha: "d".repeat(40), quiz_available: true, unavailable_reason: null, unavailable_numbers: [],
+    progress: "none", questions: [{ number: 1, group: null, text: "1. 퀴즈 질문: 문맥 교환은 언제 일어나는가?", hash: "e".repeat(64), status: null }],
+  } });
+}
 
 async function fakeBackendGet(path: string): Promise<unknown> {
   if (path === "/api/tree") return TREE;
@@ -95,10 +106,15 @@ async function fakeBackendGet(path: string): Promise<unknown> {
 beforeEach(() => {
   requestedDocPaths = [];
   chatHistoryDocPaths = [];
+  quizRequestUrls = [];
   vi.mocked(backendGet).mockImplementation(fakeBackendGet as typeof backendGet);
   vi.stubGlobal("fetch", vi.fn(async (input: string) => {
     const url = new URL(String(input), "http://front.test");
     if (url.pathname === "/api/chat/history") chatHistoryDocPaths.push(url.searchParams.get("doc_path") ?? "");
+    if (url.pathname.startsWith("/api/quiz/")) {
+      quizRequestUrls.push(url);
+      return quizQuestionsResponse(url.searchParams.get("topic") ?? "");
+    }
     return { ok: true, json: async () => ({ success: true, data: { messages: [] } }) };
   }));
   // 큰 화면(데스크톱) — LayoutShell 이 화면 폭을 읽는다
@@ -153,6 +169,26 @@ describe("위키 화면 — cs 주제는 새 배치", () => {
     // 오른쪽 채팅 aside(LayoutShell)는 닫힌 채로도 두지 않는다 — 열면 채팅이 둘이 된다
     expect(screen.queryByRole("complementary", { name: "문서 질문 챗", hidden: true })).toBeNull();
     expect(chatHistoryDocPaths).toEqual(["cs/os/process/2-summary.md"]);
+  });
+});
+
+describe("위키 화면 — cs 주제의 퀴즈", () => {
+  it("cs 주제 화면의 퀴즈 영역에 퀴즈가 그려진다 — 그 주제 값으로 질문 목록을 부르고, 자리 글은 없다", async () => {
+    await renderWikiPage("cs/os/process");
+    const quiz = screen.getByRole("region", { name: "퀴즈" });
+    expect(await within(quiz).findByRole("textbox", { name: "답" })).toBeVisible();
+    expect(within(quiz).getByText(/퀴즈 질문: 문맥 교환은 언제 일어나는가/)).toBeVisible();
+    expect(within(quiz).getByRole("button", { name: "답 내기" })).toBeVisible();
+    expect(quizRequestUrls.map((url) => [url.pathname, url.searchParams.get("topic")])).toEqual([
+      ["/api/quiz/questions", "cs/os/process"],
+    ]);
+    expect(document.body.textContent).not.toContain("퀴즈를 준비하고 있습니다.");
+  });
+
+  it.each(["languages/basics", "csharp/linq", "cs/os", "cs/gc-tuning"])("cs 주제가 아닌 화면(%s)에서는 /api/quiz/ 요청이 나가지 않는다", async (path) => {
+    await renderWikiPage(path);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(quizRequestUrls).toEqual([]);
   });
 });
 

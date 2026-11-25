@@ -4,7 +4,9 @@ import { vi } from "vitest";
 
 export const TEST_BACKEND_URL = "http://backend.internal:8090";
 
-export interface BackendCall { url: URL; method: string; headers: Headers; body: string; signal: AbortSignal }
+export interface BackendCall {
+  url: URL; method: string; headers: Headers; body: string; signal: AbortSignal; credentials: RequestCredentials;
+}
 
 /** backend 가 내리는 응답 — 봉투 본문과 Set-Cookie 줄들(하나씩 붙인다) */
 export function backendResponse(status: number, body: unknown, setCookies: string[] = []): Response {
@@ -13,19 +15,33 @@ export function backendResponse(status: number, body: unknown, setCookies: strin
   return new Response(JSON.stringify(body), { status, headers });
 }
 
-export function fakeBackend(respond: (call: BackendCall) => Response | Promise<Response>) {
+/** fetch 를 갈아 끼워 받은 요청을 적는다 — `baseUrl` 이 있으면 상대 주소(`/api/…`)를 그 출처로 읽는다 */
+function stubFetch(respond: (call: BackendCall) => Response | Promise<Response>, baseUrl?: string) {
   const calls: BackendCall[] = [];
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const request = new Request(input, init);
+    const resolved = typeof input === "string" && baseUrl !== undefined ? new URL(input, baseUrl) : input;
+    const request = new Request(resolved, init);
     const call: BackendCall = {
       url: new URL(request.url), method: request.method, headers: request.headers,
-      body: await request.text(), signal: request.signal,
+      body: await request.text(), signal: request.signal, credentials: request.credentials,
     };
     calls.push(call);
     return respond(call);
   });
   vi.stubGlobal("fetch", fetchMock);
   return { calls, fetchMock };
+}
+
+export function fakeBackend(respond: (call: BackendCall) => Response | Promise<Response>) {
+  return stubFetch(respond);
+}
+
+/** 화면 테스트에서 브라우저의 출처 — 화면이 부르는 상대 주소를 이 출처로 읽는다 */
+export const TEST_FRONT_ORIGIN = "http://front.test";
+
+/** 가짜 front 경로 — 브라우저의 화면이 부르는 front 의 `/api/…`(상대 주소)를 받은 그대로 적어 둔다 */
+export function fakeFrontRoutes(respond: (call: BackendCall) => Response | Promise<Response>) {
+  return stubFetch(respond, TEST_FRONT_ORIGIN);
 }
 
 /** backend 에 닿지 못함(연결 거절) */
