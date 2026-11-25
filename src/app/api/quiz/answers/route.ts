@@ -1,11 +1,12 @@
 import { NextRequest } from "next/server";
+import { relayToBackend } from "@/shared/api/backendRelay";
 
-// 04a 뼈대 — 몸통은 구현 조각이 채운다(backend 의 같은 경로로 옮긴다)
-export async function GET(request: NextRequest): Promise<Response> {
-  void request;
-  throw new Error("구현 전: GET app/api/quiz/answers/route.ts");
+/** 답을 낸 질문의 정답 · 내 답 다시 보기 — backend 의 같은 경로로 옮긴다 */
+export function GET(request: NextRequest): Promise<Response> {
+  return relayToBackend(request, "/api/quiz/answers");
 }
-export async function POST(request: NextRequest): Promise<Response> {
-  void request;
-  throw new Error("구현 전: POST app/api/quiz/answers/route.ts");
+
+/** 답을 냄(응답에 그 질문의 정답) — backend 의 같은 경로로 옮긴다 */
+export function POST(request: NextRequest): Promise<Response> {
+  return relayToBackend(request, "/api/quiz/answers");
 }

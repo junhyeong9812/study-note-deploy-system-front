@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { copySetCookies } from "@/shared/api/backendRelay";
 
 const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:8090";
 
@@ -21,7 +22,6 @@ export async function POST(request: NextRequest) {
     "Cache-Control": "no-store, no-transform",   // no-transform — 중간에서 압축하며 모아두지 않게
     "X-Accel-Buffering": "no",                 // 엣지 nginx가 이벤트를 모아두지 않게
   });
-  const setCookie = upstream.headers.get("set-cookie");
-  if (setCookie) headers.set("set-cookie", setCookie);
+  copySetCookies(upstream.headers, headers);   // 쿠키가 둘이면 둘 — 하나로 합치지 않는다
   return new Response(upstream.body, { status: upstream.status, headers });
 }
