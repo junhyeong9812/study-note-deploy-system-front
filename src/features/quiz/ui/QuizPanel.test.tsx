@@ -14,6 +14,8 @@ const ANSWER_BOX_NAME = "답";
 const SUBMIT_BUTTON_NAME = "답 내기";
 const NEXT_BUTTON_NAME = "다음 질문";
 const RELOAD_BUTTON_NAME = "다시 불러오기";
+const RECORDS_NOT_CONTINUABLE_TEXT = "이 브라우저는 기록을 이어 갈 수 없습니다 — 쿠키가 꺼져 있거나 기록을 지웠습니다";
+const ANSWER_REQUIRED_TEXT = "답을 써 주세요";
 const CORRECT_ANSWER_RETRY_BUTTON_NAME = "다시 시도";
 const CORRECT_ANSWER_HEADING_NAME = "정답";       // 정답 영역의 제목 — 영역(region)의 이름도 이것
 const MY_ANSWER_REGION_NAME = "내 답";
@@ -389,6 +391,7 @@ describe("QuizPanel — 스스로 채점", () => {
 
   it.each([
     { what: "503", failure: () => fail(503, "storage_unavailable") as Reply },
+    { what: "500", failure: () => fail(500, "internal") as Reply },
     { what: "닿지 못함", failure: () => unreachable() as Reply },
   ])("채점이 실패하면($what) 정답 글은 남고 '채점이 기록되지 않았습니다' 알림과 함께 다시 채점할 수 있다", async ({ failure }) => {
     const { user, answerCalls, gradeCalls } = await reviewingFirstQuestion({ grades: [failure(), gradedResponse] });
@@ -626,5 +629,121 @@ describe("QuizPanel — 기록이 됐다고 단정하지 않는다", () => {
     await writeAndSubmit(user);
     await expectAlert(/잠시 뒤/);
     expect(pageText()).not.toMatch(RECORDED_CLAIM);
+  });
+});
+
+describe("QuizPanel — 기록을 이어 갈 수 없는 브라우저", () => {
+  it.each(["visitor_unknown", "attempt_not_found"])(
+    "채점이 404 %s 로 거절되면 '기록을 이어 갈 수 없습니다'를 알리고 '다시 골라 주세요'는 없으며, 채점 단추가 막혀 다시 눌러도 요청이 나가지 않는다",
+    async (code) => {
+      const { user, gradeCalls } = await reviewingFirstQuestion({ grades: [fail(404, code)] });
+      await user.click(gradeButton("맞음"));
+      await expectAlert(new RegExp(RECORDS_NOT_CONTINUABLE_TEXT));
+      expect(alertTexts()).not.toMatch(/다시 골라 주세요/);
+      expect(pageText()).not.toContain(code);
+      expect(correctAnswerRegion()).toHaveTextContent(`${CORRECT_ANSWER_MARK}1`);
+
+      for (const { name } of GRADE_BUTTONS) {
+        expect(gradeButton(name)).toBeDisabled();
+        expect(gradeButton(name)).toHaveAttribute("aria-pressed", "false");
+      }
+      for (const { name } of GRADE_BUTTONS) await user.click(gradeButton(name));
+      await settleNetwork();
+      expect(gradeCalls()).toHaveLength(1);
+      expect(screen.getByRole("button", { name: NEXT_BUTTON_NAME })).toBeEnabled();
+    },
+  );
+
+  it("막힌 뒤에도 다음 질문으로 갈 수 있고, 새 질문에서는 그 알림이 없고 평소대로 채점한다", async () => {
+    const { user, answerCalls, gradeCalls } = await reviewingFirstQuestion({
+      answers: [savedAnswer(), savedAnswer()],
+      grades: [fail(404, "visitor_unknown"), gradedResponse],
+    });
+    await user.click(gradeButton("맞음"));
+    await expectAlert(new RegExp(RECORDS_NOT_CONTINUABLE_TEXT));
+
+    await user.click(screen.getByRole("button", { name: NEXT_BUTTON_NAME }));
+    expect(await waitForAnswerBox()).toHaveValue("");
+    expect(screen.getByText(/연결을 끊을 때/)).toBeVisible();
+    expect(pageText()).not.toContain(RECORDS_NOT_CONTINUABLE_TEXT);
+
+    await writeAndSubmit(user, "FIN");
+    await waitForCorrectAnswerHeading();
+    for (const { name } of GRADE_BUTTONS) expect(gradeButton(name)).toBeEnabled();
+    await user.click(gradeButton("부분"));
+    await waitFor(() => expect(gradeButton("부분")).toHaveAttribute("aria-pressed", "true"));
+    expect(gradeCalls()).toHaveLength(2);
+    expect(gradeBodyOf(gradeCalls()[1])).toEqual({ attempt_id: answerBodyOf(answerCalls()[1]).attempt_id, grade: "PARTIAL" });
+    expect(pageText()).not.toContain(RECORDS_NOT_CONTINUABLE_TEXT);
+  });
+});
+
+describe("QuizPanel — 질문 목록을 불러오지 못함", () => {
+  it.each([
+    { what: "429", failure: () => fail(429, "rate_limited") as Reply },
+    { what: "403", failure: () => fail(403, "forbidden") as Reply },
+    { what: "모르는 4xx 코드", failure: () => fail(418, "unknown_code") as Reply },
+    { what: "500", failure: () => fail(500, "internal") as Reply },
+    { what: "503", failure: () => fail(503, "backend_unreachable") as Reply },
+    { what: "네트워크 실패", failure: () => unreachable() as Reply },
+  ])("목록이 $what 로 실패하면 '퀴즈가 없습니다'가 아니라 '불러오지 못했습니다'와 다시 불러오기 — 눌러 성공하면 질문이 나온다", async ({ failure }) => {
+    const { user, questionCalls } = renderQuiz({ questions: [failure(), questionsResponse()] });
+    await expectAlert(/불러오지 못했습니다/);
+    expect(pageText()).not.toMatch(/퀴즈가 없습니다/);
+    expect(screen.queryByRole("textbox", { name: ANSWER_BOX_NAME })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: RELOAD_BUTTON_NAME }));
+    expect(await waitForAnswerBox()).toHaveValue("");
+    expect(screen.getByText("세 방향 악수", { selector: "strong" })).toBeVisible();
+    expect(questionCalls()).toHaveLength(2);
+    expect(pageText()).not.toMatch(/불러오지 못했습니다/);
+  });
+});
+
+describe("QuizPanel — 빈 답", () => {
+  it.each([
+    { what: "빈 답", draft: "" },
+    { what: "공백뿐인 답", draft: "  \n " },
+  ])("$what 으로 답 내기를 누르면 '답을 써 주세요'를 알리고 요청은 나가지 않으며, 답을 쓰면 알림이 사라진다", async ({ draft }) => {
+    const { user, answerCalls } = renderQuiz({ questions: [questionsResponse()], answers: [savedAnswer()] });
+    await waitForAnswerBox();
+    if (draft !== "") await user.type(answerBox(), draft);
+    await user.click(submitButton());
+    await expectAlert(new RegExp(ANSWER_REQUIRED_TEXT));
+    await settleNetwork();
+    expect(answerCalls()).toHaveLength(0);
+
+    await user.type(answerBox(), "SYN");
+    await waitFor(() => expect(alertTexts()).not.toMatch(new RegExp(ANSWER_REQUIRED_TEXT)));
+    await user.click(submitButton());
+    await waitForCorrectAnswerHeading();
+    expect(answerCalls()).toHaveLength(1);
+  });
+});
+
+describe("QuizPanel — 초점이 화면 밖으로 떨어지지 않는다", () => {
+  it.each([
+    { what: "정답을 지금 불러올 수 없음", overrides: { correct_answer: null, correct_answer_unavailable: true } },
+    { what: "질문이 바뀌어 정답을 보일 수 없음", overrides: { correct_answer: null, correct_answer_unavailable: false } },
+  ])("저장됐지만 정답이 없으면($what) 키보드로 낸 뒤 초점이 '다음 질문' 단추에 있다", async ({ overrides }) => {
+    const { user } = renderQuiz({ questions: [questionsResponse()], answers: [savedAnswer(overrides)] });
+    await waitForAnswerBox();
+    await tabUntil(user, answerBox);
+    await user.keyboard("SYN");
+    await user.tab();
+    expect(submitButton()).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await expectAlert(/정답을/);
+    await waitFor(() => expect(screen.getByRole("button", { name: NEXT_BUTTON_NAME })).toHaveFocus());
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it("마지막 질문에서 '다음 질문'을 누르면 초점이 '다 풀었습니다' 끝 안내에 있다", async () => {
+    const { user } = await reviewingFirstQuestion({ questions: [questionsResponse({ questions: [FIRST_QUESTION] })] });
+    await tabUntil(user, () => screen.getByRole("button", { name: NEXT_BUTTON_NAME }));
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(pageText()).toMatch(/다 풀었습니다/));
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(document.activeElement?.textContent ?? "").toMatch(/다 풀었습니다/);
   });
 });

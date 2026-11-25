@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   BROWSER_ONLY_HEADERS, CHAT_COOKIE_EXPIRED, FORWARDED_HEADER_NAMES, TEST_BACKEND_URL, VISITOR_COOKIE_EXPIRED,
-  VISITOR_COOKIE_ISSUED, backendResponse, fakeBackend, unreachableBackend,
+  VISITOR_COOKIE_ISSUED, backendRejection, backendResponse, fakeBackend, unreachableBackend,
 } from "./fakeBackend.testing";
 
 vi.mock("@/shared/lib/logger", () => ({ log: vi.fn() }));
@@ -136,5 +136,182 @@ describe("relayToBackend — 요청을 backend 의 고정 경로로 옮긴다", 
     const response = await pending;
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ success: false, error: { code: "backend_unreachable" } });
+  });
+});
+
+// ---- 방문자마다 다른 응답은 캐시되지 않는다 ----
+const NO_STORE = "private, no-store";
+
+describe("relayToBackend — 응답은 언제나 Cache-Control: private, no-store", () => {
+  it.each([
+    ["성공", () => backendResponse(200, { success: true, data: {} })],
+    ["backend 의 거절 봉투", () => backendRejection(404, "visitor_unknown")],
+    ["backend 의 장애 봉투", () => backendRejection(503, "storage_unavailable")],
+  ])("%s 응답", async (_label, respond) => {
+    const { relayToBackend } = await loadRelay();
+    fakeBackend(respond);
+    const response = await relayToBackend(new Request("http://front.test/api/quiz/review"), "/api/quiz/review");
+    expect(response.headers.get("cache-control")).toBe(NO_STORE);
+  });
+
+  it.each(["public, max-age=600", "no-store", "max-age=31536000, immutable"])(
+    "backend 가 Cache-Control: %s 를 줘도 이 값이다", async (upstreamValue) => {
+      const { relayToBackend } = await loadRelay();
+      fakeBackend(() => {
+        const response = backendResponse(200, { success: true, data: {} }, [VISITOR_COOKIE_ISSUED]);
+        response.headers.set("cache-control", upstreamValue);
+        return response;
+      });
+      const response = await relayToBackend(new Request("http://front.test/api/quiz/my-records"), "/api/quiz/my-records");
+      expect(response.headers.get("cache-control")).toBe(NO_STORE);
+      expect(response.headers.getSetCookie()).toEqual([VISITOR_COOKIE_ISSUED]);
+    },
+  );
+
+  it("backend 에 닿지 못한 503 에도", async () => {
+    const { relayToBackend } = await loadRelay();
+    unreachableBackend();
+    const response = await relayToBackend(new Request("http://front.test/api/quiz/review"), "/api/quiz/review");
+    expect(response.status).toBe(503);
+    expect(response.headers.get("cache-control")).toBe(NO_STORE);
+  });
+});
+
+// ---- 중계가 받는 본문의 상한 ----
+const BODY_LIMIT_BYTES = 64 * 1024;
+const TOO_LARGE = { success: false, error: { code: "request_body_too_large" } };
+const BODY_TIMEOUT = { success: false, error: { code: "request_body_timeout" } };
+
+function postRequest(body: BodyInit, headers: Record<string, string> = {}): Request {
+  return new Request("http://front.test/api/quiz/answers", {
+    method: "POST", headers: { "content-type": "application/json", ...headers }, body, duplex: "half",
+  } as RequestInit);
+}
+
+/** 길이 머리글 없이 chunkBytes 씩 1MB 까지 흘리는 큰 본문 — 읽힌 바이트 수를 센다(끝까지 읽어도 끝나게 1MB 에서 닫는다) */
+const LARGE_BODY_BYTES = 1024 * 1024;
+function endlessBody(chunkBytes: number) {
+  const pulled = { bytes: 0, cancelled: false };
+  const stream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (pulled.bytes >= LARGE_BODY_BYTES) { controller.close(); return; }
+      pulled.bytes += chunkBytes;
+      controller.enqueue(new Uint8Array(chunkBytes).fill(0x61));
+    },
+    cancel() { pulled.cancelled = true; },
+  });
+  return { stream, pulled };
+}
+
+/** 길이 머리글 없이 text 를 chunkBytes 씩 나눠 흘리고 끝나는 본문 */
+function chunkedBody(text: string, chunkBytes: number): ReadableStream<Uint8Array> {
+  const bytes = new TextEncoder().encode(text);
+  let offset = 0;
+  return new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (offset >= bytes.length) { controller.close(); return; }
+      controller.enqueue(bytes.slice(offset, offset + chunkBytes));
+      offset += chunkBytes;
+    },
+  });
+}
+
+describe("relayToBackend — 본문 상한 64KB", () => {
+  it("Content-Length 가 64KB + 1 이면 backend 를 부르지 않고 413 request_body_too_large", async () => {
+    const { relayToBackend } = await loadRelay();
+    const { calls } = fakeBackend(() => backendResponse(200, { success: true, data: {} }));
+    const body = "a".repeat(BODY_LIMIT_BYTES + 1);
+    const response = await relayToBackend(postRequest(body, { "content-length": String(BODY_LIMIT_BYTES + 1) }), "/api/quiz/answers");
+    expect(calls).toHaveLength(0);
+    expect(response.status).toBe(413);
+    expect(await response.json()).toEqual(TOO_LARGE);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(response.headers.getSetCookie()).toEqual([]);
+  });
+
+  it("Content-Length 가 아주 크다고 말하면 본문을 읽기 전에 413 — 본문을 끝까지 읽지 않는다", async () => {
+    const { relayToBackend } = await loadRelay();
+    const { calls } = fakeBackend(() => backendResponse(200, { success: true, data: {} }));
+    const { stream, pulled } = endlessBody(16 * 1024);
+    const response = await relayToBackend(postRequest(stream, { "content-length": String(10 * 1024 * 1024) }), "/api/quiz/answers");
+    expect(calls).toHaveLength(0);
+    expect(response.status).toBe(413);
+    expect(await response.json()).toEqual(TOO_LARGE);
+    expect(pulled.bytes).toBeLessThanOrEqual(BODY_LIMIT_BYTES + 2 * 16 * 1024);
+  });
+
+  it("딱 64KB(Content-Length 65536)는 그대로 backend 로 간다", async () => {
+    const { relayToBackend } = await loadRelay();
+    const { calls } = fakeBackend(() => backendResponse(200, { success: true, data: { saved: true } }));
+    const body = "a".repeat(BODY_LIMIT_BYTES);
+    const response = await relayToBackend(postRequest(body, { "content-length": String(BODY_LIMIT_BYTES) }), "/api/quiz/answers");
+    expect(calls).toHaveLength(1);
+    expect(calls[0].body).toBe(body);
+    expect(response.status).toBe(200);
+  });
+
+  it("길이 머리글이 없는 본문이 64KB 를 넘으면 읽다가 끊고 413 — backend 를 부르지 않는다", async () => {
+    const { relayToBackend } = await loadRelay();
+    const { calls } = fakeBackend(() => backendResponse(200, { success: true, data: {} }));
+    const { stream, pulled } = endlessBody(16 * 1024);
+    const response = await relayToBackend(postRequest(stream), "/api/quiz/answers");
+    expect(calls).toHaveLength(0);
+    expect(response.status).toBe(413);
+    expect(await response.json()).toEqual(TOO_LARGE);
+    expect(pulled.bytes).toBeLessThanOrEqual(BODY_LIMIT_BYTES + 2 * 16 * 1024);
+  });
+
+  it("길이 머리글이 없는 본문이 딱 64KB(여러 조각)면 바꾸지 않고 backend 로 간다", async () => {
+    const { relayToBackend } = await loadRelay();
+    const { calls } = fakeBackend(() => backendResponse(200, { success: true, data: { saved: true } }));
+    const body = "가나".repeat(BODY_LIMIT_BYTES / 6) + "a".repeat(BODY_LIMIT_BYTES % 6);
+    expect(new TextEncoder().encode(body).length).toBe(BODY_LIMIT_BYTES);
+    const response = await relayToBackend(postRequest(chunkedBody(body, 7_000)), "/api/quiz/answers");
+    expect(calls).toHaveLength(1);
+    expect(calls[0].body).toBe(body);
+    expect(response.status).toBe(200);
+  });
+
+  it("길이 머리글이 없는 본문이 64KB + 1 바이트면 413", async () => {
+    const { relayToBackend } = await loadRelay();
+    const { calls } = fakeBackend(() => backendResponse(200, { success: true, data: {} }));
+    const response = await relayToBackend(postRequest(chunkedBody("a".repeat(BODY_LIMIT_BYTES + 1), 7_000)), "/api/quiz/answers");
+    expect(calls).toHaveLength(0);
+    expect(response.status).toBe(413);
+  });
+
+  it("본문이 10초 기한 안에 다 오지 않으면 끊고 408 request_body_timeout — backend 를 부르지 않는다", async () => {
+    const { relayToBackend } = await loadRelay();
+    const timeoutController = new AbortController();
+    const timeoutSpy = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => timeoutController.signal);
+    const { calls } = fakeBackend(() => backendResponse(200, { success: true, data: {} }));
+    let pulls = 0;
+    const stalled = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulls += 1;
+        if (pulls === 1) { controller.enqueue(new TextEncoder().encode('{"answer":"')); return; }
+        return new Promise<void>(() => {});   // 다음 조각이 영영 오지 않는다
+      },
+    });
+
+    const pending = relayToBackend(postRequest(stalled), "/api/quiz/answers");
+    await vi.waitFor(() => expect(pulls).toBeGreaterThanOrEqual(2));
+    expect(timeoutSpy).toHaveBeenCalledWith(10_000);
+    timeoutController.abort(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+
+    const response = await pending;
+    expect(calls).toHaveLength(0);
+    expect(response.status).toBe(408);
+    expect(await response.json()).toEqual(BODY_TIMEOUT);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+  });
+
+  it("본문이 없는 GET 은 지금처럼 backend 로 간다", async () => {
+    const { relayToBackend } = await loadRelay();
+    const { calls } = fakeBackend(() => backendResponse(200, { success: true, data: {} }));
+    const response = await relayToBackend(new Request("http://front.test/api/quiz/review"), "/api/quiz/review");
+    expect(calls).toHaveLength(1);
+    expect(calls[0].body).toBe("");
+    expect(response.status).toBe(200);
   });
 });

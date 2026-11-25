@@ -15,6 +15,16 @@ export function backendResponse(status: number, body: unknown, setCookies: strin
   return new Response(JSON.stringify(body), { status, headers });
 }
 
+/** backend 의 거절 봉투 — 상태 코드와 코드(QuizController 의 statusOf 그대로) */
+export function backendRejection(status: number, code: string): Response {
+  return backendResponse(status, { success: false, error: { code } });
+}
+
+/** 채점의 거절 — 쿠키가 없거나 기록이 지워진 방문자(backend 가 그 방문자를 모름) */
+export const visitorUnknownRejection = () => backendRejection(404, "visitor_unknown");
+/** 채점의 거절 — 이 방문자에게 그 시도 번호가 없음(기록을 지운 뒤 등) */
+export const attemptNotFoundRejection = () => backendRejection(404, "attempt_not_found");
+
 /** fetch 를 갈아 끼워 받은 요청을 적는다 — `baseUrl` 이 있으면 상대 주소(`/api/…`)를 그 출처로 읽는다 */
 function stubFetch(respond: (call: BackendCall) => Response | Promise<Response>, baseUrl?: string) {
   const calls: BackendCall[] = [];

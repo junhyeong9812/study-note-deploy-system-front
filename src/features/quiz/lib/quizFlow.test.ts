@@ -187,8 +187,15 @@ describe("질문 목록 부르기", () => {
   it.each([
     ["503 content_unavailable", fail(503, "content_unavailable") as QuizApiResponse | Error],
     ["503 backend_unreachable", fail(503, "backend_unreachable")],
+    ["500 internal", fail(500, "internal")],
+    ["429 rate_limited", fail(429, "rate_limited")],
+    ["429 봉투가 아닌 본문", { status: 429, body: null }],
+    ["403 forbidden", fail(403, "forbidden")],
+    ["422 invalid_request", fail(422, "invalid_request")],
+    ["404 이지만 퀴즈 없음이 아닌 코드", fail(404, "visitor_unknown")],
+    ["418 모르는 코드", fail(418, "unknown_code")],
     ["네트워크 실패", new TypeError("Failed to fetch")],
-  ])("목록을 부르다 %s 이면 잠시 뒤 다시 — 다시 부르면 이어진다", async (_label, failure) => {
+  ])("목록을 부르다 %s 이면 퀴즈 없음이 아니라 잠시 뒤 다시 — 다시 부르면 이어진다", async (_label, failure) => {
     const { api, calls } = fakeApi({ questions: [failure, ok(questionsData([question(1)]))] });
     const { deps } = attemptIds();
     const failed = await settle(startQuiz(TOPIC), api, deps);
@@ -231,14 +238,33 @@ describe("답을 냄", () => {
     expect(pressedAgain.state.phase).toBe("submitting");
   });
 
-  it.each(["", "   \n\t "])("빈 답(%j)은 내지 않는다", async (draft) => {
+  it.each(["", "   \n\t "])("빈 답(%j)은 내지 않고 '답을 써 주세요'를 알린다", async (draft) => {
     const { api } = fakeApi({ questions: [ok(questionsData([question(1)]))] });
     const { deps, newAttemptId } = attemptIds();
     const writing = await writingFirstAnswer(api, deps, draft);
     const step = quizTransition(writing, { type: "submit_requested" }, deps);
     expect(step.effects).toEqual([]);
     expect(step.state.phase).toBe("answering");
+    expect(step.state.notice).toEqual({ kind: "answer_required" });
+    expect(step.state.draft).toBe(draft);
     expect(newAttemptId).not.toHaveBeenCalled();
+  });
+
+  it("'답을 써 주세요' 알림은 답을 쓰면 사라지고, 그 답은 평소대로 낸다", async () => {
+    const { api, calls } = fakeApi({ questions: [ok(questionsData([question(1)]))], answers: [(body) => saved(body)] });
+    const { deps } = attemptIds();
+    const writing = await writingFirstAnswer(api, deps, "  ");
+    const warned = quizTransition(writing, { type: "submit_requested" }, deps).state;
+    expect(warned.notice).toEqual({ kind: "answer_required" });
+
+    const written = quizTransition(warned, { type: "answer_changed", text: "  SYN" }, deps).state;
+    expect(written.notice).toBeNull();
+    expect(written.draft).toBe("  SYN");
+
+    const state = await act(written, { type: "submit_requested" }, api, deps);
+    expect(calls.answers).toHaveLength(1);
+    expect(calls.answers[0].answer).toBe("  SYN");
+    expect(state.phase).toBe("reviewing");
   });
 
   it("지금 내는 중이 아닐 때 온 답 응답은 무시한다", async () => {
@@ -481,7 +507,8 @@ describe("스스로 채점", () => {
 
   it.each([
     ["503 storage_unavailable", () => fail(503, "storage_unavailable") as QuizApiResponse],
-    ["404 attempt_not_found", () => fail(404, "attempt_not_found") as QuizApiResponse],
+    ["503 backend_unreachable", () => fail(503, "backend_unreachable") as QuizApiResponse],
+    ["500 internal", () => fail(500, "internal") as QuizApiResponse],
   ])("채점이 %s 로 실패해도 정답 보기는 그대로이고 다시 채점할 수 있다", async (_label, failure) => {
     const { api, calls, deps, reviewing } = await reviewingFirst([failure]);
     const state = await act(reviewing, { type: "grade_requested", grade: "CORRECT" }, api, deps);
@@ -500,6 +527,53 @@ describe("스스로 채점", () => {
     expect(state.phase).toBe("reviewing");
     expect(state.notice).toEqual({ kind: "grade_failed" });
     expect(state.answerResult?.correctAnswer).toEqual(correctAnswerOf(1));
+  });
+
+  it.each([
+    ["404 visitor_unknown", "visitor_unknown"],
+    ["404 attempt_not_found", "attempt_not_found"],
+  ])("채점이 %s 로 실패하면 '기록을 이어 갈 수 없음'을 알리고 이 질문의 채점을 막는다 — 정답 보기는 그대로", async (_label, code) => {
+    const { api, calls, deps, reviewing } = await reviewingFirst([() => fail(404, code)]);
+    const state = await act(reviewing, { type: "grade_requested", grade: "CORRECT" }, api, deps);
+    expect(calls.grades).toHaveLength(1);
+    expect(state.phase).toBe("reviewing");
+    expect(state.notice).toEqual({ kind: "records_not_continuable" });
+    expect(state.grade).toBeNull();
+    expect(state.answerResult).toEqual({ saved: true, correctAnswer: correctAnswerOf(1) });
+
+    for (const grade of ["CORRECT", "PARTIAL", "WRONG"] as const) {
+      const again = quizTransition(state, { type: "grade_requested", grade }, deps);
+      expect(again.effects).toEqual([]);
+      expect(again.state.phase).toBe("reviewing");
+      expect(again.state.notice).toEqual({ kind: "records_not_continuable" });
+    }
+  });
+
+  it("기록을 이어 갈 수 없어도 다음 질문으로 갈 수 있고, 새 질문에서는 알림이 없으며 평소대로 채점을 낸다", async () => {
+    const { api, calls, deps, newAttemptId, reviewing } = await reviewingFirst([
+      () => fail(404, "visitor_unknown"),
+      (body) => ok({ attempt: { attempt_id: body.attempt_id, topic: TOPIC, question_number: 2,
+        submitted_at: "2026-11-25T03:00:00Z", grade: body.grade, graded_at: "2026-11-25T03:01:00Z" } }),
+    ]);
+    const blocked = await act(reviewing, { type: "grade_requested", grade: "CORRECT" }, api, deps);
+    expect(blocked.notice).toEqual({ kind: "records_not_continuable" });
+
+    const next = await act(blocked, { type: "next_requested" }, api, deps);
+    expect(next.phase).toBe("answering");
+    expect(currentQuestion(next)?.number).toBe(2);
+    expect(next.notice).toBeNull();
+
+    const fresh = quizTransition(next, { type: "answer_changed", text: "FIN" }, deps).state;
+    const answers = fakeApi({ answers: [(body) => saved(body)] });
+    const reviewingSecond = await act(fresh, { type: "submit_requested" }, answers.api, deps);
+    expect(reviewingSecond.phase).toBe("reviewing");
+    expect(reviewingSecond.notice).toBeNull();
+    const grading = quizTransition(reviewingSecond, { type: "grade_requested", grade: "WRONG" }, deps);
+    expect(grading.effects).toEqual([{ type: "submit_grade", body: { attempt_id: newAttemptId.mock.results[1].value, grade: "WRONG" } }]);
+    const graded = await settle(grading, api, deps);
+    expect(calls.grades).toHaveLength(2);
+    expect(graded.phase).toBe("graded");
+    expect(graded.grade).toBe("WRONG");
   });
 
   it("다음 질문으로 가면 쓴 답 · 정답 · 채점 · 알림이 비고 새 질문에 답을 쓴다", async () => {

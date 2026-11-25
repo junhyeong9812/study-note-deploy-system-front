@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import {
   BROWSER_ONLY_HEADERS, CHAT_COOKIE_EXPIRED, FORWARDED_HEADER_NAMES, TEST_BACKEND_URL, VISITOR_COOKIE_EXPIRED,
-  VISITOR_COOKIE_ISSUED, backendResponse, fakeBackend, unreachableBackend,
+  VISITOR_COOKIE_ISSUED, attemptNotFoundRejection, backendRejection, backendResponse, fakeBackend, unreachableBackend,
+  visitorUnknownRejection,
 } from "@/shared/api/fakeBackend.testing";
 
 vi.mock("@/shared/lib/logger", () => ({ log: vi.fn() }));
@@ -142,4 +143,93 @@ describe("퀴즈 경로 일곱 — front /api/quiz/… → backend /api/quiz/…
       expect(await response.json()).toEqual({ success: false, error: { code: "backend_unreachable" } });
     },
   );
+});
+
+describe("퀴즈 경로 — 채점의 거절을 그대로 옮긴다", () => {
+  it.each([
+    ["visitor_unknown", visitorUnknownRejection],
+    ["attempt_not_found", attemptNotFoundRejection],
+  ])("채점의 404 %s 를 상태 코드와 봉투 그대로 돌려주고 쿠키를 놓지 않는다", async (code, rejection) => {
+    const { POST } = await loadRoute("grades");
+    fakeBackend(rejection);
+    const response = await POST!(browserRequest(QUIZ_PATHS[2]));
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ success: false, error: { code } });
+    expect(response.headers.getSetCookie()).toEqual([]);
+  });
+});
+
+describe("퀴즈 경로 — 모든 응답에 Cache-Control: private, no-store", () => {
+  const NO_STORE = "private, no-store";
+  const LABELLED_PATHS = QUIZ_PATHS.map((path) => [`${path.method} ${path.pathAndQuery}`, path] as const);
+
+  it.each(LABELLED_PATHS)("%s 의 성공 응답 — backend 가 public 캐시를 허락해도", async (_label, path) => {
+    const handler = (await loadRoute(path.route))[path.method];
+    fakeBackend(() => {
+      const response = backendResponse(200, { success: true, data: {} }, [VISITOR_COOKIE_ISSUED]);
+      response.headers.set("cache-control", "public, max-age=600");
+      return response;
+    });
+    const response = await handler!(browserRequest(path));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe(NO_STORE);
+  });
+
+  it.each(LABELLED_PATHS)("%s 의 backend 거절 봉투", async (_label, path) => {
+    const handler = (await loadRoute(path.route))[path.method];
+    fakeBackend(() => backendRejection(422, "invalid_request"));
+    const response = await handler!(browserRequest(path));
+    expect(response.status).toBe(422);
+    expect(response.headers.get("cache-control")).toBe(NO_STORE);
+  });
+
+  it.each(LABELLED_PATHS)("%s 에서 backend 에 닿지 못한 503", async (_label, path) => {
+    const handler = (await loadRoute(path.route))[path.method];
+    unreachableBackend();
+    const response = await handler!(browserRequest(path));
+    expect(response.status).toBe(503);
+    expect(response.headers.get("cache-control")).toBe(NO_STORE);
+  });
+
+  it("front 가 스스로 답하는 403(다른 사이트의 내 기록 지우기)에도", async () => {
+    const { DELETE } = await loadRoute("my-records");
+    const { calls } = fakeBackend(() => backendResponse(200, { success: true, data: {} }));
+    const response = await DELETE!(new NextRequest("http://front.test/api/quiz/my-records", {
+      method: "DELETE", headers: { cookie: VISITOR_AND_CHAT_COOKIE, "sec-fetch-site": "cross-site" },
+    }));
+    expect(calls).toHaveLength(0);
+    expect(response.status).toBe(403);
+    expect(response.headers.get("cache-control")).toBe(NO_STORE);
+  });
+});
+
+describe("퀴즈 경로 — 본문 상한 64KB", () => {
+  const BODY_LIMIT_BYTES = 64 * 1024;
+
+  it.each([["answers", 1], ["grades", 2]] as const)("POST /api/quiz/%s 의 Content-Length 가 64KB 를 넘으면 backend 를 부르지 않고 413", async (route, pathIndex) => {
+    const { POST } = await loadRoute(route);
+    const { calls } = fakeBackend(() => backendResponse(200, { success: true, data: {} }));
+    const body = "a".repeat(BODY_LIMIT_BYTES + 1);
+    const response = await POST!(new NextRequest(`http://front.test${QUIZ_PATHS[pathIndex].pathAndQuery}`, {
+      method: "POST", body,
+      headers: { cookie: VISITOR_AND_CHAT_COOKIE, "content-type": "application/json", "content-length": String(body.length) },
+    }));
+    expect(calls).toHaveLength(0);
+    expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({ success: false, error: { code: "request_body_too_large" } });
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+  });
+
+  it("딱 64KB 인 답 내기는 그대로 backend 로 간다", async () => {
+    const { POST } = await loadRoute("answers");
+    const { calls } = fakeBackend(() => backendResponse(200, { success: true, data: { saved: true } }));
+    const body = "a".repeat(BODY_LIMIT_BYTES);
+    const response = await POST!(new NextRequest("http://front.test/api/quiz/answers", {
+      method: "POST", body,
+      headers: { cookie: VISITOR_AND_CHAT_COOKIE, "content-type": "application/json", "content-length": String(body.length) },
+    }));
+    expect(calls).toHaveLength(1);
+    expect(calls[0].body).toBe(body);
+    expect(response.status).toBe(200);
+  });
 });
