@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import Redis from "ioredis";
 import { createHash, randomBytes } from "node:crypto";
-import { isIP } from "node:net";
+import { BlockList, isIP } from "node:net";
 import { newRequestId } from "@/shared/api/backend";
 import { log } from "@/shared/lib/logger";
 import { createVisitRateLimiter } from "@/features/visit/lib/visitRateLimit";
@@ -26,18 +26,54 @@ const ADDRESS_LIMIT = 45;
 const FAILURE_LOG_INTERVAL_MS = 60_000;
 const SEOUL_OFFSET_MS = 9 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
-const RECORDING_OFF_NOTICE = "visit recording off: VISITS_TRUSTED_PROXIES is empty";
+const REDIS_URL_OFF_NOTICE = "visit recording off: VISITS_REDIS_URL is empty";
+const TRUSTED_PROXIES_OFF_NOTICE = "visit recording off: VISITS_TRUSTED_PROXIES is empty";
 
 /** 주소 글자 — IPv4 · IPv6(존 ID · 대괄호 · 포트 없음) */
 function isAddress(text: string): boolean {
   return text.length <= ADDRESS_LIMIT && !text.includes("%") && isIP(text) !== 0;
 }
 
-/** 엣지의 주소 — 주소 꼴이 아닌 값(오타)은 버린다. 비면 기록을 끈다(엣지의 주소 하나로 모든 방문자를 세지 않게) */
-const TRUSTED_PROXIES = new Set((process.env.VISITS_TRUSTED_PROXIES ?? "").split(",").map((entry) => entry.trim()).filter(isAddress));
+function addressFamily(address: string): "ipv4" | "ipv6" {
+  return isIP(address) === 4 ? "ipv4" : "ipv6";
+}
+
+/** 믿는 프록시 항목 하나 — 주소 또는 `주소/자릿수`(v4 ≤ 32 · v6 ≤ 128). 꼴이 틀리면 false(`addSubnet` 은 범위 밖에서 던지므로 먼저 거른다) */
+function addTrustedEntry(list: BlockList, entry: string): boolean {
+  const parts = entry.split("/");
+  if (parts.length > 2 || !isAddress(parts[0])) return false;
+  const family = addressFamily(parts[0]);
+  if (parts.length === 1) {
+    list.addAddress(parts[0], family);
+    return true;
+  }
+  if (!/^[0-9]{1,3}$/.test(parts[1])) return false;
+  const prefix = Number(parts[1]);
+  if (prefix > (family === "ipv4" ? 32 : 128)) return false;
+  list.addSubnet(parts[0], prefix, family);
+  return true;
+}
+
+/**
+ * 엣지의 주소 · 대역 — 글자가 아니라 주소로 비교한다(IPv6 의 다른 표기 · `::ffff:` 로 싼 IPv4 도 같은 주소).
+ * 꼴이 틀린 항목은 버리고 수만 센다(빈 항목은 세지 않는다). 남은 것이 없으면 기록을 끈다(엣지의 주소 하나로 모든 방문자를 세지 않게).
+ */
+function parseTrustedProxies(raw: string): { list: BlockList; accepted: number; invalid: number } {
+  const list = new BlockList();
+  let accepted = 0;
+  let invalid = 0;
+  for (const entry of raw.split(",").map((part) => part.trim())) {
+    if (entry === "") continue;
+    if (addTrustedEntry(list, entry)) accepted += 1;
+    else invalid += 1;
+  }
+  return { list, accepted, invalid };
+}
+
+const TRUSTED_PROXIES = parseTrustedProxies(process.env.VISITS_TRUSTED_PROXIES ?? "");
 
 const rateLimiter = createVisitRateLimiter({ limit: 30, windowMs: 60_000, maxTracked: 10_000 });
-let recordingOffNoticed = false;
+let settingNoticesGiven = false;
 let visitsRedis: Redis | null = null;
 
 type VisitDevice = "desktop" | "mobile" | "bot";
@@ -59,23 +95,25 @@ function quietLog(message: string): void {
   log(newRequestId(), message, "warning").catch(() => undefined);
 }
 
+/** 설정의 알림은 모듈을 평가할 때(빌드도 평가한다)가 아니라 뜬 뒤 첫 요청에서 한 번 — 해당하는 것만 이 차례로 */
 function recordingEnabled(): boolean {
-  if (!VISITS_REDIS_URL) return false;
-  if (TRUSTED_PROXIES.size > 0) return true;
-  if (!recordingOffNoticed) {
-    recordingOffNoticed = true;
-    quietLog(RECORDING_OFF_NOTICE);
+  if (!settingNoticesGiven) {
+    settingNoticesGiven = true;
+    if (!VISITS_REDIS_URL) quietLog(REDIS_URL_OFF_NOTICE);
+    if (TRUSTED_PROXIES.invalid > 0) quietLog(`visit trusted proxies ignored: ${TRUSTED_PROXIES.invalid} invalid`);
+    if (TRUSTED_PROXIES.accepted === 0) quietLog(TRUSTED_PROXIES_OFF_NOTICE);
   }
-  return false;
+  return VISITS_REDIS_URL !== "" && TRUSTED_PROXIES.accepted > 0;
 }
 
-/** `X-Forwarded-For` 를 오른쪽부터 읽어 믿는 프록시를 건너뛴 첫 칸 — 그 칸이 주소 꼴이 아니면 null(그 앞 칸은 방문자가 꾸밀 수 있다) */
+/** `X-Forwarded-For` 를 오른쪽부터 읽어 믿는 프록시를 건너뛴 첫 칸(받은 글자 그대로) — 그 칸이 주소 꼴이 아니면 null(그 앞 칸은 방문자가 꾸밀 수 있다) */
 function visitorAddress(forwardedFor: string | null): string | null {
   if (forwardedFor === null) return null;
   const hops = forwardedFor.split(",").map((hop) => hop.trim());
   for (let index = hops.length - 1; index >= 0; index -= 1) {
-    if (TRUSTED_PROXIES.has(hops[index])) continue;
-    return isAddress(hops[index]) ? hops[index] : null;
+    const hop = hops[index];
+    if (!isAddress(hop)) return null;
+    if (!TRUSTED_PROXIES.list.check(hop, addressFamily(hop))) return hop;
   }
   return null;
 }
@@ -91,9 +129,11 @@ function deviceOf(userAgent: string | null): VisitDevice {
 
 /** 풀어 낸 경로에 있으면 버리는 글자 — 제어(Cc) · 서식(Cf) · 짝 잃은 대리(Cs) · 빈칸이 아닌 공백 · 역빗금 · 풀어서 나온 `?` `#` `;` */
 const FORBIDDEN_IN_PATH = /[\p{Cc}\p{Cf}\p{Cs}\\?#;]|[^\S ]/u;
+/** 풀어 낸 뒤에도 인코딩된 채 남은 `?` `#` `;` — 두 번 인코딩한 구분자 뒤의 검색어가 경로로 남지 않게 */
+const ENCODED_SEPARATOR = /%(3f|23|3b)/i;
 
 /**
- * 싣는 경로 — `?` · `#` · `;` 에서 자르고, 한 번 풀고, 꼴(빗금으로 시작 · 빈 · 점 마디 없음)과 사이트의 화면을 본 뒤,
+ * 싣는 경로 — `?` · `#` · `;` 에서 자르고, 한 번 풀고(풀어도 `%3F` · `%23` · `%3B` 가 남으면 버린다), 꼴(빗금으로 시작 · 빈 · 점 마디 없음)과 사이트의 화면을 본 뒤,
  * `%` 는 `%25` · 빈칸은 `%20` 으로만 다시 쓴다(관측 서버는 빈칸이 든 경로를 버린다). 다시 쓴 뒤 512자(UTF-16)까지.
  */
 function storedPath(received: string): { path: string; screen: VisitScreen } | null {
@@ -104,7 +144,7 @@ function storedPath(received: string): { path: string; screen: VisitScreen } | n
   } catch {
     return null;
   }
-  if (FORBIDDEN_IN_PATH.test(decoded)) return null;
+  if (FORBIDDEN_IN_PATH.test(decoded) || ENCODED_SEPARATOR.test(decoded)) return null;
   const segments = decoded.split("/");
   if (segments[0] !== "") return null;
   if (decoded !== "/" && segments.slice(1).some((segment) => segment === "" || segment === "." || segment === "..")) return null;
@@ -200,29 +240,53 @@ function redisClient(): Redis {
   return visitsRedis;
 }
 
-/** 그날(서울)의 소금 — 없으면 만들어 다음 서울 자정에 만료되게 둔다(`PX` — `PXAT` 은 Redis 6.2 미만에서 오류). 두 자리가 함께 만들어도 먼저 놓인 값 하나로 모인다 */
+const SALT = /^[0-9a-f]{32,}$/;
+
+/**
+ * 그날(서울)의 소금 — 먼저 읽고, 없을 때만 만들어 다음 서울 자정에 만료되게 둔 뒤 다시 읽는다(GET → SET NX → GET).
+ * 이미 있으면 쓰지 않는다(Redis 메모리가 차 쓰기가 막혀도 그날의 소금은 얻는다). 만료는 `PX` — `PXAT` 은 Redis 6.2 미만에서 오류.
+ * 두 자리가 함께 만들어도 먼저 놓인 값 하나로 모인다.
+ */
 async function daySalt(client: Redis, nowMs: number): Promise<string | null> {
   const seoulDayStartMs = Math.floor((nowMs + SEOUL_OFFSET_MS) / DAY_MS) * DAY_MS - SEOUL_OFFSET_MS;
   const key = `visits:salt:${new Date(seoulDayStartMs + SEOUL_OFFSET_MS).toISOString().slice(0, 10)}`;
-  const candidate = randomBytes(16).toString("hex");
-  const created = await client.set(key, candidate, "PX", seoulDayStartMs + DAY_MS - nowMs, "NX");
-  if (created === "OK") return candidate;
+  const existing = await client.get(key);
+  if (existing !== null && SALT.test(existing)) return existing;
+  // 남은 시간은 SET 을 보내는 지금에서 잰다(GET 을 기다린 사이를 빼고)
+  const remainingMs = Math.max(1, seoulDayStartMs + DAY_MS - Date.now());
+  await client.set(key, randomBytes(16).toString("hex"), "PX", remainingMs, "NX");
   const stored = await client.get(key);
-  return stored !== null && /^[0-9a-f]{32,}$/.test(stored) ? stored : null;
+  return stored !== null && SALT.test(stored) ? stored : null;
 }
 
-const failures = new Map<FailureKind, { unreported: number; lastLoggedAtMs: number }>();
+/** 종류마다 열린 실패 창에 모인 수 — 열쇠가 없으면 창이 닫혀 있다 */
+const openFailureWindows = new Map<FailureKind, number>();
 
-/** 실패는 종류와 수만 — 종류마다 60초에 한 줄, 줄은 지난 줄 뒤로 센 수를 싣는다 */
+function openFailureWindow(kind: FailureKind): void {
+  openFailureWindows.set(kind, 0);
+  setTimeout(() => closeFailureWindow(kind), FAILURE_LOG_INTERVAL_MS).unref?.();   // 프로세스를 붙잡지 않는다
+}
+
+function closeFailureWindow(kind: FailureKind): void {
+  const collected = openFailureWindows.get(kind) ?? 0;
+  openFailureWindows.delete(kind);
+  if (collected === 0) return;
+  quietLog(`visit record failed: ${kind} n=${collected}`);
+  openFailureWindow(kind);
+}
+
+/**
+ * 실패는 종류와 수만 — 종류마다 따로. 창이 닫혀 있으면 곧바로 `n=1` 을 내고 60초 창을 연다.
+ * 창 안의 실패는 모아 두었다가 창이 끝날 때 모인 수를 한 줄로 내고 창을 다시 연다(모인 것이 없으면 닫는다).
+ */
 function noteFailure(kind: FailureKind): void {
-  const nowMs = Date.now();
-  const state = failures.get(kind) ?? { unreported: 0, lastLoggedAtMs: Number.NEGATIVE_INFINITY };
-  failures.set(kind, state);
-  state.unreported += 1;
-  if (nowMs - state.lastLoggedAtMs < FAILURE_LOG_INTERVAL_MS) return;
-  quietLog(`visit record failed: ${kind} n=${state.unreported}`);
-  state.unreported = 0;
-  state.lastLoggedAtMs = nowMs;
+  const collected = openFailureWindows.get(kind);
+  if (collected !== undefined) {
+    openFailureWindows.set(kind, collected + 1);
+    return;
+  }
+  quietLog(`visit record failed: ${kind} n=1`);
+  openFailureWindow(kind);
 }
 
 async function recordVisit(visit: Visit, nowMs: number): Promise<void> {
