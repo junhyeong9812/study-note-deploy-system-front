@@ -2,20 +2,66 @@ import { notFound } from "next/navigation";
 import WikiView, { FolderView, SubjectView } from "@/features/wiki/ui/WikiView";
 import Markdown from "@/features/wiki/ui/Markdown";
 import PaneReader from "@/features/wiki/ui/PaneReader";
-import { backendGet, newRequestId, type DocData, type TreeData } from "@/shared/api/backend";
-import { CHAPTER_KINDS, findNode, otherDocs } from "@/features/wiki/lib/tree";
+import { BackendError, backendGet, newRequestId, type DocData, type TreeData } from "@/shared/api/backend";
+import { CHAPTER_KINDS, findNode, isAnswerDocPath, openableDoc, otherDocs } from "@/features/wiki/lib/tree";
 import { documentsToLoad } from "@/features/wiki/lib/subjectDocuments";
 import { quizTopicOf } from "@/features/quiz/lib/csTopic";
 import CsTopicView from "@/features/quiz/ui/CsTopicView";
 import QuizPanel from "@/features/quiz/ui/QuizPanel";
+import OldRevisionView from "@/features/history/ui/OldRevisionView";
+import { loadDocAt, loadDocHistory, type DocRevision } from "@/features/history/lib/historyCache";
 
 export const dynamic = "force-dynamic";
 
+type WikiPageProps = {
+  params: Promise<{ slug: string[] }>;
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;   // `at` — 옛 판 보기(없으면 지금 판)
+};
+
+/** 옛 판의 주소(`?at=`)는 색인하지 않고, 정본은 지금 판 */
+export async function generateMetadata({ params, searchParams }: WikiPageProps) {
+  const { slug } = await params;
+  const query = searchParams ? await searchParams : {};
+  if (query.at === undefined) return {};
+  return { robots: { index: false, follow: false }, alternates: { canonical: `/wiki/${slug.join("/")}` } };
+}
+
+const COMMIT_SHA = /^[0-9a-f]{40}$/;
+
+/** 옛 판 보기 — `at` 은 커밋 40자 하나이고 그 글의 이력에 있는 판이어야 한다(트리 · 블롭의 ID 로 숨김 글을 읽지 못하게).
+ *  지금 트리에 있고 정답이 아닌 글만, 그 판의 경로(이름이 바뀌었으면 옛 이름)로 읽는다. 퀴즈 · 채팅은 그리지 않는다. */
+async function OldRevisionPage({ currentPath, at, requestId }: { currentPath: string; at: string | string[]; requestId: string }) {
+  if (typeof at !== "string" || !COMMIT_SHA.test(at)) notFound();
+  const docPath = `${currentPath}.md`;
+  const treeData = await backendGet<TreeData>("/api/tree", requestId);
+  if (openableDoc(treeData.tree, docPath) === null) notFound();
+  const folderPath = currentPath.split("/").slice(0, -1).join("/");
+  const folder = findNode(treeData.tree, folderPath) ?? treeData.tree;
+
+  let revision: DocRevision | null = null;
+  let markdown: string | null = null;
+  let missing = false;
+  try {
+    const history = await loadDocHistory(docPath, requestId);
+    revision = history.revisions.find((candidate) => candidate.sha === at) ?? null;
+    if (revision === null || isAnswerDocPath(revision.path)) missing = true;   // 옛 이름이 정답 글이던 판도 열지 않는다
+    else markdown = (await loadDocAt(revision.path, at, requestId)).markdown;
+  } catch (error) {
+    if (error instanceof BackendError && (error.status === 404 || error.status === 422)) missing = true;
+    else revision = null;   // 이력 · 옛 판을 받지 못함 — 쪽은 서고 안내만
+  }
+  if (missing) notFound();
+  const body = <OldRevisionView currentHref={`/wiki/${currentPath}`} revision={revision} markdown={markdown} />;
+  return <WikiView treeData={treeData} folder={folder} folderPath={folderPath} body={body} chatDocPath={null} />;
+}
+
 /** app = 라우팅만 — 노드 판별·데이터 로드 후 feature View에 위임 */
-export default async function WikiPage({ params }: { params: Promise<{ slug: string[] }> }) {
+export default async function WikiPage({ params, searchParams }: WikiPageProps) {
   const { slug } = await params;
   const requestId = newRequestId();
   const currentPath = slug.map(decodeURIComponent).join("/");
+  const query = searchParams ? await searchParams : {};
+  if (query.at !== undefined) return OldRevisionPage({ currentPath, at: query.at, requestId });
   const treeData = await backendGet<TreeData>("/api/tree", requestId);
   const node = findNode(treeData.tree, currentPath);
 
