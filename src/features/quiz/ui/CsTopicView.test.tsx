@@ -15,7 +15,7 @@ const chatHistoryRequests: string[] = [];
 beforeEach(() => {
   chatHistoryRequests.length = 0;
   vi.stubGlobal("fetch", vi.fn(async (input: string) => {
-    chatHistoryRequests.push(String(input));
+    if (String(input).startsWith("/api/chat/history")) chatHistoryRequests.push(String(input));   // ⑪ 2c: 패널은 /api/owner 도 부른다 — 채팅 이력 요청만 센다
     return { ok: true, json: async () => ({ success: true, data: { messages: [] } }) };
   }));
   window.localStorage.clear();
