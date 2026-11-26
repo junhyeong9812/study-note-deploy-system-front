@@ -1,17 +1,21 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import {
-  applyStreamCut, applyStreamEvent, createSseParser, initialAnswerState, type AnswerState,
+  applyStreamCut, createSseParser, initialAnswerState, streamReducer, type AnswerState,
 } from "../lib/chatStream";
 
 interface ChatMessage { role: string; content: string; source?: "local" | "claude" }
 
-/** 우측 채팅 패널 — 현재 문서에 대해 묻는다. 스트림 타자 렌더 + 에스컬레이션 수동 트리거.
+const OWNER_ONLY_NOTICE = "이 브라우저는 주인으로 표시되어 있지 않아요.";
+
+/** 우측 채팅 패널 — 현재 문서에 대해 묻는다. 스트림 타자 렌더 + 에스컬레이션 수동 트리거(주인에게만).
+ *  주인 여부는 그려진 뒤 front 의 `/api/owner` 로 묻는다(판정은 backend) — 답을 받기 전 · 실패하면 주인이 아니다. 브라우저에 쥐어 두지 않는다.
  *  fillContainer: 높이를 부모 칸이 정한다(cs 주제 화면의 질문 칸) — 없으면 지금처럼 화면 높이에 붙는다(오른쪽 aside · 드로어 · 하단 시트). */
 export default function ChatPanel({ docPath, fillContainer = false }: { docPath: string; fillContainer?: boolean }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [owner, setOwner] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const streamAbortRef = useRef<AbortController | null>(null);
@@ -33,6 +37,18 @@ export default function ChatPanel({ docPath, fillContainer = false }: { docPath:
     };
   }, [docPath]);
 
+  useEffect(() => {                                    // 주인인가 — 패널을 그리거나 문서를 옮길 때마다 한 번
+    const ownerAbort = new AbortController();
+    setOwner(false);
+    fetch("/api/owner", { cache: "no-store", signal: ownerAbort.signal })
+      .then(async (response) => {
+        const body = await response.json();
+        if (!ownerAbort.signal.aborted) setOwner(response.ok && body?.success === true && body?.data?.owner === true);
+      })
+      .catch(() => {});                                // 묻지 못하면 주인이 아니다(닫힌 쪽)
+    return () => ownerAbort.abort();
+  }, [docPath]);
+
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
   }, [messages]);
@@ -46,6 +62,7 @@ export default function ChatPanel({ docPath, fillContainer = false }: { docPath:
     const streamAbort = new AbortController();
     streamAbortRef.current = streamAbort;
     let answer = initialAnswerState;
+    const applyEvent = streamReducer(owner);           // 꺼졌을 때 Claude 를 말하는 것은 주인에게만
     const showAnswer = (next: AnswerState) => {
       answer = next;
       if (streamAbort.signal.aborted) return;     // 떠난 문서의 응답은 화면에 쓰지 않는다
@@ -70,7 +87,7 @@ export default function ChatPanel({ docPath, fillContainer = false }: { docPath:
         const { done, value } = await reader.read();
         if (done) break;
         for (const event of parse(decoder.decode(value, { stream: true }))) {
-          showAnswer(applyStreamEvent(answer, event));
+          showAnswer(applyEvent(answer, event));
         }
       }
       showAnswer(applyStreamCut(answer));           // 끝 표시 없이 닫혔으면 실패로 끝낸다
@@ -97,10 +114,14 @@ export default function ChatPanel({ docPath, fillContainer = false }: { docPath:
         body: JSON.stringify({ doc_path: docPath, question: lastQuestion }),
       });
       const body = await response.json();
+      const ownerOnly = !body.success && body.error?.code === "owner_only";
+      if (ownerOnly) setOwner(false);                 // backend 가 주인이 아니라고 했다 — 단추를 거둔다
       setMessages((previous) => {
         const next = [...previous];
         next[next.length - 1] = body.success
           ? { role: "assistant", content: body.data.answer, source: "claude" }
+          : ownerOnly
+          ? { role: "assistant", content: OWNER_ONLY_NOTICE }
           : { role: "assistant", source: "claude",
               content: body.error?.code === "escalate_unavailable"
                 ? "지금은 로컬 답변만 가능합니다 (Claude 브리지 오프라인)."
@@ -150,7 +171,7 @@ export default function ChatPanel({ docPath, fillContainer = false }: { docPath:
             {busy && index === messages.length - 1 && message.role === "assistant" && "▌"}
           </div>
         ))}
-        {lastIsAnswer && (
+        {owner && lastIsAnswer && (
           <button onClick={escalate}
             style={{ alignSelf: "flex-start", fontSize: "0.75rem", color: "var(--accent)",
                      background: "none", border: "1px solid var(--line)", borderRadius: 6,

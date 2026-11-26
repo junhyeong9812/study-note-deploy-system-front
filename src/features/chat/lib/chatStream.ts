@@ -49,14 +49,16 @@ export function queuedNotice(position: number): string {
   return `대기 중 (앞에 ${position}명)`;
 }
 
-/** 오류 문구 — 줄이 밀린 것과 서버가 꺼진 것을 구별한다 */
-export function errorNotice(code: string): string {
+/** 오류 문구 — 줄이 밀린 것과 서버가 꺼진 것을 구별한다. 꺼졌을 때 Claude 를 말하는 것은 주인에게만(모르면 주인이 아닌 쪽) */
+export function errorNotice(code: string, owner = false): string {
   switch (code) {
     case "queue_full":
     case "queue_timeout":
       return "지금 질문이 몰려 있어요. 잠시 후 다시 시도해주세요.";
     case "llm_unreachable":
-      return "로컬 모델 서버가 꺼져 있어요. 아래 Claude 버튼으로 물어볼 수 있어요.";
+      return owner
+        ? "로컬 모델 서버가 꺼져 있어요. 아래 Claude 버튼으로 물어볼 수 있어요."
+        : "로컬 모델 서버가 꺼져 있어요. 잠시 후 다시 시도해주세요.";
     default:
       return "응답 생성에 실패했습니다. 잠시 후 다시 시도해주세요.";
   }
@@ -71,7 +73,7 @@ export interface AnswerState {
 
 export const initialAnswerState: AnswerState = { content: "", answering: false, finished: false };
 
-export function applyStreamEvent(state: AnswerState, event: ChatStreamEvent): AnswerState {
+function nextAnswerState(state: AnswerState, event: ChatStreamEvent, owner: boolean): AnswerState {
   if (state.finished) return state;
   switch (event.type) {
     case "queued":
@@ -81,13 +83,23 @@ export function applyStreamEvent(state: AnswerState, event: ChatStreamEvent): An
     case "token":
       return { ...state, answering: true, content: (state.answering ? state.content : "") + event.text };
     case "error": {
-      const notice = errorNotice(event.code);
+      const notice = errorNotice(event.code, owner);
       // 답변이 나오다 끊겼으면 받은 글은 두고 아래에 알린다
       return { ...state, finished: true, content: state.answering ? `${state.content}\n\n${notice}` : notice };
     }
     case "done":
       return { ...state, finished: true };
   }
+}
+
+/** 이벤트 하나를 받은 다음 상태 — 주인이 아닌 쪽의 문구(두 인자 그대로: `reduce` 가 넘기는 차례 번호를 받지 않는다) */
+export function applyStreamEvent(state: AnswerState, event: ChatStreamEvent): AnswerState {
+  return nextAnswerState(state, event, false);
+}
+
+/** 주인 여부를 문구에 옮기는 상태 전이 — 주인이면 꺼졌을 때 Claude 단추를 알린다 */
+export function streamReducer(owner: boolean): (state: AnswerState, event: ChatStreamEvent) => AnswerState {
+  return (state, event) => nextAnswerState(state, event, owner);
 }
 
 /** 끝 표시(done·error) 없이 스트림이 닫혔을 때 */
