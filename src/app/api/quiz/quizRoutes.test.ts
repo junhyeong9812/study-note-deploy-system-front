@@ -69,7 +69,7 @@ describe("퀴즈 경로 일곱 — front /api/quiz/… → backend /api/quiz/…
       expect(calls[0].url.href).toBe(`${TEST_BACKEND_URL}${path.pathAndQuery}`);
       expect(calls[0].body).toBe(path.body ?? "");
       expect(calls[0].headers.get("cookie")).toBe(VISITOR_AND_CHAT_COOKIE);
-      expect(calls[0].headers.get("x-request-id")).toMatch(/^req-[0-9a-f]{12}$/);
+      expect(calls[0].headers.get("x-request-id")).toBe(BROWSER_ONLY_HEADERS["x-request-id"]);   // ⑬ T2: 들어온 추적의 ID(꼴이 맞음)를 잇는다
       expect([...calls[0].headers.keys()].filter((name) => !FORWARDED_HEADER_NAMES.includes(name))).toEqual([]);
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({ success: true, data: { ok: path.pathAndQuery } });
