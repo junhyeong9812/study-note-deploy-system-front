@@ -82,9 +82,10 @@ describe("주인 — 자동 넘김의 상태 전이", () => {
     },
   );
 
-  it("escalated 뒤 끝 표시 없이 닫히면 일반 실패 문구 · 출처 없음", () => {
+  // 명세 §23 ② 로 바뀜(5b 리뷰 루프 1): 넘김 뒤 끝 표시 없이 닫히면 일반 실패 문구 끝에 끊김 한 줄 · 출처 없음(답 글자가 없었다)
+  it("escalated 뒤 끝 표시 없이 닫히면 일반 실패 문구 + 끊김 한 줄 · 출처 없음", () => {
     const state = applyStreamCut(run([{ type: "escalated" }]));
-    expect(state.content).toBe(GENERIC_FAILURE);
+    expect(state.content).toBe(`${GENERIC_FAILURE}\n\n(연결이 끊겼어요 — 새로 고치면 Claude 의 답이 보일 수 있어요)`);
     expect(state.finished).toBe(true);
     expect(state.source).toBeUndefined();
   });
