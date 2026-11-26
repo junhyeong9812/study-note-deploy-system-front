@@ -125,6 +125,17 @@ describe("변경 이력 — 목록", () => {
   });
 });
 
+describe("변경 이력 — 제목의 서식 문자(리뷰 반영 §2)", () => {
+  it("서식 문자(U+202E · U+200B · U+2066 · U+FEFF · ZWJ)를 빼고 보인다 — 한글 · 이모지는 그대로", async () => {
+    replies = [ok(summaryHistory({ revisions: [{ ...summaryHistory().revisions[0], title: "앞\u202E뒤\u200B글\u2066x\uFEFF끝 😀 👨\u200D👩\u200D👧" }] }))];
+    render(<DocHistory docPath={SUMMARY_PATH} />);
+    await openHistory();
+    const region = await screen.findByRole("region", { name: "변경 이력" });
+    expect(await within(region).findByText("앞뒤글x끝 😀 👨👩👧")).toBeVisible();
+    for (const character of ["\u202E", "\u200B", "\u2066", "\uFEFF", "\u200D"]) expect(document.body.innerHTML).not.toContain(character);
+  });
+});
+
 describe("변경 이력 — 받는 중 · 실패 · 이력을 다 갖지 않음", () => {
   it("받는 동안 '이력을 불러오는 중…'", async () => {
     const pending = deferred<Response>();

@@ -18,7 +18,9 @@ import * as recentPageModule from "./page";
  * - 글의 링크: `/wiki/<경로에서 .md 를 뗀 것>`, 글은 그 경로(`.md` 없이)와 갈래(새 글 · 고침 · 옮김). 넘친 수는 "외 n개".
  * - 보이지 않는 것: 트리에 없는 글(숨김 폴더 · 지운 글 · 사이트에서 열 수 없는 것) · 정답 글(트리의 doc_kind 가 answer) —
  *   보이는 글이 하나도 없는 커밋은 통째로 없다. 커밋의 본문 · 글쓴이 · 메일 칸은 받아도 보이지 않는다 · 제목 안의 메일 주소는 `[메일 가림]`.
- * - 제목은 글로만(HTML 을 해석하지 않는다) · 제어 문자를 뺀다 · 200자를 넘으면 200자에서 자르고 `…`.
+ * - 제목은 글로만(HTML 을 해석하지 않는다) · 제어 문자(Cc)와 서식 문자(Cf — U+202E · U+200B · U+2066 · U+FEFF · ZWJ U+200D 포함)를 뺀다 ·
+ *   200자를 넘으면 200자에서 자르고 `…`. ZWJ 로 이은 이모지(가족)는 낱글자로 갈라지는 것을 받아들인다(리뷰 반영 §2).
+ * - 같은 서울 날짜는 한 묶음(h2 하나) — 묶음의 차례는 새 날짜부터, 묶음 안은 backend 가 준 차례(리뷰 반영 §4).
  * - 빈 목록: "최근 바뀐 글이 없습니다." · 실패(이력 · 트리): 쪽은 그대로 서고 "지금은 최근 바뀐 글을 불러올 수 없습니다."
  * - `complete:false` — `history.shallow` 가 true 면 "이력을 다 갖고 있지 않습니다.", 그 밖(null — 아직 모름)이면 "이력을 확인하는 중입니다."
  * - 커밋은 30개, 커밋당 글은 50개까지만 그린다.
@@ -192,6 +194,39 @@ describe("최근 바뀐 글 — 보이지 않아야 하는 것", () => {
     expect(title.endsWith("…")).toBe(true);
     expect(title.startsWith("긴 제목 가가")).toBe(true);
     expect(document.body.innerHTML).not.toContain("\u0007");
+  });
+});
+
+describe("최근 바뀐 글 — 제목의 서식 문자 · 같은 날짜의 묶음(리뷰 반영)", () => {
+  it("제목의 서식 문자(글 방향 뒤집기 · 폭 없는 빈칸 · 방향 격리 · BOM · ZWJ)를 빼고 보인다 — 한글 · 이모지는 그대로", async () => {
+    backend.recent = recentData({ commits: [{ ...recentData().commits[0], title: "앞\u202E뒤\u200B글\u2066x\uFEFF끝 😀 👨\u200D👩\u200D👧" }] });
+    await renderRecentPage();
+    const title = recentRegion().querySelector("[data-commit-title]")?.textContent ?? "";
+    expect(title).toBe("앞뒤글x끝 😀 👨👩👧");
+    for (const character of ["\u202E", "\u200B", "\u2066", "\uFEFF", "\u200D"]) expect(document.body.innerHTML).not.toContain(character);
+  });
+
+  it("커밋의 차례가 시각 순이 아니어도 같은 날짜는 h2 하나 — 새 날짜부터, 묶음 안은 받은 차례 · 서울 자정이 경계", async () => {
+    const doc = [{ path: "cs/gc-tuning/gc-tuning.md", kind: "modified" }];
+    let made = 0;
+    const commit = (title: string, at: string) => ({ sha: (++made).toString(16).padStart(40, "f"), at, title, docs: doc, more_docs: 0 });
+    backend.recent = recentData({ commits: [
+      commit("첫째 11-26 10시", "2026-11-26T10:00:00+09:00"),
+      commit("둘째 11-25 10시", "2026-11-25T10:00:00+09:00"),
+      commit("셋째 11-26 09시", "2026-11-26T09:00:00+09:00"),
+      commit("넷째 11-26 자정", "2026-11-25T15:00:00Z"),
+      commit("다섯째 11-25 자정 전", "2026-11-25T14:59:59Z"),
+    ] });
+    await renderRecentPage();
+    const region = recentRegion();
+    expect(within(region).getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual(["2026-11-26", "2026-11-25"]);
+    const titlesUnder = (date: string) => {
+      const heading = within(region).getByRole("heading", { level: 2, name: date });
+      const group = heading.parentElement!;
+      return [...group.querySelectorAll("li[data-commit] [data-commit-title]")].map((element) => element.textContent);
+    };
+    expect(titlesUnder("2026-11-26")).toEqual(["첫째 11-26 10시", "셋째 11-26 09시", "넷째 11-26 자정"]);
+    expect(titlesUnder("2026-11-25")).toEqual(["둘째 11-25 10시", "다섯째 11-25 자정 전"]);
   });
 });
 

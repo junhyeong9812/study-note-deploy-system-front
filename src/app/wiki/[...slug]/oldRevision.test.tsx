@@ -6,7 +6,7 @@ import { NextRequest } from "next/server";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { BackendError } from "@/shared/api/backend";
 import {
-  SHA_NEW, SHA_OLD, SHA_RENAMED, SUMMARY_PATH, TREE_OBJECT_ID, callsTo, fakeHistoryBackend, summaryHistory,
+  MARKDOWN_AT, SHA_NEW, SHA_OLD, SHA_RENAMED, SUMMARY_PATH, TREE_OBJECT_ID, callsTo, fakeHistoryBackend, summaryHistory,
 } from "@/features/history/lib/historyFixtures.testing";
 
 /*
@@ -20,6 +20,8 @@ import {
  *   본문은 그 판의 글. 퀴즈 · 채팅은 없다(옛 판에서 푼 것이 지금 판의 기록을 덮지 않는다 — 퀴즈를 그리지도 부르지도 않는다).
  * - 이력을 받지 못하면(503) 쪽은 서고 "지금은 옛 판을 열 수 없습니다." — 옛 판의 글을 부르지 않는다.
  * - `generateMetadata`: `at` 이 있으면 `robots: { index: false, follow: false }` · `alternates.canonical` = `/wiki/<글>`. 없으면 noindex 가 없다.
+ * - 옛 판을 읽은 답의 `doc_kind` 가 `answer` 면 404(옛 이름이 무엇이든 — 판정은 backend 의 표). 판의 파일 이름이 `3-answer.md` · `analyze.md` 면
+ *   backend 를 부르기 전에 404(한 겹 더). 쥔 답이어도 다시 판정한다.
  * - 옛 판의 글(커밋으로 고정)은 쥔다 — 같은 옛 판을 다시 열어도 backend 의 `/api/doc?…&at=` 는 한 번.
  */
 
@@ -162,6 +164,65 @@ describe("옛 판 보기 — at 의 검증(backend 로 넘기기 전에)", () =>
     await renderPage("cs/os/process/2-summary", { at: SHA_OLD });
     expect(screen.getByText("지금은 옛 판을 열 수 없습니다.")).toBeVisible();
     expect(docAtCalls()).toEqual([]);
+  });
+});
+
+describe("옛 판 보기 — 옛 판이 정답 글이면 열지 않는다(판정은 backend 의 답의 doc_kind — 리뷰 반영 §1)", () => {
+  const SHA_ANALYZE = "6".repeat(40);
+  const SHA_WHATEVER = "7".repeat(40);
+  const SHA_NOTES = "8".repeat(40);
+  const SHA_ANSWER_NAME = "9".repeat(40);
+  function withOldNames() {
+    backend.docHistory[SUMMARY_PATH] = summaryHistory({
+      revisions: [
+        ...summaryHistory().revisions,
+        { sha: SHA_ANALYZE, at: "2026-10-03T09:00:00+09:00", title: "옛 이름 analyze", path: "old/tcp/analyze.md" },
+        { sha: SHA_WHATEVER, at: "2026-10-02T09:00:00+09:00", title: "옛 이름 whatever", path: "old/tcp/whatever.md" },
+        { sha: SHA_NOTES, at: "2026-10-01T09:00:00+09:00", title: "옛 이름 notes", path: "old/tcp/notes.md" },
+        { sha: SHA_ANSWER_NAME, at: "2026-09-30T09:00:00+09:00", title: "옛 이름 3-answer", path: "old/tcp/3-answer.md" },
+      ],
+    });
+    Object.assign(MARKDOWN_AT, {
+      [`old/tcp/analyze.md@${SHA_ANALYZE}`]: "정답 판의 본문 MARK-ANALYZE",
+      [`old/tcp/whatever.md@${SHA_WHATEVER}`]: "정답 판의 본문 MARK-WHATEVER",
+      [`old/tcp/notes.md@${SHA_NOTES}`]: "정리였던 옛 판의 본문",
+      [`old/tcp/3-answer.md@${SHA_ANSWER_NAME}`]: "정답 판의 본문 MARK-3ANSWER",
+    });
+    backend.docKindAt[`old/tcp/analyze.md@${SHA_ANALYZE}`] = "answer";
+    backend.docKindAt[`old/tcp/whatever.md@${SHA_WHATEVER}`] = "answer";
+    backend.docKindAt[`old/tcp/notes.md@${SHA_NOTES}`] = "summary";
+    backend.docKindAt[`old/tcp/3-answer.md@${SHA_ANSWER_NAME}`] = "answer";
+  }
+
+  it.each([
+    ["옛 이름이 analyze.md", SHA_ANALYZE],
+    ["옛 이름이 무엇이든(whatever.md) 답이 answer", SHA_WHATEVER],
+  ])("%s → 404 · 본문이 그려지지 않는다", async (_label, sha) => {
+    withOldNames();
+    await expect(renderPage("cs/os/process/2-summary", { at: sha })).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(document.body.innerHTML).not.toContain("MARK-");
+  });
+
+  it("답의 doc_kind 가 answer 가 아닌 옛 이름의 판은 그대로 열린다", async () => {
+    withOldNames();
+    await renderPage("cs/os/process/2-summary", { at: SHA_NOTES });
+    expect(screen.getByText("정리였던 옛 판의 본문")).toBeVisible();
+    expect(docAtCalls().map((url) => url.searchParams.get("path"))).toEqual(["old/tcp/notes.md"]);
+  });
+
+  it("판의 파일 이름이 3-answer.md 면 backend 를 부르기 전에 404 — 옛 판의 글을 부르지 않는다", async () => {
+    withOldNames();
+    await expect(renderPage("cs/os/process/2-summary", { at: SHA_ANSWER_NAME })).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(docAtCalls()).toEqual([]);
+  });
+
+  it("정답으로 판정된 답은 쥠에 남아도 다시 404", async () => {
+    withOldNames();
+    const { page } = await loadModules();
+    const wikiPage = page.default as unknown as WikiPageFunction;
+    await expect(wikiPage(props("cs/os/process/2-summary", { at: SHA_ANALYZE }))).rejects.toThrow("NEXT_NOT_FOUND");
+    await expect(wikiPage(props("cs/os/process/2-summary", { at: SHA_ANALYZE }))).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(docAtCalls().length).toBeLessThanOrEqual(2);
   });
 });
 

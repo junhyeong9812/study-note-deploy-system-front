@@ -94,10 +94,12 @@ export interface FakeHistoryBackend {
   docHistory: Record<string, DocHistoryData | BackendError | (() => unknown)>;
   recent: unknown;
   treeFails: boolean;
+  /** 옛 판을 읽은 답의 doc_kind — `<경로>@<sha>` 마다(없으면 파일 이름으로 — backend 의 DocClassifier 표의 일부) */
+  docKindAt: Record<string, string>;
 }
 
 export function fakeHistoryBackend(): FakeHistoryBackend & { backendGet: (path: string) => Promise<unknown> } {
-  const state: FakeHistoryBackend = { calls: [], docHistory: { [SUMMARY_PATH]: summaryHistory() }, recent: null, treeFails: false };
+  const state: FakeHistoryBackend = { calls: [], docHistory: { [SUMMARY_PATH]: summaryHistory() }, recent: null, treeFails: false, docKindAt: {} };
   const backendGet = async (path: string): Promise<unknown> => {
     state.calls.push(path);
     const url = new URL(path, "http://backend.test");
@@ -127,7 +129,8 @@ export function fakeHistoryBackend(): FakeHistoryBackend & { backendGet: (path: 
       const segments = docPath.split("/");
       const document: DocData & { at: string | null } = {
         path: docPath, topic: segments[0], subject: segments[segments.length - 2] ?? segments[0],
-        doc_kind: KIND_BY_FILE_NAME[segments[segments.length - 1]] ?? "post", form: "chapter", markdown, at,
+        doc_kind: (at !== null ? state.docKindAt[`${docPath}@${at}`] : undefined) ?? KIND_BY_FILE_NAME[segments[segments.length - 1]] ?? "post",
+        form: "chapter", markdown, at,
       };
       return document;
     }

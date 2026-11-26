@@ -12,7 +12,8 @@ import {
  * - 꼴이 틀린 경로(없음 · 둘 이상 · 1024자 초과 · 제어 문자 · 역빗금 · `.md` 아님 · `/` 로 시작 · 빈 · `.` · `..` 마디) → 422 `invalid_request` — backend 를 부르지 않는다.
  * - 지금 트리에 없는 글(숨김 폴더 포함) · 정답 글(트리의 doc_kind answer) → 404 `not_found` — 이력을 부르지 않는다.
  * - 성공: 200 `{success:true, data:{path, complete, history{shallow, problem}, revisions[{sha, at, title, path}], more_revisions}}` —
- *   그 밖의 칸은 싣지 않는다 · 판은 100개까지 · `cache-control: public, max-age=60`.
+ *   그 밖의 칸은 싣지 않는다 · 판은 100개까지 · `cache-control: no-store`(브라우저 · 공유 캐시에 맡기지 않는다 — 60초 사이에 글이 지워지거나
+ *   정답이 되면 트리 판정을 건너뛴 옛 답이 남는다. backend 는 서버의 60초 쥠이 지킨다 — 리뷰 반영 §3).
  * - backend 의 404 → 404 `not_found` · 422 → 422 `invalid_request` · 그 밖(503 · 닿지 못함) → 503 `content_unavailable`. 오류는 `cache-control: no-store`.
  * - 캐시: 글마다 성공한 답(complete:true)을 60초 쥔다 — 같은 글을 여러 사람이 펴도(동시에도) backend 는 한 번.
  *   실패와 complete:false 는 쥐지 않는다.
@@ -65,7 +66,7 @@ describe("글 하나의 이력 중계 — 성공", () => {
     const route = await loadRoute();
     const { response, body } = await get(route, pathQuery(SUMMARY_PATH));
     expect(response.status).toBe(200);
-    expect(response.headers.get("cache-control")).toBe("public, max-age=60");
+    expect(response.headers.get("cache-control")).toBe("no-store");
     expect(body).toEqual({ success: true, data: summaryHistory() });
     expect(historyCalls().map((url) => url.searchParams.get("path"))).toEqual([SUMMARY_PATH]);
   });
@@ -142,9 +143,13 @@ describe("글 하나의 이력 중계 — backend 의 실패", () => {
 });
 
 describe("글 하나의 이력 중계 — 캐시(한 사람이 이력 경로를 채우지 못하게)", () => {
-  it("같은 글을 여러 번 펴도 60초 안에는 backend 를 한 번만 부른다", async () => {
+  it("같은 글을 여러 번 펴도 60초 안에는 backend 를 한 번만 부른다 — 쥔 답을 낼 때도 머리는 no-store", async () => {
     const route = await loadRoute();
-    for (let index = 0; index < 5; index += 1) expect((await get(route, pathQuery(SUMMARY_PATH))).response.status).toBe(200);
+    for (let index = 0; index < 5; index += 1) {
+      const { response } = await get(route, pathQuery(SUMMARY_PATH));
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+    }
     expect(historyCalls()).toHaveLength(1);
   });
 
