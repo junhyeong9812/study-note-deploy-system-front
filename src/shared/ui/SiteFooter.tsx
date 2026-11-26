@@ -10,6 +10,13 @@ const STORAGE_NOTICE =
   "이 브라우저의 퀴즈 기록(쓴 답과 채점)과 문서 질문 대화를 서버에 저장합니다. 이 브라우저를 구분하는 값은 쿠키에 둡니다. " +
   "퀴즈 기록은 마지막 방문부터 1년, 대화는 마지막 대화부터 7일이 지나면 지워지고, 그 전에 직접 지울 수 있습니다.";
 
+/** 방문 기록의 고지 — `/api/visit` 이 보내는 칸과 관측 서버의 보관(90일 뒤 줄째 삭제)에 맞춘 문장. 기록이 꺼진 배포에서는 보이지 않는다 */
+export const VISIT_NOTICE =
+  "이 사이트는 방문 통계를 위해 본 화면의 경로(검색어 제외), 방문 시각, 들어온 사이트의 이름, 기기 갈래(데스크톱 · 모바일 · 봇), " +
+  "접속 주소(IP)와 그날만 쓰는 방문자 구분값을 기록합니다. 방문 기록에는 쿠키를 쓰지 않습니다. " +
+  "방문 기록은 90일이 지나면 지웁니다(관측 서버로 옮기기 전에 잠시 두는 사본은 최근 5만 건까지 남습니다). " +
+  "퀴즈의 '내 기록 지우기'로는 방문 기록이 지워지지 않습니다.";
+
 /** 지워질 것 — backend 의 `GET /api/quiz/my-records` */
 interface RecordCounts { quizAttempts: number; chatHistory: boolean }
 
@@ -63,9 +70,9 @@ function deletionOutcome(status: number, body: unknown): { message: FooterMessag
   return { message: { role: "alert", text: "지우지 못했습니다. 잠시 뒤 다시 시도해 주세요." }, quizDeleted: false };
 }
 
-/** 모든 화면의 푸터 — 공부 기록 저장의 고지와 내 기록 지우기.
+/** 모든 화면의 푸터 — 공부 기록 저장의 고지와 내 기록 지우기, 방문 기록이 켜진 배포에서는 방문 기록의 고지(`visitNotice` — 뿌리 레이아웃이 서버에서 정한다).
  *  그리기만으로는 아무 경로도 부르지 않는다: 단추를 누르면 지워질 수를 묻고, 확인에서 '모두 지우기'를 누르면 한 번 지운다. */
-export default function SiteFooter() {
+export default function SiteFooter({ visitNotice = false }: { visitNotice?: boolean }) {
   const [step, setStep] = useState<DeletionStep>({ kind: "idle" });
   const [message, setMessage] = useState<FooterMessage>(null);
   const deleteButtonRef = useRef<HTMLButtonElement>(null);
@@ -123,6 +130,7 @@ export default function SiteFooter() {
   return (
     <footer className={styles.footer}>
       <p className={styles.notice}>{STORAGE_NOTICE}</p>
+      {visitNotice && <p className={styles.notice}>{VISIT_NOTICE}</p>}
       <button type="button" ref={deleteButtonRef} className={styles.button}
               disabled={step.kind === "checking" || step.kind === "deleting"} onClick={checkRecords}>
         내 기록 지우기

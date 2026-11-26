@@ -1,11 +1,13 @@
 import type { NextRequest } from "next/server";
 import Redis from "ioredis";
 import { createHash, randomBytes } from "node:crypto";
-import { BlockList, isIP } from "node:net";
 import { newRequestId } from "@/shared/api/backend";
 import { log } from "@/shared/lib/logger";
 import { createVisitRateLimiter } from "@/features/visit/lib/visitRateLimit";
 import { visitScreenOf, type VisitScreen } from "@/features/visit/lib/visitScreen";
+import {
+  TRUSTED_PROXIES, VISITS_REDIS_URL, addressFamily, isAddress, visitRecordingOn,
+} from "@/features/visit/lib/visitRecordingSettings";
 
 /*
  * 방문 한 줄 — 브라우저가 화면을 볼 때 부르는 공개 경로. Redis 스트림(관측 서버가 모은다)에 항목 하나를 넣는다.
@@ -13,7 +15,6 @@ import { visitScreenOf, type VisitScreen } from "@/features/visit/lib/visitScree
  * 주소 원문 · 경로 · User-Agent · 소금 · 쿠키 · Redis 의 오류 글은 로그 · 응답에 싣지 않는다(실패는 종류와 수만).
  */
 
-const VISITS_REDIS_URL = process.env.VISITS_REDIS_URL ?? "";
 const VISITS_STREAM = process.env.VISITS_STREAM || "visits";
 const STREAM_MAXLEN = 50_000;
 const REDIS_TIMEOUT_MS = 500;
@@ -22,55 +23,11 @@ const BODY_LIMIT_BYTES = 4096;
 const BODY_READ_TIMEOUT_MS = 1000;
 const PATH_LIMIT = 512;
 const REFERRER_HOST_LIMIT = 253;
-const ADDRESS_LIMIT = 45;
 const FAILURE_LOG_INTERVAL_MS = 60_000;
 const SEOUL_OFFSET_MS = 9 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const REDIS_URL_OFF_NOTICE = "visit recording off: VISITS_REDIS_URL is empty";
 const TRUSTED_PROXIES_OFF_NOTICE = "visit recording off: VISITS_TRUSTED_PROXIES is empty";
-
-/** 주소 글자 — IPv4 · IPv6(존 ID · 대괄호 · 포트 없음) */
-function isAddress(text: string): boolean {
-  return text.length <= ADDRESS_LIMIT && !text.includes("%") && isIP(text) !== 0;
-}
-
-function addressFamily(address: string): "ipv4" | "ipv6" {
-  return isIP(address) === 4 ? "ipv4" : "ipv6";
-}
-
-/** 믿는 프록시 항목 하나 — 주소 또는 `주소/자릿수`(1 이상 · 앞에 0 없음 · v4 ≤ 32 · v6 ≤ 128). 꼴이 틀리면 false(`addSubnet` 은 범위 밖에서 던지므로 먼저 거른다) */
-function addTrustedEntry(list: BlockList, entry: string): boolean {
-  const parts = entry.split("/");
-  if (parts.length > 2 || !isAddress(parts[0])) return false;
-  const family = addressFamily(parts[0]);
-  if (parts.length === 1) {
-    list.addAddress(parts[0], family);
-    return true;
-  }
-  if (!/^[1-9][0-9]{0,2}$/.test(parts[1])) return false;   // 0 · 앞에 0 이 붙은 자릿수는 틀린 항목(/0 은 모든 주소를 믿는다)
-  const prefix = Number(parts[1]);
-  if (prefix > (family === "ipv4" ? 32 : 128)) return false;
-  list.addSubnet(parts[0], prefix, family);
-  return true;
-}
-
-/**
- * 엣지의 주소 · 대역 — 글자가 아니라 주소로 비교한다(IPv6 의 다른 표기 · `::ffff:` 로 싼 IPv4 도 같은 주소).
- * 꼴이 틀린 항목은 버리고 수만 센다(빈 항목은 세지 않는다). 남은 것이 없으면 기록을 끈다(엣지의 주소 하나로 모든 방문자를 세지 않게).
- */
-function parseTrustedProxies(raw: string): { list: BlockList; accepted: number; invalid: number } {
-  const list = new BlockList();
-  let accepted = 0;
-  let invalid = 0;
-  for (const entry of raw.split(",").map((part) => part.trim())) {
-    if (entry === "") continue;
-    if (addTrustedEntry(list, entry)) accepted += 1;
-    else invalid += 1;
-  }
-  return { list, accepted, invalid };
-}
-
-const TRUSTED_PROXIES = parseTrustedProxies(process.env.VISITS_TRUSTED_PROXIES ?? "");
 
 const rateLimiter = createVisitRateLimiter({ limit: 30, windowMs: 60_000, maxTracked: 10_000 });
 let settingNoticesGiven = false;
@@ -103,7 +60,7 @@ function recordingEnabled(): boolean {
     if (TRUSTED_PROXIES.invalid > 0) quietLog(`visit trusted proxies ignored: ${TRUSTED_PROXIES.invalid} invalid`);
     if (TRUSTED_PROXIES.accepted === 0) quietLog(TRUSTED_PROXIES_OFF_NOTICE);
   }
-  return VISITS_REDIS_URL !== "" && TRUSTED_PROXIES.accepted > 0;
+  return visitRecordingOn();
 }
 
 /** `X-Forwarded-For` 를 오른쪽부터 읽어 믿는 프록시를 건너뛴 첫 칸(받은 글자 그대로) — 그 칸이 주소 꼴이 아니면 null(그 앞 칸은 방문자가 꾸밀 수 있다) */

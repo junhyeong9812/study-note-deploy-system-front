@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import "./globals.css";
 import { THEME_BOOT_SCRIPT } from "@/shared/lib/theme";
 import SiteFooter from "@/shared/ui/SiteFooter";
+import { visitRecordingOn } from "@/features/visit/lib/visitRecordingSettings";
 import VisitBeacon from "@/features/visit/ui/VisitBeacon";
 
 export const metadata = {
@@ -18,7 +19,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body>
         {children}
-        <SiteFooter />
+        <SiteFooter visitNotice={visitRecordingOn()} />
         <VisitBeacon />
       </body>
     </html>
