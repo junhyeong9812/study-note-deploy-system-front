@@ -1,12 +1,47 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import {
-  applyStreamCut, createSseParser, initialAnswerState, streamReducer, type AnswerState,
+  TRUNCATED_SUFFIX, applyStreamCut, closesEscalation, createSseParser, errorNotice, initialAnswerState, streamReducer, type AnswerState,
 } from "../lib/chatStream";
 
-interface ChatMessage { role: string; content: string; source?: "local" | "claude" }
+/** 말풍선 하나 — `source` 는 Claude 의 것일 때만(꼬리표) · `escalationClosed` 는 Claude 가 오늘 · 지금 답하지 않는 거절일 때만(단추를 거둔다) */
+interface ChatMessage { role: string; content: string; source?: "claude"; escalationClosed?: true }
 
 const OWNER_ONLY_NOTICE = "이 브라우저는 주인으로 표시되어 있지 않아요.";
+/** 단추의 응답 가운데 자동 넘김과 같은 문구 · 같은 단추 규칙을 쓰는 코드(꼬리표 없음) */
+const CLAUDE_REFUSALS = new Set(["claude_busy", "claude_limit", "claude_disabled", "claude_timeout", "escalate_failed"]);
+
+/** 이력의 항목 — 출처는 정확히 "claude" 일 때만 싣는다(그 밖의 값은 꼬리표 없음) */
+function historyMessage(item: { role?: unknown; content?: unknown; source?: unknown }): ChatMessage {
+  const message: ChatMessage = { role: String(item.role), content: String(item.content ?? "") };
+  return item.source === "claude" ? { ...message, source: "claude" } : message;
+}
+
+/** 스트림의 상태 → 마지막 말풍선(출처 · 거절의 표시는 있을 때만) */
+function answerMessage(state: AnswerState): ChatMessage {
+  return {
+    role: "assistant", content: state.content,
+    ...(state.source ? { source: state.source } : {}),
+    ...(state.escalationClosed ? { escalationClosed: true as const } : {}),
+  };
+}
+
+/** 단추(`POST /api/chat/escalate`)의 응답 → 말풍선. 봉투가 아니면(`null`) 그 밖의 실패 */
+function escalateMessage(body: { success?: unknown; data?: { answer?: unknown; truncated?: unknown }; error?: { code?: unknown } } | null): ChatMessage {
+  if (body?.success === true && typeof body.data?.answer === "string") {
+    return { role: "assistant", content: body.data.answer + (body.data.truncated === true ? TRUNCATED_SUFFIX : ""), source: "claude" };
+  }
+  const code = typeof body?.error?.code === "string" ? body.error.code : "";
+  if (code === "owner_only") return { role: "assistant", content: OWNER_ONLY_NOTICE };
+  if (CLAUDE_REFUSALS.has(code)) {
+    const refusal: ChatMessage = { role: "assistant", content: errorNotice(code, true) };
+    return closesEscalation(code) ? { ...refusal, escalationClosed: true } : refusal;
+  }
+  return {
+    role: "assistant", source: "claude",
+    content: code === "escalate_unavailable" ? "지금은 로컬 답변만 가능합니다 (Claude 브리지 오프라인)." : "Claude 응답에 실패했습니다.",
+  };
+}
 
 /** 우측 채팅 패널 — 현재 문서에 대해 묻는다. 스트림 타자 렌더 + 에스컬레이션 수동 트리거(주인에게만).
  *  주인 여부는 그려진 뒤 front 의 `/api/owner` 로 묻는다(판정은 backend) — 답을 받기 전 · 실패하면 주인이 아니다. 브라우저에 쥐어 두지 않는다.
@@ -25,7 +60,7 @@ export default function ChatPanel({ docPath, fillContainer = false }: { docPath:
     setMessages([]);
     fetch(`/api/chat/history?doc_path=${encodeURIComponent(docPath)}`, { signal: historyAbort.signal })
       .then((response) => response.json())
-      .then((body) => { if (body.success) setMessages(body.data.messages); })
+      .then((body) => { if (body.success) setMessages((body.data.messages ?? []).map(historyMessage)); })
       .catch(() => {});
     return () => {
       // 문서를 바꾸거나 패널을 닫으면 진행 중 요청을 끊는다 —
@@ -68,7 +103,7 @@ export default function ChatPanel({ docPath, fillContainer = false }: { docPath:
       if (streamAbort.signal.aborted) return;     // 떠난 문서의 응답은 화면에 쓰지 않는다
       setMessages((previous) => {
         const updated = [...previous];
-        updated[updated.length - 1] = { ...updated[updated.length - 1], content: next.content };
+        updated[updated.length - 1] = answerMessage(next);
         return updated;
       });
     };
@@ -108,24 +143,20 @@ export default function ChatPanel({ docPath, fillContainer = false }: { docPath:
     setMessages((previous) => [...previous,
       { role: "assistant", content: "Claude에게 물어보는 중… (수십 초 걸릴 수 있어요)", source: "claude" }]);
     try {
-      const response = await fetch("/api/chat/escalate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ doc_path: docPath, question: lastQuestion }),
-      });
-      const body = await response.json();
-      const ownerOnly = !body.success && body.error?.code === "owner_only";
-      if (ownerOnly) setOwner(false);                 // backend 가 주인이 아니라고 했다 — 단추를 거둔다
+      let body = null;
+      try {
+        const response = await fetch("/api/chat/escalate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ doc_path: docPath, question: lastQuestion }),
+        });
+        body = await response.json().catch(() => null);   // 봉투가 아니면 그 밖의 실패로
+      } catch { /* 닿지 못함 — 그 밖의 실패로 */ }
+      if (body?.success !== true && body?.error?.code === "owner_only") setOwner(false);   // backend 가 주인이 아니라고 했다 — 단추를 거둔다
+      const answer = escalateMessage(body);
       setMessages((previous) => {
         const next = [...previous];
-        next[next.length - 1] = body.success
-          ? { role: "assistant", content: body.data.answer, source: "claude" }
-          : ownerOnly
-          ? { role: "assistant", content: OWNER_ONLY_NOTICE }
-          : { role: "assistant", source: "claude",
-              content: body.error?.code === "escalate_unavailable"
-                ? "지금은 로컬 답변만 가능합니다 (Claude 브리지 오프라인)."
-                : "Claude 응답에 실패했습니다." };
+        next[next.length - 1] = answer;
         return next;
       });
     } finally {
@@ -135,7 +166,7 @@ export default function ChatPanel({ docPath, fillContainer = false }: { docPath:
 
   const lastIsAnswer = messages.length > 0 &&
     messages[messages.length - 1].role === "assistant" &&
-    messages[messages.length - 1].source !== "claude" && !busy;
+    messages[messages.length - 1].source !== "claude" && !messages[messages.length - 1].escalationClosed && !busy;
 
   return (
     <div style={fillContainer

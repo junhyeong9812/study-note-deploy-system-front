@@ -1,11 +1,13 @@
-/** 채팅 SSE 스트림 — backend가 보내는 이벤트(queued·start·token·error·done)를 읽고 화면 문구로 옮긴다. */
+/** 채팅 SSE 스트림 — backend가 보내는 이벤트(queued·start·token·error·done, 주인의 질문을 Claude 로 넘길 때 escalated·truncated)를 읽고 화면 문구로 옮긴다. */
 
 export type ChatStreamEvent =
   | { type: "queued"; position: number }
   | { type: "start" }
   | { type: "token"; text: string }
   | { type: "error"; code: string }
-  | { type: "done" };
+  | { type: "done" }
+  | { type: "escalated" }      // 로컬 모델에 연결되지 못해 backend 가 Claude 로 넘겼다(주인에게만 온다)
+  | { type: "truncated" };     // Claude 의 답이 길어 뒷부분이 잘렸다
 
 function toEvent(name: string, data: string): ChatStreamEvent | null {
   let payload: Record<string, unknown> = {};
@@ -16,6 +18,8 @@ function toEvent(name: string, data: string): ChatStreamEvent | null {
     case "token": return typeof payload.text === "string" ? { type: "token", text: payload.text } : null;
     case "error": return { type: "error", code: typeof payload.code === "string" ? payload.code : "internal" };
     case "done": return { type: "done" };
+    case "escalated": return { type: "escalated" };
+    case "truncated": return { type: "truncated" };
     default: return null;                       // 계약 밖 이벤트·주석 줄은 버린다
   }
 }
@@ -49,7 +53,26 @@ export function queuedNotice(position: number): string {
   return `대기 중 (앞에 ${position}명)`;
 }
 
-/** 오류 문구 — 줄이 밀린 것과 서버가 꺼진 것을 구별한다. 꺼졌을 때 Claude 를 말하는 것은 주인에게만(모르면 주인이 아닌 쪽) */
+export const ESCALATED_NOTICE = "로컬 모델이 꺼져 있어 Claude 가 답합니다 · 수십 초 걸릴 수 있어요";
+/** 잘린 Claude 의 답 끝에 붙는 한 줄(앞의 빈 줄 포함) */
+export const TRUNCATED_SUFFIX = "\n\n(답이 길어 뒷부분이 잘렸어요)";
+
+/** Claude 가 답하지 못한 까닭 — 주인에게만(자동 넘김의 `error{code}` 와 단추의 응답이 같은 코드를 쓴다) */
+const CLAUDE_NOTICES: Record<string, string> = {
+  claude_limit: "오늘 Claude 답변을 다 썼어요.",
+  claude_disabled: "지금은 Claude 답변을 꺼 두었어요.",
+  claude_busy: "Claude 가 다른 질문에 답하는 중이에요. 잠시 후 다시 시도해주세요.",
+  claude_timeout: "Claude 도 응답하지 못했어요.",
+  claude_unavailable: "Claude 도 응답하지 못했어요.",
+  escalate_failed: "Claude 도 응답하지 못했어요.",
+};
+
+/** 오늘 · 지금 Claude 가 답하지 않는 거절 — 그 뒤에는 Claude 단추를 거둔다(다시 눌러도 같은 거절) */
+export function closesEscalation(code: string): boolean {
+  return code === "claude_limit" || code === "claude_disabled";
+}
+
+/** 오류 문구 — 줄이 밀린 것과 서버가 꺼진 것을 구별한다. Claude 를 말하는 것은 주인에게만(모르면 주인이 아닌 쪽) */
 export function errorNotice(code: string, owner = false): string {
   switch (code) {
     case "queue_full":
@@ -60,7 +83,7 @@ export function errorNotice(code: string, owner = false): string {
         ? "로컬 모델 서버가 꺼져 있어요. 아래 Claude 버튼으로 물어볼 수 있어요."
         : "로컬 모델 서버가 꺼져 있어요. 잠시 후 다시 시도해주세요.";
     default:
-      return "응답 생성에 실패했습니다. 잠시 후 다시 시도해주세요.";
+      return (owner ? CLAUDE_NOTICES[code] : undefined) ?? "응답 생성에 실패했습니다. 잠시 후 다시 시도해주세요.";
   }
 }
 
@@ -69,6 +92,8 @@ export interface AnswerState {
   content: string;       // 말풍선에 보이는 글 (대기·오류 문구 또는 답변)
   answering: boolean;    // 답변 글자가 한 번이라도 도착했나 — 그 전의 content는 상태 문구다
   finished: boolean;     // done 또는 error로 끝났나
+  source?: "claude";     // 말풍선이 Claude 의 것(넘기는 중 · 답) — 있을 때만 싣는다
+  escalationClosed?: true;   // Claude 가 오늘 · 지금 답하지 않는 거절로 끝났다(단추를 거둔다) — 있을 때만 싣는다
 }
 
 export const initialAnswerState: AnswerState = { content: "", answering: false, finished: false };
@@ -77,15 +102,22 @@ function nextAnswerState(state: AnswerState, event: ChatStreamEvent, owner: bool
   if (state.finished) return state;
   switch (event.type) {
     case "queued":
-      return state.answering ? state : { ...state, content: queuedNotice(event.position) };
+      return state.answering || state.source ? state : { ...state, content: queuedNotice(event.position) };
     case "start":
-      return state.answering ? state : { ...state, content: "" };
-    case "token":
+      return state.answering || state.source ? state : { ...state, content: "" };
+    case "token":   // 넘기는 중의 안내 문구도 상태 문구다 — 첫 답 글자가 대신한다
       return { ...state, answering: true, content: (state.answering ? state.content : "") + event.text };
+    case "escalated":   // 주인에게만 · 답 글자 전에 한 번만(어긋난 차례는 무시)
+      return !owner || state.answering || state.source ? state : { ...state, content: ESCALATED_NOTICE, source: "claude" };
+    case "truncated":   // Claude 의 답이 온 뒤에만 · 한 번만
+      return state.source && state.answering && !state.content.endsWith(TRUNCATED_SUFFIX)
+        ? { ...state, content: state.content + TRUNCATED_SUFFIX } : state;
     case "error": {
       const notice = errorNotice(event.code, owner);
-      // 답변이 나오다 끊겼으면 받은 글은 두고 아래에 알린다
-      return { ...state, finished: true, content: state.answering ? `${state.content}\n\n${notice}` : notice };
+      // 답변이 나오다 끊겼으면 받은 글은 두고 아래에 알린다. 실패는 Claude 의 답이 아니다 — 출처를 뗀다
+      const content = state.answering ? `${state.content}\n\n${notice}` : notice;
+      const failed: AnswerState = { content, answering: state.answering, finished: true };
+      return owner && closesEscalation(event.code) ? { ...failed, escalationClosed: true } : failed;
     }
     case "done":
       return { ...state, finished: true };
