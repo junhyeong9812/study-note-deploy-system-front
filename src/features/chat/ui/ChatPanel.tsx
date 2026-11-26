@@ -50,7 +50,9 @@ export default function ChatPanel({ docPath, fillContainer = false }: { docPath:
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const [owner, setOwner] = useState(false);
+  const [owner, setOwnerState] = useState(false);
+  const ownerRef = useRef(false);                      // 스트림이 이벤트를 받는 순간의 주인 여부(시작할 때 잡아 두지 않는다)
+  const setOwner = (value: boolean) => { ownerRef.current = value; setOwnerState(value); };
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const streamAbortRef = useRef<AbortController | null>(null);
@@ -97,7 +99,6 @@ export default function ChatPanel({ docPath, fillContainer = false }: { docPath:
     const streamAbort = new AbortController();
     streamAbortRef.current = streamAbort;
     let answer = initialAnswerState;
-    const applyEvent = streamReducer(owner);           // 꺼졌을 때 Claude 를 말하는 것은 주인에게만
     const showAnswer = (next: AnswerState) => {
       answer = next;
       if (streamAbort.signal.aborted) return;     // 떠난 문서의 응답은 화면에 쓰지 않는다
@@ -122,7 +123,7 @@ export default function ChatPanel({ docPath, fillContainer = false }: { docPath:
         const { done, value } = await reader.read();
         if (done) break;
         for (const event of parse(decoder.decode(value, { stream: true }))) {
-          showAnswer(applyEvent(answer, event));
+          showAnswer(streamReducer(ownerRef.current)(answer, event));   // Claude 를 말하는 것은 받는 순간 주인일 때만
         }
       }
       showAnswer(applyStreamCut(answer));           // 끝 표시 없이 닫혔으면 실패로 끝낸다
