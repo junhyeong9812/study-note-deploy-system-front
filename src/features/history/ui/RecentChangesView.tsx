@@ -17,9 +17,10 @@ const KIND_LABEL: Record<string, string> = { added: "새 글", modified: "고침
 
 interface VisibleCommit { sha: string; at: string; time: string; title: string; docs: { path: string; kind: string }[]; moreDocs: number }
 
-/** 보이는 커밋 — 지금 트리에 있고 정답이 아닌 글만 남기고, 남은 글이 없는 커밋은 뺀다. 날짜(서울)마다 묶는다(새 것이 앞) */
+/** 보이는 커밋 — 지금 트리에 있고 정답이 아닌 글만 남기고, 남은 글이 없는 커밋은 뺀다.
+ *  서울 날짜마다 한 묶음(커밋의 차례와 무관) — 묶음은 새 날짜부터, 묶음 안은 받은 차례 */
 function visibleDays(data: RecentChangesData, tree: TreeNode): { date: string; commits: VisibleCommit[] }[] {
-  const days: { date: string; commits: VisibleCommit[] }[] = [];
+  const commitsByDate = new Map<string, VisibleCommit[]>();
   let shown = 0;
   for (const commit of Array.isArray(data.commits) ? data.commits : []) {
     if (shown >= COMMIT_LIMIT) break;
@@ -32,11 +33,13 @@ function visibleDays(data: RecentChangesData, tree: TreeNode): { date: string; c
       docs: docs.slice(0, DOCS_PER_COMMIT_LIMIT),
       moreDocs: Math.max(0, docs.length - DOCS_PER_COMMIT_LIMIT) + (Number(commit.more_docs) || 0),
     };
-    const lastDay = days[days.length - 1];
-    if (lastDay?.date === seoul.date) lastDay.commits.push(visible);
-    else days.push({ date: seoul.date, commits: [visible] });
+    const sameDay = commitsByDate.get(seoul.date);
+    if (sameDay) sameDay.push(visible);
+    else commitsByDate.set(seoul.date, [visible]);
   }
-  return days;
+  return [...commitsByDate.entries()]
+    .sort(([left], [right]) => (left < right ? 1 : left > right ? -1 : 0))
+    .map(([date, commits]) => ({ date, commits }));
 }
 
 /** "최근 바뀐 글" — 날짜(서울)마다 커밋의 시각 · 제목 · 바뀐 글의 링크. `data` 가 null 이면 불러오지 못한 것 */

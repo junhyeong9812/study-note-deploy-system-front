@@ -44,8 +44,13 @@ async function OldRevisionPage({ currentPath, at, requestId }: { currentPath: st
   try {
     const history = await loadDocHistory(docPath, requestId);
     revision = history.revisions.find((candidate) => candidate.sha === at) ?? null;
-    if (revision === null || isAnswerDocPath(revision.path)) missing = true;   // 옛 이름이 정답 글이던 판도 열지 않는다
-    else markdown = (await loadDocAt(revision.path, at, requestId)).markdown;
+    if (revision === null || isAnswerDocPath(revision.path)) missing = true;   // 옛 이름이 정답 글이던 판 — backend 를 부르기 전의 한 겹
+    else {
+      const doc = await loadDocAt(revision.path, at, requestId);
+      // 판정은 backend 의 답(doc_kind)으로 — 쥠에서 꺼낸 답도 매번 본다
+      if (doc.doc_kind === "answer") missing = true;
+      else markdown = doc.markdown;
+    }
   } catch (error) {
     if (error instanceof BackendError && (error.status === 404 || error.status === 422)) missing = true;
     else revision = null;   // 이력 · 옛 판을 받지 못함 — 쪽은 서고 안내만

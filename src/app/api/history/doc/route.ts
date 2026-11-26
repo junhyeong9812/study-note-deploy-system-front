@@ -25,9 +25,8 @@ export async function GET(request: NextRequest): Promise<Response> {
     const treeData = await backendGet<TreeData>("/api/tree", requestId);
     if (openableDoc(treeData.tree, docPath) === null) return rejection(404, "not_found");
     const data = await loadDocHistory(docPath, requestId);
-    return Response.json({ success: true, data }, {
-      headers: { "cache-control": data.complete ? "public, max-age=60" : "no-store" },
-    });
+    // 브라우저 · 공유 캐시에는 맡기지 않는다 — 글이 지워지거나 정답이 되면 트리 판정을 건너뛴 옛 답이 남는다(backend 는 서버의 쥠이 지킨다)
+    return Response.json({ success: true, data }, { headers: { "cache-control": "no-store" } });
   } catch (error) {
     if (error instanceof BackendError && error.status === 404) return rejection(404, "not_found");
     if (error instanceof BackendError && error.status === 422) return rejection(422, "invalid_request");
