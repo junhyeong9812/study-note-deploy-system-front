@@ -3,12 +3,12 @@ import type { TreeNode } from "@/shared/api/backend";
 import { chapterTabs, findNode } from "@/features/wiki/lib/tree";
 
 const leaf = (name: string, path: string, kinds: string[]): TreeNode => ({
-  name, path, is_subject: true, children: [],
+  name, path, prev: path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "", is_subject: true, children: [],
   docs: kinds.map((kind) => ({ path: `${path}/${kind}.md`, doc_kind: kind, form: "chapter" })),
 });
 const tree: TreeNode = {
-  name: "", path: "", is_subject: false, docs: [],
-  children: [{ name: "cs", path: "cs", is_subject: false, docs: [],
+  name: "", path: "", prev: null, is_subject: false, docs: [],
+  children: [{ name: "cs", path: "cs", prev: "", is_subject: false, docs: [],
     children: [leaf("lsm-tree", "cs/lsm-tree", ["answer", "question", "summary"])] }],
 };
 
