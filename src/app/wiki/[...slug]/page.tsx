@@ -2,7 +2,8 @@ import { notFound } from "next/navigation";
 import WikiView, { FolderView, SubjectView } from "@/features/wiki/ui/WikiView";
 import Markdown from "@/features/wiki/ui/Markdown";
 import PaneReader from "@/features/wiki/ui/PaneReader";
-import { backendGet, newRequestId, type DocData, type TreeData } from "@/shared/api/backend";
+import { backendGet, type DocData, type TreeData } from "@/shared/api/backend";
+import { serverRequestId } from "@/shared/api/requestId";
 import { CHAPTER_KINDS, findNode, otherDocs } from "@/features/wiki/lib/tree";
 import { documentsToLoad } from "@/features/wiki/lib/subjectDocuments";
 import { quizTopicOf } from "@/features/quiz/lib/csTopic";
@@ -14,7 +15,7 @@ export const dynamic = "force-dynamic";
 /** app = 라우팅만 — 노드 판별·데이터 로드 후 feature View에 위임 */
 export default async function WikiPage({ params }: { params: Promise<{ slug: string[] }> }) {
   const { slug } = await params;
-  const requestId = newRequestId();
+  const requestId = await serverRequestId();   // 들어온 추적의 ID — 이 쪽의 모든 backend 호출에(fetchDoc 포함)
   const currentPath = slug.map(decodeURIComponent).join("/");
   const treeData = await backendGet<TreeData>("/api/tree", requestId);
   const node = findNode(treeData.tree, currentPath);

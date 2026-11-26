@@ -1,5 +1,6 @@
 import SearchResultsView from "@/features/search/ui/SearchResultsView";
-import { backendGet, newRequestId, type SearchData } from "@/shared/api/backend";
+import { backendGet, type SearchData } from "@/shared/api/backend";
+import { serverRequestId } from "@/shared/api/requestId";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +13,7 @@ export default async function SearchPage({ searchParams }:
   let failed = false;
   if (query) {
     try {
-      data = await backendGet<SearchData>(`/api/search?q=${encodeURIComponent(query)}`, newRequestId());
+      data = await backendGet<SearchData>(`/api/search?q=${encodeURIComponent(query)}`, await serverRequestId());
     } catch {
       failed = true;
     }

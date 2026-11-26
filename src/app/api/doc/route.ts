@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { newRequestId } from "@/shared/api/backend";
+import { incomingRequestId } from "@/shared/api/requestId";
 
 const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:8090";
 
@@ -10,7 +10,7 @@ export async function GET(request: NextRequest) {
   try {
     const response = await fetch(
       `${BACKEND_URL}/api/doc?path=${encodeURIComponent(path)}`,
-      { headers: { "X-Request-Id": newRequestId() }, signal: AbortSignal.timeout(10_000) },
+      { headers: { "X-Request-Id": incomingRequestId(request.headers) }, signal: AbortSignal.timeout(10_000) },
     );
     return NextResponse.json(await response.json(), { status: response.status });
   } catch {

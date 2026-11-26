@@ -1,5 +1,5 @@
 /** backend 프록시(Route Handler 용) — 방문자에 매인 호출이 브라우저 → front `/api/…` → backend 로 가는 문. */
-import { newRequestId } from "@/shared/api/backend";
+import { incomingRequestId } from "@/shared/api/requestId";
 import { log } from "@/shared/lib/logger";
 
 const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:8090";
@@ -55,7 +55,7 @@ async function readRequestBody(body: ReadableStream<Uint8Array>, signal: AbortSi
 
 /**
  * 요청을 backend 의 고정 경로 `backendPath` 로 옮긴다 — 메서드 · 질의 문자열 · 본문은 그대로,
- * 헤더는 `cookie` · `content-type` 과 front 가 새로 낸 `X-Request-Id` 만. 응답의 상태 코드 · 본문(봉투)과 Set-Cookie(하나씩)를 그대로 돌려준다.
+ * 헤더는 `cookie` · `content-type` 과 `X-Request-Id`(들어온 추적의 ID — 꼴이 틀리면 새 값) 만. 응답의 상태 코드 · 본문(봉투)과 Set-Cookie(하나씩)를 그대로 돌려준다.
  * 모든 응답에 `Cache-Control: private, no-store`(backend 가 준 값은 버린다).
  * 본문이 64KB 를 넘으면 backend 를 부르지 않고 413 `request_body_too_large`, 본문이 기한 안에 다 오지 않으면 408 `request_body_timeout`.
  * 기한 10초는 본문 읽기와 backend 호출을 함께 잰다. backend 에 닿지 못하면(거절 · 시간 초과) 503 `backend_unreachable`.
@@ -64,7 +64,7 @@ export async function relayToBackend(request: Request, backendPath: string): Pro
   if (Number(request.headers.get("content-length")) > REQUEST_BODY_LIMIT_BYTES) {
     return relayRejection(413, "request_body_too_large");
   }
-  const requestId = newRequestId();
+  const requestId = incomingRequestId(request.headers);
   const headers = new Headers({ "X-Request-Id": requestId });
   for (const name of ["cookie", "content-type"]) {
     const value = request.headers.get(name);

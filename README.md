@@ -8,7 +8,12 @@ study-note 위키의 화면(Next.js BFF). backend의 콘텐츠·검색 API를 SS
   - 배포·전환·수동 조작은 ci-cd 저장소 README 의 "무중단 배포" 절을 따른다.
   - 한계: 배포 직전에 열린 화면은 구 버전의 스크립트 파일을 요청하므로, 전환 뒤 일부 동작에서 새로 고침이 필요할 수 있다.
 - 라우트: `/`(버킷) · `/wiki/<경로>`(폴더·주제 3탭) · `/search?q=` · `/api/search`(BFF) · `/api/sync`(Actions 중계) · `/api/visit`(방문 기록 — 아래)
-- requestId: **진입 서버(front)가 발행**해 X-Request-Id로 backend에 전달 (로그 규약 v2)
+- 요청 ID(추적의 ID — 통신 규약 v1 §1.2): front 의 앱은 들어온 요청의 `X-Request-Id` 를 읽어 그 요청이 부르는 backend · alert · master 의 모든 호출에 같은 값을 싣는다(새로 만들지 않는다).
+  - 읽는 한 곳: `shared/api/requestId.ts`(서버 전용) — `incomingRequestId(headers)` 는 머리글이 `^[A-Za-z0-9_-]{1,64}$` 이면 그 값, 없거나 꼴이 틀리면 새 값(`req-<16진 12자>`). 서버 컴포넌트는 `serverRequestId()`(`next/headers` — 요청 밖이면 새 값).
+  - 나가는 호출: 쪽 `/` · `/wiki/…` · `/tree` · `/search` 는 한 번 읽어 그 쪽의 모든 `backendGet` 에 · route `doc` · `suggest` · `owner` · 퀴즈(공용 중계 `backendRelay`) · 채팅 셋(`chat` · `chat/history` · `chat/escalate` — `cookie` 옆에) · 배포 접수와 상태 조회(master) · sync(backend) · 알림 사건 접수와 헬스(alert).
+  - 중계의 두 ID: 배포 · sync 의 본문 `request_id` 는 **일의 ID**(멱등 열쇠)다 — 본문은 받은 글자 그대로 넘기고 머리글로 올리지 않는다. 대신 추적의 ID 로 잇는 줄을 남긴다: `<추적 ID>:front:deploy relay job=<본문 request_id> -> <상태>`(sync 는 `sync relay job=…`, 실패는 `… job=<…> failed: …`). 본문의 값이 꼴에 맞지 않으면(글자가 아님 · 칸 없음 · JSON 아님 포함) `job=invalid`. 배포 상태 조회의 실패는 `deploy status relay job=<id> failed: …`.
+  - 싣지 않는 것: 응답 머리글(front 의 nginx 가 낸다) · 방문 기록의 실패 줄(요청과 무관한 묶음 — 새 ID).
+  - **전제**: 바깥에서 온 `X-Request-Id` 는 front 의 nginx 가 버리고 새로 만든다(T4 의 nginx 설정 — 통신 규약 §1.3). 앱은 nginx 가 넘긴 값을 믿으므로 **T4 의 nginx 설정이 함께 나가야 한다**(그 전에는 브라우저가 고른 꼴 맞는 값이 그대로 이어진다). 앱의 포트(11001 · 11002)는 루프백에만 게시돼 바깥에서 직접 닿지 않는다.
 - 공부 기록(퀴즈): 방문자에 매인 호출은 브라우저 → front `/api/quiz/…` → backend 로 가고 방문자는 쿠키로만 정해진다.
   - 저장하는 것: 이 브라우저의 퀴즈 기록(쓴 답과 채점)과 문서 질문 대화(서버) · 브라우저를 구분하는 값(쿠키). 퀴즈 기록은 마지막 방문부터 1년, 대화는 마지막 대화부터 7일 뒤에 지워진다 — 모든 화면의 푸터에 같은 고지가 있다.
   - 지우기: 푸터의 "내 기록 지우기" → `GET /api/quiz/my-records`(지워질 수)를 보이고 확인 → `DELETE /api/quiz/my-records`(퀴즈 기록과 대화 이력 · 두 쿠키 만료). 반만 지워지면 남은 쪽을 알린다. 다른 사이트의 화면이 보낸 DELETE(`Sec-Fetch-Site: cross-site`·`same-site`)는 403 으로 거절한다.
