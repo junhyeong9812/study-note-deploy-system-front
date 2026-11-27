@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { incomingRequestId } from "@/shared/api/requestId";
+import { CALLER_SERVICE, CALLER_SERVICE_HEADER } from "@/shared/api/callerService";
 import { log } from "@/shared/lib/logger";
 
 const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:8090";
@@ -8,7 +9,7 @@ const OWNER_CHECK_TIMEOUT_MS = 2000;
 /** backend 에 이 브라우저가 주인인지 묻는다 — 브라우저의 Cookie 와 추적의 ID 만 옮긴다. backend 가 200 으로 불리언 true 를 줄 때만 주인(그 밖은 모두 주인이 아님) */
 async function backendSaysOwner(request: NextRequest): Promise<boolean> {
   const requestId = incomingRequestId(request.headers);
-  const headers = new Headers({ "X-Request-Id": requestId });
+  const headers = new Headers({ "X-Request-Id": requestId, [CALLER_SERVICE_HEADER]: CALLER_SERVICE });
   const cookie = request.headers.get("cookie");
   if (cookie !== null) headers.set("cookie", cookie);
   try {

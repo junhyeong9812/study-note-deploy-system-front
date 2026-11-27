@@ -1,5 +1,6 @@
 import { log } from "@/shared/lib/logger";
 import { newRequestId } from "@/shared/api/backend";
+import { CALLER_SERVICE, CALLER_SERVICE_HEADER } from "@/shared/api/callerService";
 
 const ALERT_URL = process.env.ALERT_URL ?? "";
 const MAX_BODY_BYTES = 4096;
@@ -13,7 +14,7 @@ export async function relayAlertHealth(traceId: string = newRequestId()): Promis
   if (!ALERT_URL) return unreachable;
   try {
     const response = await fetch(`${ALERT_URL}/health`, {
-      headers: { "X-Request-Id": traceId }, cache: "no-store", signal: AbortSignal.timeout(5_000),
+      headers: { "X-Request-Id": traceId, [CALLER_SERVICE_HEADER]: CALLER_SERVICE }, cache: "no-store", signal: AbortSignal.timeout(5_000),
     });
     return { status: response.status, body: await response.json() };
   } catch {
@@ -36,7 +37,7 @@ export async function relayAlertEvent(secret: string, declaredLength: number,
     }
     const response = await fetch(`${ALERT_URL}/events`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-Alert-Secret": secret, "X-Request-Id": requestId },
+      headers: { "Content-Type": "application/json", "X-Alert-Secret": secret, "X-Request-Id": requestId, [CALLER_SERVICE_HEADER]: CALLER_SERVICE },
       body: body || "{}",
       signal: AbortSignal.timeout(10_000),
     });

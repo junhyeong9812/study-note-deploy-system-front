@@ -1,4 +1,5 @@
 import { newRequestId } from "@/shared/api/backend";
+import { CALLER_SERVICE, CALLER_SERVICE_HEADER } from "@/shared/api/callerService";
 import { REQUEST_ID_PATTERN, jobIdOf } from "@/shared/api/requestId";
 import { log } from "@/shared/lib/logger";
 
@@ -25,7 +26,7 @@ export async function relayDeploy(secret: string, declaredLength: number,
     const response = await fetch(`${MASTER_URL}/deploy`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Deploy-Secret": secret,
-                 "X-Request-Id": requestId },
+                 "X-Request-Id": requestId, [CALLER_SERVICE_HEADER]: CALLER_SERVICE },
       body: body || "{}",
       signal: AbortSignal.timeout(10_000),
     });
@@ -45,7 +46,7 @@ export async function relayDeploymentStatus(secret: string, deployRequestId: str
   }
   try {
     const response = await fetch(`${MASTER_URL}/deploys/${deployRequestId}`, {
-      headers: { "X-Deploy-Secret": secret, "X-Request-Id": traceId },
+      headers: { "X-Deploy-Secret": secret, "X-Request-Id": traceId, [CALLER_SERVICE_HEADER]: CALLER_SERVICE },
       cache: "no-store",
       signal: AbortSignal.timeout(10_000),
     });

@@ -1,6 +1,7 @@
 /** backend BFF 헬퍼 — 봉투 해제 + requestId 발행(진입 서버 = front, 규약 v2).
  * backend는 X-Request-Id를 검증(acceptOrIssue)해 그대로 쓴다. */
 import { log } from "@/shared/lib/logger";
+import { CALLER_SERVICE, CALLER_SERVICE_HEADER } from "@/shared/api/callerService";
 
 const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:8090";
 
@@ -20,7 +21,7 @@ export async function backendGet<T>(path: string, requestId: string): Promise<T>
   let response: Response;
   try {
     response = await fetch(`${BACKEND_URL}${path}`, {
-      headers: { "X-Request-Id": requestId },
+      headers: { "X-Request-Id": requestId, [CALLER_SERVICE_HEADER]: CALLER_SERVICE },
       cache: "no-store",                       // 콘텐츠 최신성은 backend 캐시(트리)가 담당
       signal: AbortSignal.timeout(10_000),
     });
