@@ -87,5 +87,5 @@ export const BROWSER_ONLY_HEADERS: Record<string, string> = {
   "x-request-id": "browser-chosen-id",
 };
 
-/** backend 로 넘겨도 되는 헤더의 이름 */
-export const FORWARDED_HEADER_NAMES = ["content-type", "cookie", "x-request-id"];
+/** backend 로 넘겨도 되는 헤더의 이름 — ⑬ T4b: front 자신의 이름(`x-caller-service: front`)도 싣는다 */
+export const FORWARDED_HEADER_NAMES = ["content-type", "cookie", "x-request-id", "x-caller-service"];

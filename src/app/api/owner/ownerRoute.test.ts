@@ -50,7 +50,7 @@ describe("주인 여부 경로 — backend 로 옮기는 것", () => {
     const { calls } = fakeBackend(() => backendResponse(200, { success: true, data: { owner: false } }));
     await askOwner({ ...BROWSER_ONLY_HEADERS, cookie: OWNER_COOKIE, "x-owner": "true", "x-study-owner": "ow1.1.x" });
     const sent = [...calls[0].headers.keys()].sort();
-    expect(sent.filter((name) => !["cookie", "x-request-id"].includes(name))).toEqual([]);
+    expect(sent.filter((name) => !["cookie", "x-request-id", "x-caller-service"].includes(name))).toEqual([]);
     expect(calls[0].headers.get("x-request-id")).toBe("browser-chosen-id");   // ⑬ T2: 들어온 추적의 ID 를 잇는다(꼴이 맞음)
   });
 
