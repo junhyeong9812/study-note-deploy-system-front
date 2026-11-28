@@ -1,4 +1,5 @@
 import { newRequestId } from "@/shared/api/backend";
+import { CALLER_SERVICE, CALLER_SERVICE_HEADER } from "@/shared/api/callerService";
 import { jobIdOf } from "@/shared/api/requestId";
 import { log } from "@/shared/lib/logger";
 
@@ -25,7 +26,7 @@ export async function relaySync(secret: string, declaredLength: number,
     const response = await fetch(`${BACKEND_URL}/internal/sync`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Sync-Secret": secret,
-                 "X-Request-Id": requestId },
+                 "X-Request-Id": requestId, [CALLER_SERVICE_HEADER]: CALLER_SERVICE },
       body: body || "{}",
       signal: AbortSignal.timeout(10_000),
     });

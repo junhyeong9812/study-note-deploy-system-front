@@ -16,6 +16,7 @@ study-note 위키의 화면(Next.js BFF). backend의 콘텐츠·검색 API를 SS
   - 나가는 호출: 쪽 `/` · `/wiki/…` · `/tree` · `/search` 는 한 번 읽어 그 쪽의 모든 `backendGet` 에 · route `doc` · `suggest` · `owner` · 퀴즈(공용 중계 `backendRelay`) · 채팅 셋(`chat` · `chat/history` · `chat/escalate` — `cookie` 옆에) · 배포 접수와 상태 조회(master) · sync(backend) · 알림 사건 접수와 헬스(alert).
   - 중계의 두 ID: 배포 · sync 의 본문 `request_id` 는 **일의 ID**(멱등 열쇠)다 — 본문은 받은 글자 그대로 넘기고 머리글로 올리지 않는다. 대신 추적의 ID 로 잇는 줄을 남긴다: `<추적 ID>:front:deploy relay job=<본문 request_id> -> <상태>`(sync 는 `sync relay job=…`, 실패는 `… job=<…> failed: …`). 본문의 값이 꼴에 맞지 않으면(글자가 아님 · 칸 없음 · JSON 아님 포함) `job=invalid`. 배포 상태 조회의 실패는 `deploy status relay job=<id> failed: …`.
   - 싣지 않는 것: 응답 머리글(front 의 nginx 가 낸다) · 방문 기록의 실패 줄(요청과 무관한 묶음 — 새 ID).
+  - 호출자 머리글(통신 규약 §2.2): 위의 나가는 호출(서버 쪽 — 브라우저의 호출 · Redis 는 아니다)마다 `X-Caller-Service: front` 를 하나 싣는다. 값은 코드의 상수(`shared/api/callerService.ts`)이고 설정이나 들어온 요청의 `X-Caller-Service` 에서 읽지 않는다 — 받는 쪽 nginx 가 접속 기록의 부른 쪽으로만 쓴다(인증이 아니다).
   - **전제**: 바깥에서 온 `X-Request-Id` 는 front 의 nginx 가 버리고 새로 만든다(T4 의 nginx 설정 — 통신 규약 §1.3). 앱은 nginx 가 넘긴 값을 믿으므로 **T4 의 nginx 설정이 함께 나가야 한다**(그 전에는 브라우저가 고른 꼴 맞는 값이 그대로 이어진다). 앱의 포트(11001 · 11002)는 루프백에만 게시돼 바깥에서 직접 닿지 않는다.
 - 공부 기록(퀴즈): 방문자에 매인 호출은 브라우저 → front `/api/quiz/…` → backend 로 가고 방문자는 쿠키로만 정해진다.
   - 저장하는 것: 이 브라우저의 퀴즈 기록(쓴 답과 채점)과 문서 질문 대화(서버) · 브라우저를 구분하는 값(쿠키). 퀴즈 기록은 마지막 방문부터 1년, 대화는 마지막 대화부터 7일 뒤에 지워진다 — 모든 화면의 푸터에 같은 고지가 있다.
