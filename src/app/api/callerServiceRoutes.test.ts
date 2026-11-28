@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { TEST_BACKEND_URL, backendResponse, fakeBackend } from "@/shared/api/fakeBackend.testing";
+import { TEST_BACKEND_URL, backendResponse, fakeBackend, type BackendCall } from "@/shared/api/fakeBackend.testing";
+import { HISTORY_TREE, SUMMARY_PATH, summaryHistory } from "@/features/history/lib/historyFixtures.testing";
 
 /*
  * ⑬ T4b — front(서버 쪽)가 우리 서비스(backend · alert · ci-cd 마스터)를 부르는 모든 호출에 `X-Caller-Service: front` 를 싣는다
@@ -11,7 +12,7 @@ import { TEST_BACKEND_URL, backendResponse, fakeBackend } from "@/shared/api/fak
  * - 설정(`SERVER_NAME` · `CALLER_SERVICE` 등 환경 변수)에서 읽지 않는다.
  * - 그 밖의 머리글(요청 ID · 비밀값 · 쿠키) · 본문 · 응답은 그대로.
  * 길: 쪽 넷이 쓰는 `backendGet` · doc · suggest · chat(스트림 중계) · chat/history · chat/escalate · owner · 퀴즈(공용 중계) ·
- *     deploy · deploy/<id> · sync · ops/alert-events · ops/alert-health.
+ *     deploy · deploy/<id> · sync · ops/alert-events · ops/alert-health · history/doc(글의 변경 이력 — 트리 + 이력, 두 호출 모두).
  */
 
 vi.mock("@/shared/lib/logger", () => ({ log: () => Promise.resolve(), formatLine: (id: string, message: string) => `${id}:front:${message}` }));
@@ -30,7 +31,14 @@ async function loadModule<T>(path: string, env: Record<string, string> = {}): Pr
   return import(/* @vite-ignore */ path) as Promise<T>;
 }
 
-interface RouteCase { label: string; module: string; method: string; url: string; body?: string; context?: unknown; upstream: string; secretHeader?: string }
+/** 글의 변경 이력 중계는 backend 를 두 번 부른다 — 트리(열 수 있는 글인가) 다음에 그 글의 이력 */
+const historyReply = (call: BackendCall) =>
+  backendResponse(200, { success: true, data: call.url.pathname === "/api/tree" ? HISTORY_TREE : summaryHistory() });
+/** `calls` · `reply` — 한 요청에 backend 를 여러 번 부르는 경로만 적는다(없으면 한 번 · 어떤 호출에든 같은 성공 봉투) */
+interface RouteCase {
+  label: string; module: string; method: string; url: string; body?: string; context?: unknown; upstream: string; secretHeader?: string;
+  calls?: number; reply?: (call: BackendCall) => Response;
+}
 const ROUTES: RouteCase[] = [
   { label: "문서 원문", module: "./doc/route", method: "GET", url: "/api/doc?path=cs/a.md", upstream: TEST_BACKEND_URL },
   { label: "검색어 제안", module: "./suggest/route", method: "GET", url: "/api/suggest?q=abc", upstream: TEST_BACKEND_URL },
@@ -45,12 +53,13 @@ const ROUTES: RouteCase[] = [
   { label: "sync", module: "./sync/route", method: "POST", url: "/api/sync", body: "{\"request_id\":\"sync-1\"}", upstream: TEST_BACKEND_URL, secretHeader: "x-sync-secret" },
   { label: "알림 사건 접수", module: "./ops/alert-events/route", method: "POST", url: "/api/ops/alert-events", body: "{\"kind\":\"edge_down\"}", upstream: ALERT_URL, secretHeader: "x-alert-secret" },
   { label: "알림 헬스", module: "./ops/alert-health/route", method: "GET", url: "/api/ops/alert-health", upstream: ALERT_URL },
+  { label: "글의 변경 이력(트리 + 이력)", module: "./history/doc/route", method: "GET", url: `/api/history/doc?path=${encodeURIComponent(SUMMARY_PATH)}`, upstream: TEST_BACKEND_URL, calls: 2, reply: historyReply },
 ];
 const SECRET = "secret-value-7q";
 const COOKIE = "study_visitor=abc; chat_session=123e4567-e89b-12d3-a456-426614174000";
 
 async function callRoute(route: RouteCase, headers: Record<string, string> = {}, env: Record<string, string> = {}) {
-  const { calls } = fakeBackend(() => backendResponse(200, { success: true, data: { ok: true } }));
+  const { calls } = fakeBackend(route.reply ?? (() => backendResponse(200, { success: true, data: { ok: true } })));
   const module = await loadModule<Record<string, Handler>>(route.module, env);
   const handler = module[route.method];
   expect(handler, `${route.module} 에 ${route.method} 가 없다`).toBeTypeOf("function");
@@ -69,9 +78,11 @@ afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 describe("우리 서비스로 가는 서버 쪽 호출 — X-Caller-Service: front", () => {
   it.each(ROUTES.map((route) => [route.label, route] as const))("%s — 정확히 하나 · 값 front", async (_label, route) => {
     const calls = await callRoute(route);
-    expect(calls).toHaveLength(1);
-    expect(calls[0].url.origin).toBe(new URL(route.upstream).origin);
-    expect(calls[0].headers.get("x-caller-service")).toBe("front");
+    expect(calls).toHaveLength(route.calls ?? 1);
+    for (const call of calls) {
+      expect(call.url.origin, call.url.pathname).toBe(new URL(route.upstream).origin);
+      expect(call.headers.get("x-caller-service"), call.url.pathname).toBe("front");
+    }
   });
 
   it("쪽 넷이 쓰는 backendGet — 정확히 하나 · 값 front", async () => {
@@ -89,7 +100,7 @@ describe("들어온 X-Caller-Service 를 옮겨 싣지 않는다", () => {
     async (incoming) => {
       for (const route of ROUTES) {
         const calls = await callRoute(route, { "x-caller-service": incoming });
-        expect(calls[0].headers.get("x-caller-service"), route.label).toBe("front");
+        expect(calls.map((call) => call.headers.get("x-caller-service")), route.label).toEqual(Array(route.calls ?? 1).fill("front"));
       }
     },
   );
@@ -100,7 +111,7 @@ describe("설정에서 읽지 않는다", () => {
     const env = { SERVER_NAME: "admin", CALLER_SERVICE: "backend", CALLER_SERVICE_NAME: "observe" };
     for (const route of ROUTES) {
       const calls = await callRoute(route, {}, env);
-      expect(calls[0].headers.get("x-caller-service"), route.label).toBe("front");
+      expect(calls.map((call) => call.headers.get("x-caller-service")), route.label).toEqual(Array(route.calls ?? 1).fill("front"));
     }
     const { calls } = fakeBackend(() => backendResponse(200, { success: true, data: {} }));
     const { backendGet } = await loadModule<typeof import("@/shared/api/backend")>("@/shared/api/backend", env);
@@ -112,7 +123,7 @@ describe("설정에서 읽지 않는다", () => {
 describe("그 밖의 머리글 · 본문은 그대로", () => {
   it.each(ROUTES.map((route) => [route.label, route] as const))("%s — 요청 ID · 비밀값 · 본문이 그대로", async (_label, route) => {
     const calls = await callRoute(route);
-    expect(calls[0].headers.get("x-request-id")).toBe(TRACE);
+    expect(calls.map((call) => call.headers.get("x-request-id"))).toEqual(Array(route.calls ?? 1).fill(TRACE));
     if (route.secretHeader) {
       const sentSecret = [...calls[0].headers.entries()].find(([name]) => name.endsWith("-secret"))?.[1];
       expect(sentSecret).toBe(SECRET);

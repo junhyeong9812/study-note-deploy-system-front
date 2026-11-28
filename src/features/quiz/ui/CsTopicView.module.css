@@ -24,6 +24,7 @@
 .foldButton[aria-expanded="false"] { background: var(--accent-bg); border-color: var(--accent); }
 
 .summary { grid-column: 1; min-width: 0; max-width: var(--reading-width); }
+.history { grid-column: 1; min-width: 0; }
 .empty { color: var(--muted); font-size: var(--text-sm); }
 
 /* 오른쪽 열 — 헤더 아래 화면 높이에 붙고, 위아래 두 칸이 각자 안에서 스크롤한다.

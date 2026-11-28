@@ -10,6 +10,7 @@ export default function Header() {
       <TreeToggle />
       <Link href="/" className={styles.brand}>study-note</Link>
       <SearchBar />
+      <Link href="/recent" className={styles.navLink}>최근 바뀐 글</Link>
       <ThemeToggle />
       <ChatToggle />
     </header>

@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { TEST_BACKEND_URL, backendResponse, fakeBackend } from "@/shared/api/fakeBackend.testing";
+import { TEST_BACKEND_URL, backendResponse, fakeBackend, type BackendCall } from "@/shared/api/fakeBackend.testing";
+import { HISTORY_TREE, SUMMARY_PATH, summaryHistory } from "@/features/history/lib/historyFixtures.testing";
 
 /*
  * ⑬ T2 — front 의 route 핸들러가 backend · alert · master 를 부를 때 들어온 추적의 ID 를 싣는다(통신 규약 §1.2 · §1.4 #1~#4).
  * 고정하는 계약:
  * - 요청의 `X-Request-Id`(대소문자 무관)가 `^[A-Za-z0-9_-]{1,64}$` 이면 그 값을, 아니면 새 값(`req-<16진 12자>`)을 나가는 호출의 `X-Request-Id` 로.
- *   경로: doc · suggest · chat · chat/history · chat/escalate · owner · 퀴즈(공용 중계) · deploy · deploy/<id> · sync · ops/alert-events · ops/alert-health.
+ *   경로: doc · suggest · chat · chat/history · chat/escalate · owner · 퀴즈(공용 중계) · deploy · deploy/<id> · sync · ops/alert-events · ops/alert-health ·
+ *   history/doc(글의 변경 이력 — backend 를 두 번 부른다: 트리 + 이력. **두 호출 모두 같은 값**).
  * - 중계(deploy · sync): 본문을 **바이트 그대로** 넘긴다. 본문의 `request_id`(일의 ID)를 머리글로 올리지 않는다.
  *   로그 한 줄 `log(<추적 ID>, "deploy relay job=<본문 request_id> -> <상태>")`(sync 는 `sync relay job=…`) —
  *   본문의 `request_id` 가 꼴에 맞을 때만 그대로, 아니면(꼴이 틀림 · 글자가 아님 · 칸 없음 · JSON 아님) `job=invalid`.
@@ -40,7 +42,14 @@ function request(url: string, init: { method?: string; headers?: Record<string, 
 }
 
 const VALID_BODY = "{\"doc_path\":\"cs/a.md\",\"question\":\"q\"}";
-interface RouteCase { label: string; module: string; method: string; url: string; body?: string; context?: unknown; upstream: string }
+/** 글의 변경 이력 중계는 backend 를 두 번 부른다 — 트리(열 수 있는 글인가) 다음에 그 글의 이력 */
+const historyReply = (call: BackendCall) =>
+  backendResponse(200, { success: true, data: call.url.pathname === "/api/tree" ? HISTORY_TREE : summaryHistory() });
+/** `calls` · `reply` — 한 요청에 backend 를 여러 번 부르는 경로만 적는다(없으면 한 번 · 어떤 호출에든 같은 성공 봉투) */
+interface RouteCase {
+  label: string; module: string; method: string; url: string; body?: string; context?: unknown; upstream: string;
+  calls?: number; reply?: (call: BackendCall) => Response;
+}
 const ROUTES: RouteCase[] = [
   { label: "문서 원문", module: "./doc/route", method: "GET", url: "/api/doc?path=cs/a.md", upstream: TEST_BACKEND_URL },
   { label: "검색어 제안", module: "./suggest/route", method: "GET", url: "/api/suggest?q=abc", upstream: TEST_BACKEND_URL },
@@ -54,10 +63,11 @@ const ROUTES: RouteCase[] = [
   { label: "sync", module: "./sync/route", method: "POST", url: "/api/sync", body: "{\"request_id\":\"sync-1\"}", upstream: TEST_BACKEND_URL },
   { label: "알림 사건 접수", module: "./ops/alert-events/route", method: "POST", url: "/api/ops/alert-events", body: "{\"kind\":\"edge_down\"}", upstream: ALERT_URL },
   { label: "알림 헬스", module: "./ops/alert-health/route", method: "GET", url: "/api/ops/alert-health", upstream: ALERT_URL },
+  { label: "글의 변경 이력(트리 + 이력)", module: "./history/doc/route", method: "GET", url: `/api/history/doc?path=${encodeURIComponent(SUMMARY_PATH)}`, upstream: TEST_BACKEND_URL, calls: 2, reply: historyReply },
 ];
 
 async function callRoute(route: RouteCase, headers: Record<string, string>) {
-  const { calls } = fakeBackend(() => backendResponse(200, { success: true, data: { ok: true } }));
+  const { calls } = fakeBackend(route.reply ?? (() => backendResponse(200, { success: true, data: { ok: true } })));
   const module = await loadRoute(route.module);
   const handler = module[route.method];
   expect(handler, `${route.module} 에 ${route.method} 가 없다`).toBeTypeOf("function");
@@ -72,28 +82,35 @@ afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 describe("route 핸들러 — 나가는 호출에 들어온 추적의 ID", () => {
   it.each(ROUTES.map((route) => [route.label, route] as const))("%s — 들어온 값을 그대로 싣는다", async (_label, route) => {
     const calls = await callRoute(route, { "x-request-id": TRACE });
-    expect(calls).toHaveLength(1);
-    expect(calls[0].url.origin).toBe(new URL(route.upstream).origin);
-    expect(calls[0].headers.get("x-request-id")).toBe(TRACE);
+    expect(calls).toHaveLength(route.calls ?? 1);
+    for (const call of calls) {
+      expect(call.url.origin, call.url.pathname).toBe(new URL(route.upstream).origin);
+      expect(call.headers.get("x-request-id"), call.url.pathname).toBe(TRACE);
+    }
   });
 
   it.each(ROUTES.map((route) => [route.label, route] as const))("%s — 머리글 이름이 대문자여도", async (_label, route) => {
     const calls = await callRoute(route, { "X-REQUEST-ID": TRACE });
-    expect(calls[0].headers.get("x-request-id")).toBe(TRACE);
+    expect(calls.map((call) => call.headers.get("x-request-id"))).toEqual(Array(route.calls ?? 1).fill(TRACE));
   });
 
   it.each(ROUTES.map((route) => [route.label, route] as const))("%s — 없으면 새 값", async (_label, route) => {
     const calls = await callRoute(route, {});
+    expect(calls).toHaveLength(route.calls ?? 1);
     expect(calls[0].headers.get("x-request-id")).toMatch(NEW_ID);
+    expect(new Set(calls.map((call) => call.headers.get("x-request-id"))).size, "한 요청의 모든 호출에 같은 새 값").toBe(1);
   });
 
   it.each([
     ["쌍점", "bad:value"], ["65자", "A".repeat(65)], ["CR/LF 흉내", "a\\r\\nX-Injected: 1"], ["빈칸", "a b"],
-  ])("꼴이 틀린 값(%s)은 싣지 않고 새 값 — 채팅 · 중계 · 알림에서", async (_label, value) => {
-    for (const route of ROUTES.filter((candidate) => ["채팅", "배포 접수", "알림 헬스"].includes(candidate.label))) {
+  ])("꼴이 틀린 값(%s)은 싣지 않고 새 값 — 채팅 · 중계 · 알림 · 글의 변경 이력에서", async (_label, value) => {
+    for (const route of ROUTES.filter((candidate) => ["채팅", "배포 접수", "알림 헬스", "글의 변경 이력(트리 + 이력)"].includes(candidate.label))) {
       const calls = await callRoute(route, { "x-request-id": value });
-      expect(calls[0].headers.get("x-request-id"), route.label).toMatch(NEW_ID);
-      expect(calls[0].headers.get("x-injected"), route.label).toBeNull();
+      expect(calls).toHaveLength(route.calls ?? 1);
+      for (const call of calls) {
+        expect(call.headers.get("x-request-id"), route.label).toMatch(NEW_ID);
+        expect(call.headers.get("x-injected"), route.label).toBeNull();
+      }
     }
   });
 });

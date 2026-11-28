@@ -2,6 +2,7 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import ChatPanel from "@/features/chat/ui/ChatPanel";
 import Markdown from "@/features/wiki/ui/Markdown";
+import DocHistory from "@/features/history/ui/DocHistory";
 import { readSummaryOpen, saveSummaryOpen } from "@/features/quiz/lib/summaryFold";
 import styles from "./CsTopicView.module.css";
 
@@ -17,7 +18,8 @@ function browserStorage(): Storage | null {
   try { return window.localStorage; } catch { return null; }
 }
 
-/** cs 주제 화면 — 정리 글(접을 수 있음) · 퀴즈 · 질문 칸. DOM 순서 = 글 → 퀴즈 → 질문 칸.
+/** cs 주제 화면 — 정리 글(접을 수 있음) · 퀴즈 · 질문 칸 · 정리 글의 변경 이력. DOM 순서 = 글 → 퀴즈 → 질문 칸 → 변경 이력
+ *  (변경 이력은 끝에 둔다 — 키보드 순서 접기 단추 → 퀴즈 → 질문 칸을 바꾸지 않게. 정답 글의 이력은 열지 않는다).
  *  큰 화면은 정리 글 | 오른쪽 열(위 퀴즈 · 아래 질문 칸), 좁은 화면은 세로 한 줄(CsTopicView.module.css). */
 export default function CsTopicView({ title, summary, quiz, chatDocPath }: CsTopicViewProps) {
   const summaryId = useId();
@@ -54,6 +56,7 @@ export default function CsTopicView({ title, summary, quiz, chatDocPath }: CsTop
             : <p className={styles.empty}>정리 문서가 없어 질문할 수 없습니다.</p>}
         </section>
       </div>
+      {summary && <div className={styles.history}><DocHistory docPath={summary.path} /></div>}
     </div>
   );
 }
