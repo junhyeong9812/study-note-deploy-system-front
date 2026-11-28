@@ -1,0 +1,57 @@
+/* cs 주제 화면 — 큰 화면(≥1200): 정리 글 | 오른쪽 열(위 퀴즈 · 아래 질문 칸, 화면에 붙음) / 좁은 화면(<1200): 글 → 퀴즈 → 질문 칸 세로 한 줄.
+   주의: .summary 에 display 를 지정하지 않는다 — hidden 속성(UA display:none)이 접힘을 담당한다. */
+.topic {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(var(--chat-w), 40%);
+  column-gap: var(--space-8);
+  row-gap: var(--space-4);
+  align-items: start;
+  padding: var(--space-8) 2.5rem;
+}
+/* 정리 글을 접으면 오른쪽 열이 본문 폭을 다 쓴다 */
+.topic[data-summary="closed"] { grid-template-columns: minmax(0, 1fr); }
+
+.head {
+  grid-column: 1 / -1;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3);
+}
+.title { font-size: var(--text-xl); }
+.foldButton {
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--bg); color: var(--fg); cursor: pointer;
+  padding: var(--space-1) var(--space-3); font-size: var(--text-sm); line-height: 1.4; white-space: nowrap;
+}
+.foldButton[aria-expanded="false"] { background: var(--accent-bg); border-color: var(--accent); }
+
+.summary { grid-column: 1; min-width: 0; max-width: var(--reading-width); }
+.empty { color: var(--muted); font-size: var(--text-sm); }
+
+/* 오른쪽 열 — 헤더 아래 화면 높이에 붙고, 위아래 두 칸이 각자 안에서 스크롤한다.
+   퀴즈 칸은 내용 높이만큼(최대 반) — 짧으면 남는 자리를 질문 칸이 쓰고, 길어도 질문 칸이 밀려 사라지지 않는다. */
+.side {
+  grid-column: -2 / -1; min-width: 0;
+  position: sticky; top: calc(var(--header-h) + var(--space-4));
+  height: calc(100vh - var(--header-h) - 2 * var(--space-4));
+  display: grid; grid-template-rows: fit-content(50%) minmax(0, 1fr); gap: var(--space-4);
+}
+.quiz, .chat {
+  min-height: 0; min-width: 0;
+  border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg);
+}
+.quiz { overflow-y: auto; padding: var(--space-4); }
+.chat { overflow: hidden; }
+.chat > .empty { padding: var(--space-4); }
+
+@media (max-width: 1199px) {
+  .topic, .topic[data-summary="closed"] { grid-template-columns: minmax(0, 1fr); padding: var(--space-6); }
+  .summary { max-width: none; }
+  .side {
+    grid-column: 1; position: static; height: auto;
+    grid-template-rows: auto auto;
+  }
+  .chat { height: 70vh; height: 70dvh; }   /* 질문 칸은 높이를 정해 두어야 안에서 스크롤한다 — dvh: 모바일 툴바 반영, vh는 폴백 */
+}
+
+@media (max-width: 719px) {
+  .topic, .topic[data-summary="closed"] { padding: var(--space-4); }
+}

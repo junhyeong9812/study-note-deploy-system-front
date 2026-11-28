@@ -6,8 +6,9 @@ import {
 
 interface ChatMessage { role: string; content: string; source?: "local" | "claude" }
 
-/** 우측 채팅 패널 — 현재 문서에 대해 묻는다. 스트림 타자 렌더 + 에스컬레이션 수동 트리거. */
-export default function ChatPanel({ docPath }: { docPath: string }) {
+/** 우측 채팅 패널 — 현재 문서에 대해 묻는다. 스트림 타자 렌더 + 에스컬레이션 수동 트리거.
+ *  fillContainer: 높이를 부모 칸이 정한다(cs 주제 화면의 질문 칸) — 없으면 지금처럼 화면 높이에 붙는다(오른쪽 aside · 드로어 · 하단 시트). */
+export default function ChatPanel({ docPath, fillContainer = false }: { docPath: string; fillContainer?: boolean }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -116,8 +117,9 @@ export default function ChatPanel({ docPath }: { docPath: string }) {
     messages[messages.length - 1].source !== "claude" && !busy;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "calc(100vh - 53px)",
-                  position: "sticky", top: 53 }}>
+    <div style={fillContainer
+      ? { display: "flex", flexDirection: "column", height: "100%" }
+      : { display: "flex", flexDirection: "column", height: "calc(100vh - 53px)", position: "sticky", top: 53 }}>
       <div style={{ padding: "0.7rem 1rem", borderBottom: "1px solid var(--line)",
                     fontWeight: 700, fontSize: "0.9rem" }}>
         문서에게 질문

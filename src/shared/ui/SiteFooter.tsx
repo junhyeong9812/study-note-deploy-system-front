@@ -1,0 +1,149 @@
+"use client";
+import { useEffect, useId, useRef, useState } from "react";
+import { callQuizRoute } from "@/features/quiz/lib/browserQuizApi";
+import styles from "./SiteFooter.module.css";
+
+/** 퀴즈 기록을 지웠을 때 window 에 내는 사건 — 같은 화면의 오늘 복습할 것이 듣고 사라진다 */
+export const QUIZ_RECORDS_DELETED_EVENT = "quiz-records-deleted";
+
+const STORAGE_NOTICE =
+  "이 브라우저의 퀴즈 기록(쓴 답과 채점)과 문서 질문 대화를 서버에 저장합니다. 이 브라우저를 구분하는 값은 쿠키에 둡니다. " +
+  "퀴즈 기록은 마지막 방문부터 1년, 대화는 마지막 대화부터 7일이 지나면 지워지고, 그 전에 직접 지울 수 있습니다.";
+
+/** 지워질 것 — backend 의 `GET /api/quiz/my-records` */
+interface RecordCounts { quizAttempts: number; chatHistory: boolean }
+
+/** 쉼 · 지워질 수를 묻는 중 · 확인을 보이는 중 · 지우는 중 */
+type DeletionStep =
+  | { kind: "idle" } | { kind: "checking" }
+  | { kind: "confirming"; counts: RecordCounts } | { kind: "deleting"; counts: RecordCounts };
+
+/** 알림 — status(된 일 · 진행)와 alert(실패)를 가른다. 실패의 화면에는 된 일의 글을 남기지 않는다 */
+type FooterMessage = { role: "status" | "alert"; text: string } | null;
+
+type PartDeletion = "none" | "deleted" | "failed";
+interface DeletionData { quiz_records?: PartDeletion; chat_history?: PartDeletion }
+
+/** 지워질 수를 봉투에서 꺼낸다 — 어느 하나라도 확인하지 못했으면(null · 실패 봉투) null */
+function recordCounts(status: number, body: unknown): RecordCounts | null {
+  const envelope = body as { success?: boolean; data?: { quiz_attempts?: unknown; chat_history?: unknown } } | null;
+  const quizAttempts = envelope?.data?.quiz_attempts;
+  const chatHistory = envelope?.data?.chat_history;
+  if (status !== 200 || envelope?.success !== true) return null;
+  if (typeof quizAttempts !== "number" || typeof chatHistory !== "boolean") return null;
+  return { quizAttempts, chatHistory };
+}
+
+/** 확인에 보일 글 — 지워질 것만 말한다 */
+function confirmationText({ quizAttempts, chatHistory }: RecordCounts): string {
+  const quizPart = quizAttempts > 0 ? `퀴즈 기록 ${quizAttempts}개` : null;
+  if (quizPart && chatHistory) return `${quizPart}와 문서 질문 대화 이력을 지웁니다.`;
+  return quizPart ? `${quizPart}를 지웁니다.` : "문서 질문 대화 이력을 지웁니다.";
+}
+
+/** 지우기의 응답 → 알림. 퀴즈 기록이 지워졌는지도 함께 돌려준다(반만 지워졌어도 지워진 쪽은 지워졌다) */
+function deletionOutcome(status: number, body: unknown): { message: FooterMessage; quizDeleted: boolean } {
+  const envelope = body as { success?: boolean; error?: { code?: string }; data?: DeletionData } | null;
+  const data = envelope?.data;
+  if (status === 200 && envelope?.success === true) {
+    return { message: { role: "status", text: "내 기록을 지웠습니다." }, quizDeleted: data?.quiz_records === "deleted" };
+  }
+  if (status === 503 && envelope?.error?.code === "not_fully_deleted" && data) {
+    const remaining = [
+      data.quiz_records === "failed" ? "퀴즈 기록" : null,
+      data.chat_history === "failed" ? "대화 이력" : null,
+    ].filter((part) => part !== null);
+    if (remaining.length > 0) {
+      return {
+        message: { role: "alert", text: `모두 지우지 못했습니다 — ${remaining.join("과 ")}이 남아 있습니다. 잠시 뒤 다시 지워 주세요.` },
+        quizDeleted: data.quiz_records === "deleted",
+      };
+    }
+  }
+  return { message: { role: "alert", text: "지우지 못했습니다. 잠시 뒤 다시 시도해 주세요." }, quizDeleted: false };
+}
+
+/** 모든 화면의 푸터 — 공부 기록 저장의 고지와 내 기록 지우기.
+ *  그리기만으로는 아무 경로도 부르지 않는다: 단추를 누르면 지워질 수를 묻고, 확인에서 '모두 지우기'를 누르면 한 번 지운다. */
+export default function SiteFooter() {
+  const [step, setStep] = useState<DeletionStep>({ kind: "idle" });
+  const [message, setMessage] = useState<FooterMessage>(null);
+  const deleteButtonRef = useRef<HTMLButtonElement>(null);
+  const confirmationRef = useRef<HTMLDivElement>(null);
+  /** 쉼으로 돌아가면 초점을 '내 기록 지우기' 단추로 — 묻거나 지우는 동안 단추가 막혀 초점을 잃었다 */
+  const focusButtonWhenIdle = useRef(false);
+  const confirmationTextId = useId();
+
+  const confirmationOpen = step.kind === "confirming" || step.kind === "deleting";
+  useEffect(() => {
+    if (step.kind === "confirming") confirmationRef.current?.focus();
+    if (step.kind === "idle" && focusButtonWhenIdle.current) {
+      focusButtonWhenIdle.current = false;
+      deleteButtonRef.current?.focus();
+    }
+  }, [step.kind]);
+
+  function backToIdle(next: FooterMessage) {
+    focusButtonWhenIdle.current = true;
+    setStep({ kind: "idle" });
+    setMessage(next);
+  }
+
+  async function checkRecords() {
+    setMessage(null);
+    setStep({ kind: "checking" });
+    let counts: RecordCounts | null = null;
+    try {
+      const { status, body } = await callQuizRoute("/api/quiz/my-records");
+      counts = recordCounts(status, body);
+    } catch { /* 닿지 못함 — 확인하지 못한 것으로 */ }
+    if (counts === null) {
+      backToIdle({ role: "alert", text: "지워질 기록을 확인하지 못했습니다. 잠시 뒤 다시 시도해 주세요." });
+    } else if (counts.quizAttempts === 0 && !counts.chatHistory) {
+      backToIdle({ role: "status", text: "지울 기록이 없습니다." });
+    } else {
+      setStep({ kind: "confirming", counts });
+    }
+  }
+
+  async function deleteRecords(counts: RecordCounts) {
+    setStep({ kind: "deleting", counts });
+    setMessage({ role: "status", text: "지우는 중…" });
+    let outcome: ReturnType<typeof deletionOutcome>;
+    try {
+      const { status, body } = await callQuizRoute("/api/quiz/my-records", { method: "DELETE" });
+      outcome = deletionOutcome(status, body);
+    } catch {
+      outcome = deletionOutcome(0, null);
+    }
+    if (outcome.quizDeleted) window.dispatchEvent(new Event(QUIZ_RECORDS_DELETED_EVENT));
+    backToIdle(outcome.message);
+  }
+
+  return (
+    <footer className={styles.footer}>
+      <p className={styles.notice}>{STORAGE_NOTICE}</p>
+      <button type="button" ref={deleteButtonRef} className={styles.button}
+              disabled={step.kind === "checking" || step.kind === "deleting"} onClick={checkRecords}>
+        내 기록 지우기
+      </button>
+      {confirmationOpen && (
+        <div role="group" aria-label="내 기록 지우기 확인" aria-describedby={confirmationTextId}
+             ref={confirmationRef} tabIndex={-1} className={styles.confirmation}>
+          <p id={confirmationTextId}>
+            {confirmationText(step.counts)} <strong>되돌릴 수 없습니다.</strong>
+          </p>
+          <div className={styles.actions}>
+            {/* 지우는 동안 막는다 — 두 번 눌러도 지우는 요청은 하나 */}
+            <button type="button" className={styles.button} disabled={step.kind === "deleting"}
+                    onClick={() => deleteRecords(step.counts)}>모두 지우기</button>
+            <button type="button" className={styles.button} disabled={step.kind === "deleting"}
+                    onClick={() => backToIdle(null)}>그만두기</button>
+          </div>
+        </div>
+      )}
+      <p role="status" className={styles.message}>{message?.role === "status" ? message.text : ""}</p>
+      {message?.role === "alert" && <p role="alert" className={styles.alert}>{message.text}</p>}
+    </footer>
+  );
+}

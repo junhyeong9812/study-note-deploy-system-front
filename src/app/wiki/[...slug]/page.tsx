@@ -4,6 +4,10 @@ import Markdown from "@/features/wiki/ui/Markdown";
 import PaneReader from "@/features/wiki/ui/PaneReader";
 import { backendGet, newRequestId, type DocData, type TreeData } from "@/shared/api/backend";
 import { CHAPTER_KINDS, findNode, otherDocs } from "@/features/wiki/lib/tree";
+import { documentsToLoad } from "@/features/wiki/lib/subjectDocuments";
+import { quizTopicOf } from "@/features/quiz/lib/csTopic";
+import CsTopicView from "@/features/quiz/ui/CsTopicView";
+import QuizPanel from "@/features/quiz/ui/QuizPanel";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +29,9 @@ export default async function WikiPage({ params }: { params: Promise<{ slug: str
     : currentPath.split("/").slice(0, -1).join("/");
   const folder = findNode(treeData.tree, folderPath) ?? treeData.tree;
 
+  const quizTopic = node ? quizTopicOf(node) : null;   // cs 주제면 그 주제 값, 아니면 null
   let body;
+  let wide = false;                        // 본문 폭 캡·패딩 제거(분할 리더 · cs 주제 화면)
   let singleDoc: { path: string; markdown: string } | null = null;   // 단일 문서 → 분할 리더
   if (node && !node.is_subject) {
     // 폴더 콘텐츠 = 그 폴더의 README (사양: 하위 나열은 사이드바 몫)
@@ -37,6 +43,18 @@ export default async function WikiPage({ params }: { params: Promise<{ slug: str
     } else {
       body = <FolderView node={node} />;   // README 없는 폴더는 목록 폴백
     }
+  } else if (node && quizTopic !== null) {
+    // cs 주제 = 정리 글 · 퀴즈 · 질문 칸. 정리 문서만 가져온다 — 질문은 퀴즈가 내고, 정답은 답을 낸 뒤에만 퀴즈가 보인다.
+    // 채팅은 CsTopicView 안의 질문 칸 하나 — LayoutShell 에는 넘기지 않는다(넘기면 오른쪽 aside 와 둘이 된다).
+    const [summaryRef] = documentsToLoad(node);
+    const summary = summaryRef ? await fetchDoc(summaryRef.path).catch(() => null) : null;
+    body = (
+      <CsTopicView title={node.name}
+                   summary={summary ? { path: summary.path, markdown: summary.markdown } : null}
+                   quiz={<QuizPanel topic={quizTopic} />}
+                   chatDocPath={summary?.path ?? null} />
+    );
+    wide = true;
   } else if (node && node.is_subject) {
     const isChapter = node.docs.some((doc) => CHAPTER_KINDS.includes(doc.doc_kind));
     const contentDocs = node.docs.filter((doc) => doc.doc_kind !== "readme" && doc.doc_kind !== "index");
@@ -52,10 +70,7 @@ export default async function WikiPage({ params }: { params: Promise<{ slug: str
       // chapter · 다중 목록 · 빈/폴백 → 필요한 것만 fetch
       //  다중 목록은 node.docs 참조 + README intro만 쓰므로 content post 내용은 안 가져온다.
       const docsByKind = new Map<string, DocData | null>();
-      const needed = node.docs.filter((doc) =>
-        CHAPTER_KINDS.includes(doc.doc_kind) || doc.doc_kind === "readme" ||
-        (!isChapter && contentDocs.length <= 1));   // 폴백(빈/단일 실패)만 전량(소량)
-      await Promise.all(needed.map(async (docRef) => {
+      await Promise.all(documentsToLoad(node).map(async (docRef) => {
         docsByKind.set(docRef.doc_kind, await fetchDoc(docRef.path).catch(() => null));
       }));
       for (const kind of CHAPTER_KINDS) if (!docsByKind.has(kind)) docsByKind.set(kind, null);
@@ -76,7 +91,8 @@ export default async function WikiPage({ params }: { params: Promise<{ slug: str
     // 단일 문서 보기 = 분할 리더. 챗은 LayoutShell 소유 — 기본 문서는 이 문서, 분할 시 오른쪽 pane을 따라감
     body = <PaneReader key={singleDoc.path} initialPath={singleDoc.path} initialMarkdown={singleDoc.markdown} />;
     chatDocPath = singleDoc.path;
+    wide = true;
   }
   return <WikiView treeData={treeData} folder={folder} folderPath={folderPath} body={body}
-                   chatDocPath={chatDocPath} wide={!!singleDoc} />;
+                   chatDocPath={chatDocPath} wide={wide} />;
 }

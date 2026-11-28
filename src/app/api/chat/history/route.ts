@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { copySetCookies } from "@/shared/api/backendRelay";
 
 const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:8090";
 
@@ -9,7 +10,6 @@ export async function GET(request: NextRequest) {
     { headers: { cookie: request.headers.get("cookie") ?? "" } },
   );
   const response = NextResponse.json(await upstream.json(), { status: upstream.status });
-  const setCookie = upstream.headers.get("set-cookie");
-  if (setCookie) response.headers.set("set-cookie", setCookie);
+  copySetCookies(upstream.headers, response.headers);   // 쿠키가 둘이면 둘 — 하나로 합치지 않는다
   return response;
 }
