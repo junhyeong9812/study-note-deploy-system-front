@@ -10,7 +10,7 @@ study-note 위키의 화면(Next.js BFF). backend의 콘텐츠·검색 API를 SS
 - 접속 기록(nginx — 루트 프로젝트 `docs/cross-cutting/plans/2026-11-25/traffic-map/communication-protocol.md` 3절): 요청마다 표준 출력에 JSON 한 줄(14칸, `service` 는 `front`). 접속 주소 · 쿼리 문자열 · 리퍼러 · User-Agent · 쿠키 · 인증 머리글은 싣지 않고, 경로는 첫 `?` 앞 1024자까지다. 오류 기록은 표준 오류(주소가 든다 — 수집하지 않는다). 도커 로그는 10MB × 3 으로 묶는다.
   - 요청 ID(`X-Request-Id`): 사설 대역 · 루프백에서 온 꼴(`^[A-Za-z0-9_-]{1,64}$`) 맞는 값만 믿고(엣지에서 온 연결도 아직 밖으로 본다 — 엣지 판정은 뒤의 작업에서 더한다), 아니면 nginx 가 새로 만들어 앱에 넘기고 응답 머리글로 돌려준다. 호출자(`X-Caller-Service`)도 사설 대역의 아는 이름만 그대로, 나머지는 `outside` 로 덮어써 넘긴다 — 지도 표시용이지 인증이 아니다.
   - 배포: 이 변경을 병합 · 배포한 뒤 서버에서 한 번 `docker compose up -d --force-recreate nginx` 로 nginx 컨테이너를 다시 만든다(설정이 이미 반영된 서버에서는 그냥 `up -d` 가 다시 만들지 않는다). 다시 만드는 수 초 동안 연결이 끊기고, 열려 있던 긴 연결(채팅 스트림 · SSE)도 끊긴다 — 쓰는 사람이 없는 때에 한다. 다시 만들면 (가) 로그 크기 제한(10MB × 3)이 그때 걸린다(설정 복사 · reload 로는 걸리지 않는다) (나) 이전 형식으로 쌓인 접속 기록(방문자 주소 · 쿼리가 든 줄)이 컨테이너의 로그와 함께 지워진다 (다) reload 뒤 옛 워커가 끝날 때까지(`worker_shutdown_timeout`) 쓰던 옛 형식의 줄도 로그와 함께 지워진다 (라) 포트의 IPv4 묶기도 이때 반영된다 — **엣지가 IPv6 로 붙고 있으면 끊기므로 먼저 확인한다**.
-- 라우트: `/`(버킷) · `/wiki/<경로>`(폴더·주제 3탭) · `/search?q=` · `/api/search`(BFF) · `/api/sync`(Actions 중계)
+- 라우트: `/`(버킷) · `/wiki/<경로>`(폴더·주제 3탭) · `/search?q=` · `/api/search`(BFF) · `/api/sync`(Actions 중계) · `/api/visit`(방문 기록 — 아래)
 - requestId: **진입 서버(front)가 발행**해 X-Request-Id로 backend에 전달 (로그 규약 v2)
 - 공부 기록(퀴즈): 방문자에 매인 호출은 브라우저 → front `/api/quiz/…` → backend 로 가고 방문자는 쿠키로만 정해진다.
   - 저장하는 것: 이 브라우저의 퀴즈 기록(쓴 답과 채점)과 문서 질문 대화(서버) · 브라우저를 구분하는 값(쿠키). 퀴즈 기록은 마지막 방문부터 1년, 대화는 마지막 대화부터 7일 뒤에 지워진다 — 모든 화면의 푸터에 같은 고지가 있다.
@@ -18,6 +18,13 @@ study-note 위키의 화면(Next.js BFF). backend의 콘텐츠·검색 API를 SS
   - 첫 화면의 "오늘 복습할 것"은 브라우저가 `GET /api/quiz/review` 로 부른다(서버 렌더는 부르지도 기다리지도 않는다).
   - 중계(`shared/api/backendRelay.ts`)의 모든 응답은 `Cache-Control: private, no-store`(backend 가 준 값은 버린다). 요청 본문은 64KB 까지 — 넘으면 backend 를 부르지 않고 413, 본문 읽기와 backend 호출을 합쳐 10초 기한(본문이 늦으면 408, backend 가 늦으면 503).
   - 채점이 404 `visitor_unknown`·`attempt_not_found` 로 거절되면 화면은 "이 브라우저는 기록을 이어 갈 수 없습니다 — 쿠키가 꺼져 있거나 기록을 지웠습니다"를 알리고 그 질문의 채점 단추를 막는다(다음 질문으로는 간다).
+- 방문 기록: 화면 경로(`/` · `/search` · `/tree` · `/wiki/…`)가 바뀔 때마다 브라우저(`features/visit/ui/VisitBeacon` — 뿌리 레이아웃에 하나)가 `POST /api/visit` 를 한 번 보내고, front 가 Redis 스트림(`VISITS_STREAM`, 기본 `visits`)에 한 줄을 넣는다. 관측 서버가 모아 90일 보관한다.
+  - 고지: 기록이 켜진 배포(`features/visit/lib/visitRecordingSettings.ts` 의 `visitRecordingOn` — `/api/visit` 와 같은 판정)에서만 모든 쪽의 푸터에 방문 기록의 고지 한 줄(`SiteFooter` 의 `VISIT_NOTICE` — 문장은 그 한 곳)을 서버가 그린다. 꺼진 배포에서는 없다.
+  - 환경 변수: `VISITS_REDIS_URL`(방문 스트림의 Redis) · `VISITS_STREAM` · `VISITS_TRUSTED_PROXIES`(엣지의 주소 또는 대역 `주소/자릿수`, 쉼표로 가름 — 값은 배포 `.env` 에만). 믿는 프록시는 글자가 아니라 주소로 비교한다(IPv6 의 다른 표기 · `::ffff:` 로 싼 IPv4 도 같은 주소). front 의 nginx 가 보는 연결 주소가 엣지가 아니라 도커의 게이트웨이라면 그 대역(예: 도커 네트워크의 `/16`)도 넣어야 한다. **믿는 프록시에는 엣지 · 도커 게이트웨이처럼 좁은 주소 · 대역만 적는다 — 방문자의 주소가 그 대역에 들면 그 방문자는 `X-Forwarded-For` 의 왼쪽 칸을 꾸밀 수 있다(사설 대역 전체 · 모든 주소를 넣지 않는다 — 자릿수 `/0` 과 앞에 0 이 붙은 자릿수는 틀린 항목으로 버린다).** **`VISITS_REDIS_URL` 이 없거나, `VISITS_TRUSTED_PROXIES` 가 비면(꼴이 틀린 항목뿐인 것 포함) 기록하지 않는다.**
+  - 설정의 알림(뜬 뒤 첫 요청에서 각각 한 번, 해당하는 것만 이 차례로): `visit recording off: VISITS_REDIS_URL is empty` → `visit trusted proxies ignored: <수> invalid`(꼴이 틀려 버린 항목의 수 — 값은 싣지 않는다) → `visit recording off: VISITS_TRUSTED_PROXIES is empty`(엣지의 주소 하나로 모든 방문자가 조용히 세어지지 않게 끈다).
+  - 전제: 엣지가 방문자의 주소를 `X-Forwarded-For` 에 넣어 넘긴다. front 의 nginx 가 연결 주소(엣지)를 맨 끝에 덧붙이고, front 는 오른쪽부터 읽어 믿는 프록시를 건너뛴 첫 칸을 방문자 주소로 쓴다(그 앞 칸은 방문자가 꾸밀 수 있어 보지 않는다). 그 칸이 주소 꼴이 아니면 그 방문은 버린다.
+  - 남기는 것: 시각(스트림 ID) · 경로(`?` · `#` · `;` 뒤를 자르고 한 번 풀어 빈칸은 `%20`, `%` 는 `%25` 로 — 풀어도 `%3F` · `%23` · `%3B` 가 남은 경로는 버린다) · 화면 종류 · 들어온 곳의 호스트 · 기기 갈래(`desktop`/`mobile`/`bot`) · 그날의 구분값(`sha256(그날의 소금|주소|기기)` — 소금은 Redis `visits:salt:<서울 날짜>`, 다음 서울 자정에 만료) · **주소 원문**. 남기지 않는 것: User-Agent 원문 · 쿼리 문자열(검색어) · 쿠키(읽지 않는다).
+  - 응답은 어떤 경우든 같은 204 · 빈 본문 · `no-store` 이고 Redis 를 기다리지 않는다. 받는 것: 매체 종류 `text/plain` · `application/json`, 본문 4096바이트 · 1초까지, `Sec-Fetch-Site` 가 `same-origin` 이거나 없을 때, 주소마다 60초에 30번까지. 실패는 `visit record failed: <salt_unavailable|stream_write_failed> n=<수>` 만(주소 · 경로 · 오류 글 없음) — `salt_unavailable` 은 그날의 소금을 읽지도 만들지도 못해 버린 방문, `stream_write_failed` 는 스트림에 넣지 못한 방문이다. 종류마다 따로, 창이 닫혀 있을 때의 첫 실패는 곧바로 `n=1`, 그 뒤 60초 창 안의 실패는 모아 창이 끝날 때 `n=<모인 수>` 한 줄(모인 것이 없으면 줄 없이 창을 닫는다). 정상 기록에는 로그가 없다. 소금은 먼저 읽고 없을 때만 만든다(Redis 의 쓰기가 막혀도 이미 있는 소금은 얻는다).
 
 ## 임포트 정책 (2026-08-29 확정)
 
