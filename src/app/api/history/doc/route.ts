@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
-import { BackendError, backendGet, newRequestId, type TreeData } from "@/shared/api/backend";
+import { BackendError, backendGet, type TreeData } from "@/shared/api/backend";
+import { incomingRequestId } from "@/shared/api/requestId";
 import { openableDoc } from "@/features/wiki/lib/tree";
 import { loadDocHistory } from "@/features/history/lib/historyCache";
 
@@ -20,7 +21,7 @@ export async function GET(request: NextRequest): Promise<Response> {
   const paths = request.nextUrl.searchParams.getAll("path");
   if (paths.length !== 1 || !isWellFormedDocPath(paths[0])) return rejection(422, "invalid_request");
   const [docPath] = paths;
-  const requestId = newRequestId();
+  const requestId = incomingRequestId(request.headers);   // 들어온 추적의 ID — 트리와 이력 두 호출에 같은 값
   try {
     const treeData = await backendGet<TreeData>("/api/tree", requestId);
     if (openableDoc(treeData.tree, docPath) === null) return rejection(404, "not_found");

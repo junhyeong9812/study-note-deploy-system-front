@@ -64,7 +64,7 @@ async function OldRevisionPage({ currentPath, at, requestId }: { currentPath: st
 /** app = 라우팅만 — 노드 판별·데이터 로드 후 feature View에 위임 */
 export default async function WikiPage({ params, searchParams }: WikiPageProps) {
   const { slug } = await params;
-  const requestId = await serverRequestId();   // 들어온 추적의 ID — 이 쪽의 모든 backend 호출에(fetchDoc 포함)
+  const requestId = await serverRequestId();   // 들어온 추적의 ID — 이 쪽의 모든 backend 호출에(fetchDoc · 옛 판 보기 포함)
   const currentPath = slug.map(decodeURIComponent).join("/");
   const query = searchParams ? await searchParams : {};
   if (query.at !== undefined) return OldRevisionPage({ currentPath, at: query.at, requestId });
