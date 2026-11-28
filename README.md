@@ -30,6 +30,13 @@ study-note 위키의 화면(Next.js BFF). backend의 콘텐츠·검색 API를 SS
   - 닫힌 쪽: backend 가 200 으로 `owner:true` 를 줄 때만 주인이다 — 답을 기다리는 동안 · 실패 · 꼴이 틀린 답 · 2초 초과는 주인이 아니다. 주인이 아니면 단추는 DOM 에 없고(숨김이 아니라 없음) 꺼졌을 때의 문구는 "로컬 모델 서버가 꺼져 있어요. 잠시 후 다시 시도해주세요."다. 주인 여부는 서버 렌더 · 저장소 · URL 에 남기지 않는다.
   - 단추를 거짓으로 띄워도 `POST /api/chat/escalate` 는 backend 가 403 `owner_only` 로 막는다 — 그러면 패널은 "이 브라우저는 주인으로 표시되어 있지 않아요."를 보이고 단추를 거둔다.
   - 켜는 법: 어드민의 "이 브라우저를 주인으로 표시"(어드민과 사이트가 함께 속한 상위 도메인에 쿠키를 심는다 — 수명 30일).
+- Claude 로 넘김(주인에게만): 로컬 모델에 연결되지 못하면 backend 가 주인의 질문을 Claude 로 넘기고, 채팅 스트림에 이벤트 둘을 더한다 — `escalated{}`(넘김) · `truncated{}`(답이 잘림). front 의 `/api/chat` · `/api/chat/history` · `/api/chat/escalate` 는 바꾸지 않고 그대로 옮긴다.
+  - 화면(`features/chat/lib/chatStream.ts` · `ChatPanel`): `escalated` 가 오면 말풍선이 "로컬 모델이 꺼져 있어 Claude 가 답합니다 · 수십 초 걸릴 수 있어요"와 꼬리표 "Claude" 로 바뀌고, 답 글자가 그 문구를 대신한다. `truncated` 면 답 끝에 "(답이 길어 뒷부분이 잘렸어요)" 한 줄. 주인이 아닌 화면은 `escalated` 를 무시하고 `claude_*` 를 일반 실패 문구로 보인다(Claude 를 말하지 않는다).
+  - 넘기지 못한 까닭(자동 넘김의 `error{code}` · 단추의 응답 — 꼬리표 없음): `claude_limit` "오늘 Claude 답변을 다 썼어요." · `claude_disabled` "지금은 Claude 답변을 꺼 두었어요." · `claude_busy` "Claude 가 다른 질문에 답하는 중이에요. 잠시 후 다시 시도해주세요." · `claude_timeout` · `claude_unavailable` · 단추의 `escalate_failed` "Claude 도 응답하지 못했어요." `escalate_unavailable` · `owner_only` · 그 밖은 앞의 문구 그대로, 단추의 응답이 JSON 이 아니거나 닿지 못하면 "Claude 응답에 실패했습니다."로 끝나고 입력이 다시 열린다.
+  - 거절 뒤의 단추: `claude_limit` · `claude_disabled` 뒤에는 "더 정확한 답변 (Claude)" 단추가 없다(다시 눌러도 같은 거절) · `claude_busy` · `claude_timeout` · `claude_unavailable` · `escalate_failed` 뒤에는 다시 있다. Claude 의 답 뒤에는 단추가 없다.
+  - 이력: 항목의 `source` 가 정확히 `"claude"` 일 때만 꼬리표를 그린다(새로 고친 뒤에도) — 다른 값은 꼬리표 없음.
+  - 판정 전의 물음: 이벤트는 **받는 순간**의 주인 여부로 읽는다(스트림을 시작할 때 잡아 두지 않는다 — 주인 판정이 스트림 도중 오면 그 뒤의 `escalated` 를 받아들인다). `escalated` 를 받은 순간 주인이 아니면(판정 전 · 실패 · 방문자) Claude 를 말하지 않되 **그 말풍선에는 단추를 내지 않는다**(Claude 가 이미 답했다 — 판정이 뒤늦게 참이 되어도). 꺼짐 문구(`llm_unreachable`)도 받는 순간의 주인 여부로 고른다.
+  - 넘김 뒤의 끊김: `escalated` 뒤 끝 표시 없이 닫히거나 `claude_*` 가 아닌 오류로 끝나면 — 답 글자가 왔으면 꼬리표를 남기고, 없었으면 일반 실패 문구로 — 글 끝에 "(연결이 끊겼어요 — 새로 고치면 Claude 의 답이 보일 수 있어요)" 한 줄을 붙이고 그 말풍선에는 단추를 내지 않는다(backend 는 답을 이력에 먼저 쓰고 보낸다 — 한도를 쓴 답이 이미 있을 수 있다). 주인이 아니면 지금의 일반 문구 그대로다. `claude_*` 의 거절은 위의 규칙 그대로.
 
 ## 임포트 정책 (2026-08-29 확정)
 
