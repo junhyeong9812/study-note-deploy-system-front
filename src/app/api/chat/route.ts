@@ -1,5 +1,7 @@
 import { NextRequest } from "next/server";
 import { copySetCookies } from "@/shared/api/backendRelay";
+import { incomingRequestId } from "@/shared/api/requestId";
+import { CALLER_SERVICE, CALLER_SERVICE_HEADER } from "@/shared/api/callerService";
 
 const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:8090";
 
@@ -12,6 +14,8 @@ export async function POST(request: NextRequest) {
       "Content-Type": "application/json",
       Accept: request.headers.get("accept") ?? "*/*",
       cookie: request.headers.get("cookie") ?? "",
+      "X-Request-Id": incomingRequestId(request.headers),
+      [CALLER_SERVICE_HEADER]: CALLER_SERVICE,
     },
     body: await request.text(),
     // 브라우저가 떠나면 backend 연결도 끊는다 — 대기 자리를 붙잡아 두지 않게

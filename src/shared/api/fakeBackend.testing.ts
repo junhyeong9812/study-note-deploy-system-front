@@ -71,7 +71,8 @@ export const CHAT_COOKIE_ISSUED =
 export const CHAT_COOKIE_EXPIRED =
   "chat_session=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure; HttpOnly; SameSite=Lax";
 
-/** 브라우저(또는 엣지)가 붙여 보내는 헤더 가운데 backend 로 넘기지 않는 것 */
+/** 브라우저(또는 엣지)가 붙여 보내는 헤더 — `x-request-id` 말고는 backend 로 넘기지 않는다.
+ *  `x-request-id` 는 꼴이 맞으면 그대로 잇는다(앞에 nginx 가 있어 바깥의 값은 거기서 버려진다 — 통신 규약 §1.2 · §1.3) */
 export const BROWSER_ONLY_HEADERS: Record<string, string> = {
   host: "study.example",
   authorization: "Bearer browser-supplied",
@@ -86,5 +87,5 @@ export const BROWSER_ONLY_HEADERS: Record<string, string> = {
   "x-request-id": "browser-chosen-id",
 };
 
-/** backend 로 넘겨도 되는 헤더의 이름 */
-export const FORWARDED_HEADER_NAMES = ["content-type", "cookie", "x-request-id"];
+/** backend 로 넘겨도 되는 헤더의 이름 — ⑬ T4b: front 자신의 이름(`x-caller-service: front`)도 싣는다 */
+export const FORWARDED_HEADER_NAMES = ["content-type", "cookie", "x-request-id", "x-caller-service"];

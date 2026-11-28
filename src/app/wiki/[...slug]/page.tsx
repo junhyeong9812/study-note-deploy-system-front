@@ -2,7 +2,8 @@ import { notFound } from "next/navigation";
 import WikiView, { FolderView, SubjectView } from "@/features/wiki/ui/WikiView";
 import Markdown from "@/features/wiki/ui/Markdown";
 import PaneReader from "@/features/wiki/ui/PaneReader";
-import { BackendError, backendGet, newRequestId, type DocData, type TreeData } from "@/shared/api/backend";
+import { BackendError, backendGet, type DocData, type TreeData } from "@/shared/api/backend";
+import { serverRequestId } from "@/shared/api/requestId";
 import { CHAPTER_KINDS, findNode, isAnswerDocPath, openableDoc, otherDocs } from "@/features/wiki/lib/tree";
 import { documentsToLoad } from "@/features/wiki/lib/subjectDocuments";
 import { quizTopicOf } from "@/features/quiz/lib/csTopic";
@@ -63,7 +64,7 @@ async function OldRevisionPage({ currentPath, at, requestId }: { currentPath: st
 /** app = 라우팅만 — 노드 판별·데이터 로드 후 feature View에 위임 */
 export default async function WikiPage({ params, searchParams }: WikiPageProps) {
   const { slug } = await params;
-  const requestId = newRequestId();
+  const requestId = await serverRequestId();   // 들어온 추적의 ID — 이 쪽의 모든 backend 호출에(fetchDoc 포함)
   const currentPath = slug.map(decodeURIComponent).join("/");
   const query = searchParams ? await searchParams : {};
   if (query.at !== undefined) return OldRevisionPage({ currentPath, at: query.at, requestId });
