@@ -7,7 +7,7 @@ import { BROWSER_ONLY_HEADERS, TEST_BACKEND_URL, backendResponse, fakeBackend, u
  * 판정은 backend(`GET /api/owner` — 쿠키 `study_owner`, HttpOnly)가 한다. front 는 옮기기만 하고 닫힌 쪽으로 읽는다.
  * 고정하는 계약:
  * - GET 하나. backend 에는 `GET <BACKEND_URL>/api/owner` 로, 브라우저가 보낸 `Cookie` 를 글자 그대로(없으면 cookie 머리 없이) +
- *   front 가 새로 낸 `X-Request-Id` 만 보낸다 — 다른 머리글(`x-owner` · `authorization` · `x-forwarded-*` …)로 주인을 만들 수 없다.
+ *   들어온 `X-Request-Id`(꼴이 맞으면 그 값 · 아니면 front 가 새로 낸 값 — ⑬ T2) 만 보낸다 — 다른 머리글(`x-owner` · `authorization` · `x-forwarded-*` …)로 주인을 만들 수 없다.
  * - 응답은 언제나 200 `{success:true, data:{owner: boolean}}` · `cache-control: no-store` · Set-Cookie 없음(backend 가 보내도 넘기지 않는다).
  * - owner 가 true 인 것은 backend 가 200 으로 `{success:true, data:{owner:true}}`(불리언 true)를 줄 때뿐. 그 밖(false · 403 · 500 · 봉투 아님 ·
  *   `"true"` 글자 · 닿지 못함 · 2초 시간 초과)은 모두 false(닫힌 쪽).
@@ -46,12 +46,12 @@ describe("주인 여부 경로 — backend 로 옮기는 것", () => {
     expect(calls[0].headers.get("cookie")).toBe(OWNER_COOKIE);
   });
 
-  it("다른 머리글은 옮기지 않는다 — cookie 와 front 가 낸 x-request-id 만", async () => {
+  it("다른 머리글은 옮기지 않는다 — cookie 와 x-request-id(들어온 추적의 ID) 만", async () => {
     const { calls } = fakeBackend(() => backendResponse(200, { success: true, data: { owner: false } }));
     await askOwner({ ...BROWSER_ONLY_HEADERS, cookie: OWNER_COOKIE, "x-owner": "true", "x-study-owner": "ow1.1.x" });
     const sent = [...calls[0].headers.keys()].sort();
     expect(sent.filter((name) => !["cookie", "x-request-id"].includes(name))).toEqual([]);
-    expect(calls[0].headers.get("x-request-id")).not.toBe("browser-chosen-id");
+    expect(calls[0].headers.get("x-request-id")).toBe("browser-chosen-id");   // ⑬ T2: 들어온 추적의 ID 를 잇는다(꼴이 맞음)
   });
 
   it("쿠키가 없으면 cookie 머리 없이(또는 빈 값으로) 묻는다 — 다른 데서 쿠키를 만들지 않는다", async () => {

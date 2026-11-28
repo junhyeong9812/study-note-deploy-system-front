@@ -56,7 +56,8 @@ describe("relayToBackend — 요청을 backend 의 고정 경로로 옮긴다", 
     expect(calls[0].headers.get("content-type")).toBe("application/json");
   });
 
-  it("요청의 cookie 를 그대로 넘기고 front 가 새로 낸 요청 식별자를 싣는다", async () => {
+  // ⑬ T2 로 바뀜: 요청 식별자는 front 가 새로 내지 않고 들어온 값(nginx 가 정한 추적의 ID)을 싣는다 — 꼴이 맞으면
+  it("요청의 cookie 를 그대로 넘기고 들어온 요청 식별자(꼴이 맞는 것)를 싣는다", async () => {
     const { relayToBackend } = await loadRelay();
     const { calls } = fakeBackend(() => backendResponse(200, { success: true, data: {} }));
     const cookie = "study_visitor=Q2xhdWRlVGVzdFRva2Vu; chat_session=123e4567-e89b-12d3-a456-426614174000";
@@ -64,7 +65,7 @@ describe("relayToBackend — 요청을 backend 의 고정 경로로 옮긴다", 
       headers: { cookie, "x-request-id": "browser-chosen-id" },
     }), "/api/quiz/review");
     expect(calls[0].headers.get("cookie")).toBe(cookie);
-    expect(calls[0].headers.get("x-request-id")).toMatch(/^req-[0-9a-f]{12}$/);
+    expect(calls[0].headers.get("x-request-id")).toBe("browser-chosen-id");
   });
 
   it("브라우저가 보낸 다른 헤더(host · authorization · x-forwarded-* …)는 backend 로 가지 않는다", async () => {
@@ -77,7 +78,7 @@ describe("relayToBackend — 요청을 backend 의 고정 경로로 옮긴다", 
     }), "/api/quiz/answers");
     const sentNames = [...calls[0].headers.keys()];
     expect(sentNames.filter((name) => !FORWARDED_HEADER_NAMES.includes(name))).toEqual([]);
-    expect(calls[0].headers.get("x-request-id")).not.toBe(BROWSER_ONLY_HEADERS["x-request-id"]);
+    expect(calls[0].headers.get("x-request-id")).toBe(BROWSER_ONLY_HEADERS["x-request-id"]);   // ⑬ T2: 들어온 추적의 ID 는 그대로 잇는다
   });
 
   it.each([
