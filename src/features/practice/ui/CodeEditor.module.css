@@ -1,0 +1,24 @@
+/* 편집기의 칸과 문법 강조의 색 — 색은 CodeMirror 가 CSS 변수로 읽는다(loadCodeMirror 의 HighlightStyle).
+   밝은/어두운 값은 globals.css 의 테마와 같은 세 갈래: 기본(밝음) · OS 다크(수동 밝음이 아닐 때) · 수동 다크. */
+.editor {
+  height: 100%;
+  --code-keyword: #cf222e; --code-string: #0a3069; --code-comment: #6e7781;
+  --code-number: #0550ae; --code-function: #8250df; --code-type: #953800;
+}
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme="light"])) .editor {
+    --code-keyword: #ff7b72; --code-string: #a5d6ff; --code-comment: #8b949e;
+    --code-number: #79c0ff; --code-function: #d2a8ff; --code-type: #ffa657;
+  }
+}
+:global(:root[data-theme="dark"]) .editor {
+  --code-keyword: #ff7b72; --code-string: #a5d6ff; --code-comment: #8b949e;
+  --code-number: #79c0ff; --code-function: #d2a8ff; --code-type: #ffa657;
+}
+
+.failed { height: 100%; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2); overflow: auto; }
+.notice {
+  border-left: 4px solid var(--accent); background: var(--accent-bg);
+  padding: var(--space-2) var(--space-3); font-size: var(--text-sm);
+}
+.plain { margin: 0; white-space: pre; font-size: var(--text-sm); }
