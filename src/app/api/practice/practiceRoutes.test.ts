@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import {
   BROWSER_ONLY_HEADERS, FORWARDED_HEADER_NAMES, TEST_BACKEND_URL, backendRejection, backendResponse, fakeBackend, unreachableBackend,
-  type BackendCall,
 } from "@/shared/api/fakeBackend.testing";
 
 /*
@@ -17,7 +16,10 @@ import {
 
 vi.mock("@/shared/lib/logger", () => ({ log: vi.fn(() => Promise.resolve()) }));
 
-type Handler = (request: NextRequest, context?: unknown) => Promise<Response>;
+/** 한 건의 라우트만 둘째 인자(경로의 번호)를 받는다 — 나머지는 받지 않으므로 이 꼴에 그대로 들어맞는다 */
+type RouteContext = { params: Promise<{ id: string }> };
+// 메서드 꼴로 적어 매개변수를 양쪽으로 맞춰 본다 — 둘째 인자가 꼭 있어야 하는 한 건의 GET 도, 없는 나머지 GET · POST 도 이 꼴에 든다
+type Handler = { handle(request: NextRequest, context?: RouteContext): Promise<Response> }["handle"];
 type RouteModule = Partial<Record<"GET" | "POST" | "PUT" | "PATCH" | "DELETE", Handler>>;
 
 const routeLoaders: Record<string, () => Promise<RouteModule>> = {
@@ -39,7 +41,7 @@ const SUBMISSION_ID = "11111111-2222-4333-8444-555555555555";
 const FOUR_MIB = 4 * 1024 * 1024;
 const NO_STORE = /no-store/;
 
-interface ReadPath { route: string; pathAndQuery: string; context?: unknown }
+interface ReadPath { route: string; pathAndQuery: string; context?: RouteContext }
 const READ_PATHS: ReadPath[] = [
   { route: "problems", pathAndQuery: "/api/practice/problems?topic=cs/os/process" },
   { route: "problem", pathAndQuery: "/api/practice/problem?path=cs/os/process/practice/01-fork" },
@@ -51,7 +53,7 @@ const LABELLED_READ_PATHS = READ_PATHS.map((path) => [`GET ${path.pathAndQuery}`
 
 function browserRequest(pathAndQuery: string, init: { method?: string; body?: BodyInit; headers?: Record<string, string> } = {}): NextRequest {
   const headers: Record<string, string> = { ...BROWSER_ONLY_HEADERS, cookie: OWNER_COOKIE, ...init.headers };
-  return new NextRequest(`http://front.test${pathAndQuery}`, { method: init.method ?? "GET", headers, body: init.body, duplex: "half" } as RequestInit);
+  return new NextRequest(`http://front.test${pathAndQuery}`, { method: init.method ?? "GET", headers, body: init.body, duplex: "half" } as ConstructorParameters<typeof NextRequest>[1]);
 }
 
 function submissionRequest(body: string, headers: Record<string, string> = { "content-length": String(Buffer.byteLength(body)) }) {
@@ -297,11 +299,26 @@ describe("실습의 제출 — 머리글과 응답", () => {
 });
 
 describe("실습의 제출 — 기한 100초", () => {
-  /** backend 가 답하지 않고, 받은 signal 이 끊기면 그때 거절한다 */
+  /**
+   * backend 가 답하지 않고, fetch 에 넘어온 signal 이 끊기면 그때 거절한다.
+   * 끊김은 fetch 에 넘어온 signal 자체로 본다 — 가짜 backend(`fakeBackend`)가 적는 `call.signal` 은 그것으로 새로 만든 `Request` 의
+   * signal 이라 부모를 약한 참조로 따라가고, 그 `Request` 를 아무도 쥐지 않으면 GC 뒤에 끊김이 전해지지 않는다(전체 실행에서 흔들렸다).
+   * Request 하나로 부르는 구현이면 그 Request 를 붙잡아 둔다(같은 까닭).
+   */
   function silentBackend() {
-    return fakeBackend((call: BackendCall) => new Promise<Response>((_resolve, reject) => {
-      call.signal.addEventListener("abort", () => reject(call.signal.reason ?? new DOMException("aborted", "AbortError")), { once: true });
+    const signals: AbortSignal[] = [];
+    const heldRequests: unknown[] = [];
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      heldRequests.push(input);
+      const signal = init?.signal ?? (input instanceof Request ? input.signal : null);
+      if (!signal) return Promise.reject(new Error("기한의 signal 없이 backend 를 불렀다"));
+      signals.push(signal);
+      return new Promise<Response>((_resolve, reject) => {
+        if (signal.aborted) reject(signal.reason);
+        signal.addEventListener("abort", () => reject(signal.reason ?? new DOMException("aborted", "AbortError")), { once: true });
+      });
     }));
+    return { signals, heldRequests };
   }
 
   /** 가짜 타이머 — AbortSignal.timeout 도 가짜 setTimeout 위에서 돌게 한다(구현이 어느 것을 쓰든 같은 시계) */
@@ -319,27 +336,27 @@ describe("실습의 제출 — 기한 100초", () => {
   it("10초 · 99초에는 끊기지 않고, 100초가 지나면 끊겨 503 backend_unreachable", async () => {
     const { POST } = await loadRoute("submissions");
     useFakeClock();
-    const { calls } = silentBackend();
+    const { signals } = silentBackend();
     let settled: Response | null = null;
     const pending = POST!(submissionRequest(submissionBodyOfBytes(300))).then((response) => { settled = response; return response; });
     await flushRealTasks();
-    expect(calls, "backend 를 부르지 않았다").toHaveLength(1);
+    expect(signals, "backend 를 부르지 않았다").toHaveLength(1);
 
     await vi.advanceTimersByTimeAsync(10_001);
     await flushRealTasks();
-    expect(calls[0].signal.aborted, "10초에 끊겼다(공통 중계의 기한)").toBe(false);
+    expect(signals[0].aborted, "10초에 끊겼다(공통 중계의 기한)").toBe(false);
     expect(settled).toBeNull();
 
     await vi.advanceTimersByTimeAsync(89_000);   // 99.001초
     await flushRealTasks();
-    expect(calls[0].signal.aborted, "100초 전에 끊겼다").toBe(false);
+    expect(signals[0].aborted, "100초 전에 끊겼다").toBe(false);
     expect(settled).toBeNull();
 
     await vi.advanceTimersByTimeAsync(1_100);    // 100.101초
     await flushRealTasks();
     expect(settled, "100초가 지나도 끊기지 않았다").not.toBeNull();
     const response = await pending;
-    expect(calls[0].signal.aborted).toBe(true);
+    expect(signals[0].aborted).toBe(true);
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ success: false, error: { code: "backend_unreachable" } });
   });
