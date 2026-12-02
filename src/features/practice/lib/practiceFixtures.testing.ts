@@ -1,0 +1,104 @@
+/** 테스트 전용 — 실습의 가짜 값(backend `PracticeController` 의 칸 그대로)과 가짜 front 경로. */
+import { backendResponse, fakeFrontRoutes, type BackendCall } from "@/shared/api/fakeBackend.testing";
+import type {
+  PracticeFile, ProblemData, ProblemSummary, SubmissionDetailData, SubmissionResultData, SubmissionSummary, Verdict,
+} from "./practiceContract";
+
+export const TOPIC = "cs/os/process";
+export const PROBLEM_PATH = "cs/os/process/practice/01-fork";
+export const SECOND_PROBLEM_PATH = "cs/os/process/practice/02-pipe";
+export const CONTENT_SHA = "a".repeat(40);
+export const CHANGED_SHA = "b".repeat(40);
+
+export const STARTER_CONTENT = "def fork_count(n):\n    return 0  # 시작 코드\n";
+export const STARTER: PracticeFile[] = [
+  { path: "solution.py", content: STARTER_CONTENT },
+  { path: "pkg/util.py", content: "HELPER = 1  # 도우미\n" },
+];
+export const TEST_CONTENT = "from solution import fork_count\n\ndef test_zero():\n    assert fork_count(0) == 1  # 테스트 표지\n";
+export const TESTS: PracticeFile[] = [
+  { path: "test_solution.py", content: TEST_CONTENT },
+  { path: "conftest.py", content: "import sys  # 설정 표지\n" },
+];
+
+export const ok = (data: unknown) => backendResponse(200, { success: true, data });
+export const fail = (status: number, code: string, detail?: string) =>
+  backendResponse(status, { success: false, error: detail === undefined ? { code } : { code, detail } });
+
+export function problemData(overrides: Partial<ProblemData> = {}, owner = true): ProblemData {
+  const base: ProblemData = {
+    path: PROBLEM_PATH, content_sha: CONTENT_SHA, title: "fork 의 수 세기", language: "python", kind: "implementation",
+    time_limit_seconds: 10, problem_md: "## 설명\n\n**n 번** fork 하면 프로세스는 몇 개인가.\n", starter: STARTER,
+  };
+  return { ...base, ...(owner ? { tests: TESTS } : {}), ...overrides };
+}
+
+export function problemSummary(path: string, title: string): ProblemSummary {
+  return { path, title, language: "python", kind: "implementation", time_limit_seconds: 10 };
+}
+
+export function verdictResult(status: Verdict, overrides: Partial<SubmissionResultData> = {}): SubmissionResultData {
+  return {
+    submission_id: "11111111-2222-4333-8444-555555555555", problem_path: PROBLEM_PATH, content_sha: CONTENT_SHA, status, reason: null,
+    tests: [
+      { name: "test_solution.py::test_zero", outcome: "passed", message: null, duration_seconds: 0.01 },
+      { name: "test_solution.py::test_many", outcome: status === "passed" ? "passed" : "failed", message: status === "passed" ? null : "assert 0 == 8", duration_seconds: 0.02 },
+    ],
+    output: "== 2 tests ==\n", output_truncated: false, overwritten_paths: [], rejected_paths: [],
+    duration_ms: 1234, runtime: "python3.12", submitted_at: "2026-12-02T09:40:00Z", recorded: true, ...overrides,
+  };
+}
+
+export function submissionSummary(submissionId: string, status: Verdict, passedCount: number, totalCount: number, durationMs = 1500): SubmissionSummary {
+  return { submission_id: submissionId, submitted_at: "2026-12-02T09:00:00Z", status, passed_count: passedCount, total_count: totalCount, duration_ms: durationMs };
+}
+
+export function submissionDetail(submissionId: string, status: Verdict, files: PracticeFile[], overrides: Partial<SubmissionDetailData> = {}): SubmissionDetailData {
+  return { ...verdictResult(status), submission_id: submissionId, files, ...overrides };
+}
+
+// ---- 가짜 front 경로: 길마다 차례대로 답한다. 준비하지 않은 호출은 적어 두고(unexpectedCalls) 500 으로 답한다 ----
+export type Reply = Response | Error | ((call: BackendCall) => Response | Promise<Response>);
+export type PracticeRoute = "owner" | "problems" | "problem" | "solution" | "submit" | "submissions" | "submission";
+export type PracticeRouteScript = Partial<Record<PracticeRoute, Reply[]>>;
+
+export function practiceRouteOf(call: BackendCall): PracticeRoute | null {
+  const { pathname } = call.url;
+  if (call.method === "GET" && pathname === "/api/owner") return "owner";
+  if (call.method === "GET" && pathname === "/api/practice/problems") return "problems";
+  if (call.method === "GET" && pathname === "/api/practice/problem") return "problem";
+  if (call.method === "GET" && pathname === "/api/practice/solution") return "solution";
+  if (call.method === "POST" && pathname === "/api/practice/submissions") return "submit";
+  if (call.method === "GET" && pathname === "/api/practice/submissions") return "submissions";
+  if (call.method === "GET" && pathname.startsWith("/api/practice/submissions/")) return "submission";
+  return null;
+}
+
+/** 채팅 · 퀴즈처럼 이 테스트가 보지 않는 길(같은 화면에 함께 그려지는 것) */
+export type OtherRoute = (call: BackendCall) => Response | null;
+
+export function practiceRoutes(script: PracticeRouteScript, unexpectedCalls: string[], otherRoute?: OtherRoute) {
+  const { calls } = fakeFrontRoutes(async (call) => {
+    const route = practiceRouteOf(call);
+    const reply = route === null ? undefined : script[route]?.shift();
+    if (reply === undefined) {
+      const other = otherRoute?.(call);
+      if (other) return other;
+      unexpectedCalls.push(`${call.method} ${call.url.pathname}${call.url.search}`);
+      return fail(500, "unexpected_call_in_test");
+    }
+    if (reply instanceof Error) throw reply;
+    return typeof reply === "function" ? reply(call) : reply;
+  });
+  const callsOf = (route: PracticeRoute) => calls.filter((call) => practiceRouteOf(call) === route);
+  return { calls, callsOf };
+}
+
+export const ownerYes = () => ok({ owner: true });
+export const ownerNo = () => ok({ owner: false });
+
+export function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((settle) => { resolve = settle; });
+  return { promise, resolve };
+}
