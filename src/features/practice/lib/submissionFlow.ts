@@ -1,6 +1,6 @@
 /** 제출의 상태 전이 — 퀴즈(`quizFlow`)의 꼴: `submissionTransition(상태, 사건) → { 상태, 할 일[] }`.
- *  모름(판정이 나지 않음)과 실패와 통과를 가른다(명세 ⑭ §2 · §24 "제출"). 뼈대(P4-1) — 계약: `TESTING-practice.md` "제출". */
-import type { PracticeApi, PracticeApiResponse, SubmissionBody, SubmissionResultData } from "./practiceContract";
+ *  모름(판정이 나지 않음)과 실패와 통과를 가른다(명세 ⑭ §2 · §24 "제출"). 계약: `TESTING-practice.md` "제출". */
+import { VERDICTS, type PracticeApi, type PracticeApiResponse, type SubmissionBody, type SubmissionResultData } from "./practiceContract";
 
 /** 판정이 나지 않은 까닭 — 저마다 다른 알림(`notJudgedText`) */
 export type NotJudgedReason =
@@ -35,19 +35,82 @@ export type SubmissionEvent =
 
 export interface SubmissionStep { state: SubmissionState; effects: SubmissionEffect[] }
 
-export function startSubmission(): SubmissionState { throw new Error("P4"); }
+export function startSubmission(): SubmissionState {
+  return { phase: "idle", result: null, notice: null, ownerRevoked: false };
+}
 
-/** 응답을 읽는다 — 200 · 성공 봉투 · 여섯 판정 가운데 하나만 판정 */
-export function readSubmissionResponse(response: PracticeApiResponse): SubmissionReading { void response; throw new Error("P4"); }
+/** backend 의 코드 가운데 판정이 나지 않은 까닭으로 그대로 옮기는 것 — 그 밖의 코드는 `submit_failed` */
+const NOT_JUDGED_CODES: readonly NotJudgedReason[] = [
+  "runner_busy", "runner_limit_reached", "runner_unavailable", "runner_timeout", "problem_broken",
+  "invalid_submission", "language_not_supported", "backend_unreachable",
+];
+
+const notJudged = (reason: NotJudgedReason, detail: string | null = null): SubmissionReading => ({ kind: "not_judged", reason, detail });
+
+/** 응답을 읽는다 — 2xx · 성공 봉투 · 여섯 판정 가운데 하나만 판정. 판정처럼 보이지 않는 성공은 결과로 그리지 않는다(모름) */
+export function readSubmissionResponse(response: PracticeApiResponse): SubmissionReading {
+  const body = response.body as { success?: unknown; data?: { status?: unknown } | null; error?: { code?: unknown; detail?: unknown } | null } | null;
+  if (typeof body !== "object" || body === null) return notJudged("unreadable_response");
+  if (body.success === true) {
+    const isSuccessStatus = response.status >= 200 && response.status < 300;
+    const status = body.data?.status;
+    if (isSuccessStatus && typeof status === "string" && (VERDICTS as readonly string[]).includes(status)) {
+      return { kind: "verdict", result: body.data as SubmissionResultData };
+    }
+    return notJudged("unreadable_response");
+  }
+  if (body.success !== false || typeof body.error?.code !== "string") return notJudged("unreadable_response");
+  const code = body.error.code;
+  if (code === "owner_only") return { kind: "owner_only" };
+  if (!(NOT_JUDGED_CODES as readonly string[]).includes(code)) return notJudged("submit_failed");
+  return notJudged(code as NotJudgedReason, typeof body.error.detail === "string" ? body.error.detail : null);
+}
 
 export function submissionTransition(state: SubmissionState, event: SubmissionEvent): SubmissionStep {
-  void state; void event; throw new Error("P4");
+  switch (event.type) {
+    case "submit_requested":
+      // 채점 중에 또 누른 것 — 할 일을 내지 않는다(같은 풀이를 두 번 돌리지 않게)
+      if (state.phase === "submitting") return { state, effects: [] };
+      return { state: { ...state, phase: "submitting", notice: null }, effects: [{ type: "submit", body: event.body }] };
+    case "submission_response": {
+      if (state.phase !== "submitting") return { state, effects: [] };   // 기다리지 않던 응답 — 버린다
+      const reading = readSubmissionResponse(event.response);
+      if (reading.kind === "verdict") return { state: { ...state, phase: "idle", result: reading.result, notice: null }, effects: [] };
+      if (reading.kind === "owner_only") return { state: { ...state, phase: "idle", ownerRevoked: true }, effects: [] };
+      // 판정이 나지 않음 — 앞선 결과는 그대로 두고 알림만(모름을 실패로 그리지 않는다)
+      return { state: { ...state, phase: "idle", notice: reading }, effects: [] };
+    }
+    case "submission_unreachable":
+      if (state.phase !== "submitting") return { state, effects: [] };
+      return { state: { ...state, phase: "idle", notice: { kind: "not_judged", reason: "network_error", detail: null } }, effects: [] };
+  }
 }
 
 /** 할 일을 돌려 사건을 낸다 — api 가 던지면(fetch 의 거절) `submission_unreachable` */
 export async function runSubmissionEffect(effect: SubmissionEffect, api: PracticeApi): Promise<SubmissionEvent> {
-  void effect; void api; throw new Error("P4");
+  try {
+    return { type: "submission_response", response: await api.submit(effect.body) };
+  } catch {
+    return { type: "submission_unreachable" };
+  }
 }
 
-/** 판정이 나지 않은 까닭의 문구(화면의 글자) — "실패" · "통과"라는 낱말과 backend 의 코드명이 없다 */
-export function notJudgedText(reason: NotJudgedReason): string { void reason; throw new Error("P4"); }
+const NOT_JUDGED_TEXT: Record<NotJudgedReason, string> = {
+  runner_busy: "다른 채점이 돌고 있습니다 — 잠시 뒤 다시 제출해 주세요.",
+  runner_limit_reached: "오늘 돌릴 수 있는 채점의 수를 다 썼습니다 — 내일 다시 제출해 주세요.",
+  runner_unavailable: "채점 서버에 닿지 못했습니다 — 채점되지 않았습니다. 잠시 뒤 다시 제출해 주세요.",
+  runner_timeout: "채점을 기다리다 멈췄습니다 — 채점이 끝났는지 알 수 없습니다. 잠시 뒤 제출 기록에서 확인해 주세요.",
+  problem_broken: "이 문제는 지금 채점할 수 없습니다 — 문제 자체에 탈이 있습니다(모범 답안이 테스트에 맞지 않음).",
+  invalid_submission: "제출한 파일이 규칙에 맞지 않아 채점하지 않았습니다.",
+  language_not_supported: "이 문제의 언어는 아직 채점할 수 없습니다.",
+  backend_unreachable: "사이트의 서버에 닿지 못했습니다 — 채점되지 않았습니다. 잠시 뒤 다시 제출해 주세요.",
+  network_error: "네트워크가 끊겼습니다 — 제출이 닿았는지 알 수 없습니다. 제출 기록에서 확인해 주세요.",
+  unreadable_response: "응답을 읽을 수 없습니다 — 채점이 됐는지 알 수 없습니다. 제출 기록에서 확인해 주세요.",
+  submit_failed: "제출을 처리하지 못했습니다 — 채점되지 않았습니다.",
+};
+
+/** 판정이 나지 않은 까닭의 문구(화면의 글자) — "실패" · "통과"라는 낱말과 backend 의 코드명이 없다.
+ *  `invalid_submission` 의 `detail` 은 화면이 이 문구 뒤에 글자로 붙인다 */
+export function notJudgedText(reason: NotJudgedReason): string {
+  return NOT_JUDGED_TEXT[reason];
+}
