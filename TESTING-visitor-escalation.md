@@ -13,7 +13,8 @@
 - 주소를 `log` · console 에 남기지 않는다.
 
 ### 화면 (불변식 10)
-- 주인이 아닌 쪽(`streamReducer(false)` · `applyStreamEvent`)도 `escalated` 를 받으면 주인과 **같은 상태**가 된다. 안내 "로컬 모델이 꺼져 있어 Claude 가 답합니다 · 수십 초 걸릴 수 있어요" 와 `source: "claude"`(꼬리표)이고, 그 뒤 token · truncated · done 도 주인과 같다.
+- 주인이 아닌 쪽(`streamReducer(false)` · `applyStreamEvent`)도 `escalated` 를 받으면 주인과 **같은 글 · 출처**가 된다. 안내 "로컬 모델이 꺼져 있어 Claude 가 답합니다 · 수십 초 걸릴 수 있어요" 와 `source: "claude"`(꼬리표)이고, 그 뒤 token · truncated · done 도 주인과 같다.
+- 다른 것 하나(리뷰 1차): `escalated` 를 받은 순간 주인이 아니면(판정 전 · 실패 · 방문자) `escalationClosed: true` 를 함께 단다. 판정이 뒤에 참으로 와도 그 말풍선에는 단추를 내지 않는다 — 그 뒤 `claude_*` 거절(`claude_busy` · `claude_timeout` · `claude_unavailable` 포함)이 와도, 답(done)으로 끝나도. 방문자의 화면(안내 · 꼬리표 · 단추 없음)은 그대로다(front README "판정 전의 물음" · "거절 뒤의 단추").
 - `llm_unreachable` 일 때는 지금의 방문자 글을 그대로 보인다.
 - 넘긴 뒤 `claude_*` 거절이 오면 방문자에게는 일반 실패 글을 보이고 출처는 없다(`errorNotice(code, false)` 그대로).
 - 방문자에게는 단추가 어느 경우에도 없다(지금의 `owner &&` 조건 그대로).
@@ -40,13 +41,14 @@
 | 〃 | 방문 기록이 꺼져도 뽑음 2 | **빨강** 2 |
 | 〃 | 다른 중계 넷에는 없음 · 채팅에는 이 하나만 | 초록 4 · **빨강** 1 |
 | 〃 | 로그에 주소 없음 | 초록 |
-| `src/features/chat/lib/chatStreamVisitor.test.ts` (새) | escalated 의 상태가 주인과 같음 7 | **빨강** 7 |
+| `src/features/chat/lib/chatStreamVisitor.test.ts` (새) | escalated 의 상태가 주인과 같음 7 — 그 가운데 4 는 리뷰 1차로 "글 · 출처 · 진행은 주인과 같고 `escalationClosed` 는 참" 으로 바뀜 | **빨강** 7 (68aabfe 에서는 escalationClosed 의 4 가 빨강) |
 | 〃 | llm_unreachable 글 · claude_* 거절 글 16 | 초록(지금도 그렇다 — 구현 뒤에도 지켜야 하는 것) |
 | `src/features/chat/ui/ChatPanelVisitorEscalation.test.tsx` (새) | 안내 · 꼬리표 2 | **빨강** 2 |
 | 〃 | 꺼짐 글 · 거절 글 · 단추 없음 · 이력 · 빈 칸 안내문 15 | 초록 |
 | `chatStreamEscalate.test.ts` (고침) | "주인이 아님 — escalated 는 무시" → "주인과 같은 안내 · 출처" | **빨강** |
 | `ChatPanelEscalate.test.tsx` (고침) | 방문자 "escalated 뒤 답 → claude 글자 없음" → "꼬리표 Claude · 단추 없음" | **빨강** |
 | `ChatPanelEscalateTiming.test.tsx` (고침) | "판정 전 escalated → 안내 · 꼬리표 없이" ×3 → "주인과 같은 안내 · 꼬리표" · "넘김 뒤 끊김 — 주인이 아님" → "주인과 같다" | **빨강** 4 |
+| `ChatPanelEscalateTiming.test.tsx` (리뷰 1차 — 새) | 판정 보류 → escalated → error{claude_limit · claude_disabled · claude_busy · claude_timeout · claude_unavailable} → 판정 참 → 그 말풍선에 단추 없음 5 (답 done 으로 끝나는 경우는 원래의 "판정이 뒤에 참으로 옴" 이 지킨다) | 68aabfe 에서 **빨강** 5 |
 
 ## 돌리는 법
 `export PATH=$HOME/.nvm/versions/node/v20.19.6/bin:$PATH && npx vitest run` (또는 `docker build --target test`).

@@ -5,8 +5,9 @@ import { errorNotice, initialAnswerState, streamReducer, type AnswerState } from
 /*
  * 방문자의 질문도 Claude 로(명세 2026-12-03 chat-visitor-escalation §2 불변식 10) — 스트림의 상태 전이.
  * 고정하는 계약:
- * - 주인이 아닌 쪽(`streamReducer(false)` · `applyStreamEvent`)도 `escalated` 를 받으면 주인과 **같은 상태**:
+ * - 주인이 아닌 쪽(`streamReducer(false)` · `applyStreamEvent`)도 `escalated` 를 받으면 주인과 같은 글 · 출처:
  *   글 "로컬 모델이 꺼져 있어 Claude 가 답합니다 · 수십 초 걸릴 수 있어요" · source "claude". 그 뒤 token · truncated · done 도 주인과 같다.
+ *   다른 것 하나: `escalationClosed` 가 참이다(그 말풍선에는 판정이 뒤에 참으로 와도 단추를 내지 않는다 — 리뷰 1차).
  * - 넘기지 않았으면(`llm_unreachable`) 지금의 방문자 글 그대로 — 한도 · 남은 횟수 · Claude 를 말하지 않는다.
  * - 넘긴 뒤 Claude 가 거절(`claude_*`)하면 방문자에게는 지금의 일반 실패 글 · 출처 없음 — 주인용 글("오늘 Claude 답변을 다 썼어요" 등)이 아니다.
  * - 주인 쪽의 전이는 지금과 같다(chatStreamEscalate.test.ts 의 주인 테스트가 그대로 지킨다).
@@ -48,8 +49,12 @@ describe("방문자 — escalated 를 받으면 주인과 같은 안내 · 출�
     ["escalated → 답 → done", [{ type: "escalated" }, { type: "token", text: "Claude 의 " }, { type: "token", text: "답" }, { type: "done" }]],
     ["escalated → 답 → truncated → done", [{ type: "escalated" }, { type: "token", text: "긴 답" }, { type: "truncated" }, { type: "done" }]],
     ["start → escalated → 답 → done", [{ type: "start" }, { type: "escalated" }, { type: "token", text: "답" }, { type: "done" }]],
-  ] as [string, Event[]][])("%s — 방문자의 상태가 주인의 상태와 같다", (_label, events) => {
-    expect(run(events, false)).toEqual(run(events, true));
+  ] as [string, Event[]][])("%s — 방문자의 글 · 출처 · 진행은 주인과 같고, 그 말풍선은 단추를 거둔다(escalationClosed)", (_label, events) => {
+    // 리뷰 1차로 바뀜: 전에는 주인과 완전히 같음(toEqual). escalated 를 받은 순간 주인이 아니면 escalationClosed 를 단다 —
+    // 판정이 뒤에 참으로 와도 Claude 가 이미 답한 그 말풍선에 단추를 내지 않기 위해(화면은 방문자에게 그대로)
+    const { escalationClosed, ...visitorRest } = run(events, false);
+    expect(visitorRest).toEqual(run(events, true));
+    expect(escalationClosed).toBe(true);
   });
 
   it("escalated 뒤 답은 안내 문구를 대신하고 출처 Claude 로 끝난다", () => {

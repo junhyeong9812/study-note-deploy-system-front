@@ -154,6 +154,26 @@ describe("① 이벤트를 받는 순간의 주인 여부", () => {
     expect(escalateCalls()).toEqual([]);
   });
 
+  it.each(["claude_limit", "claude_disabled", "claude_busy", "claude_timeout", "claude_unavailable"])(
+    "escalated 를 받은 순간 판정 전 — 판정이 뒤에 참으로 옴: error{%s} 거절 뒤에도 그 말풍선에는 단추가 없다",
+    async (code) => {
+      // 리뷰 1차(방문자 넘김 2026-12-03)의 재현: escalated 를 받은 순간 주인이 아니었으면 판정이 뒤에 참이 되어도 단추를 내지 않는다(front README)
+      const owner = deferredOwner();
+      ownerReply = owner.reply;
+      const stream = manualStream();
+      chatReplies = [stream.response];
+      await renderPanel();
+      await ask("다시 물음");
+      await stream.send("escalated");
+      await stream.send("error", { code });
+      await settle();
+      await owner.answer(true);
+      await settle();
+      expect(button()).toBeNull();
+      expect(escalateCalls()).toEqual([]);
+    },
+  );
+
   it("판정 전에 물었고 로컬의 답이면 지금 그대로 — 판정이 참이 되면 단추가 뜬다", async () => {
     const owner = deferredOwner();
     ownerReply = owner.reply;
