@@ -95,7 +95,7 @@ export interface AnswerState {
   answering: boolean;    // 답변 글자가 한 번이라도 도착했나 — 그 전의 content는 상태 문구다
   finished: boolean;     // done 또는 error로 끝났나
   source?: "claude";     // 말풍선이 Claude 의 것(넘기는 중 · 답) — 있을 때만 싣는다
-  escalationClosed?: true;   // Claude 가 오늘 · 지금 답하지 않는 거절로 끝났다(단추를 거둔다) — 있을 때만 싣는다
+  escalationClosed?: true;   // 이 말풍선에 단추를 내지 않는다 — Claude 가 오늘 · 지금 답하지 않는 거절 · 넘긴 뒤 끊김 · 주인이 아닐 때 받은 escalated. 있을 때만 싣는다
 }
 
 export const initialAnswerState: AnswerState = { content: "", answering: false, finished: false };
@@ -111,8 +111,11 @@ function nextAnswerState(state: AnswerState, event: ChatStreamEvent, owner: bool
       return { ...state, answering: true, content: (state.answering ? state.content : "") + event.text };
     case "escalated":   // 답 글자 전에 한 번만(어긋난 차례는 무시)
       if (state.answering || state.source) return state;
-      // 주인 여부와 무관하게 같은 안내 · 출처(방문자의 질문도 Claude 로 넘어간다). 단추는 ChatPanel 이 주인에게만 낸다
-      return { ...state, content: ESCALATED_NOTICE, source: "claude" };
+      // 주인 여부와 무관하게 같은 안내 · 출처(방문자의 질문도 Claude 로 넘어간다). 단추는 ChatPanel 이 주인에게만 낸다.
+      // 받은 순간 주인이 아니면(판정 전 · 실패 · 방문자) 이 말풍선의 단추를 거둔다 — 판정이 뒤에 참으로 와도, claude_* 거절 · done 뒤에도 내지 않는다
+      return owner
+        ? { ...state, content: ESCALATED_NOTICE, source: "claude" }
+        : { ...state, content: ESCALATED_NOTICE, source: "claude", escalationClosed: true };
     case "truncated":   // Claude 의 답이 온 뒤에만 · 한 번만
       return state.source && state.answering && !state.content.endsWith(TRUNCATED_SUFFIX)
         ? { ...state, content: state.content + TRUNCATED_SUFFIX } : state;
