@@ -36,7 +36,7 @@ export function loadCodeMirror(): Promise<PracticeEditorKit> {
 
 async function buildKit(): Promise<PracticeEditorKit> {
   const [
-    { EditorState, Compartment, Annotation, Transaction },
+    { EditorState, Compartment, Annotation },
     { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection },
     { HighlightStyle, syntaxHighlighting, indentOnInput, bracketMatching, indentUnit },
     { defaultKeymap, history, historyKeymap, indentWithTab },
@@ -76,6 +76,8 @@ async function buildKit(): Promise<PracticeEditorKit> {
       /** 이 위에서 넣은 글 — 사람이 고친 것으로 알리지 않는다 */
       const fromProps = Annotation.define<boolean>();
       const readOnlyCompartment = new Compartment();
+      /** 되돌리기 이력 — 밖에서 준 값으로 글이 바뀌면 빼었다 다시 넣어 이력을 거기서 끊는다 */
+      const historyCompartment = new Compartment();
       // 읽기 전용과 함께 바뀌는 것 — 편집 가능할 때만 나가는 법의 글을 편집 칸에 잇는다
       const readOnlyOf = (readOnly: boolean) => [
         EditorState.readOnly.of(readOnly),
@@ -87,7 +89,7 @@ async function buildKit(): Promise<PracticeEditorKit> {
         doc: value,
         extensions: [
           lineNumbers(), highlightActiveLineGutter(), highlightActiveLine(), drawSelection(),
-          history(), indentOnInput(), bracketMatching(),
+          historyCompartment.of(history()), indentOnInput(), bracketMatching(),
           keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
           // Python 은 네 칸 들여쓰기 — 단순화: 강조는 python 만, 다른 언어는 강조 없이 연다(언어를 더할 때 여기에 더한다)
           language === "python" ? [python(), indentUnit.of("    ")] : [],
@@ -115,10 +117,23 @@ async function buildKit(): Promise<PracticeEditorKit> {
             view.dispatch({ effects: readOnlyCompartment.reconfigure(readOnlyOf(readOnly)) });
           }
           // 받은 글과 다르면 받은 글로 — 묶음이 받지 않은 편집(256KB 넘음 등)을 되돌리고, 되돌리기 · 다른 묶음으로 바뀐 글을 넣는다.
-          // 밖에서 준 값은 되돌리기 이력에 넣지 않는다 — 여는 순간의 첫 Ctrl+Z 가 임시 저장을 시작 코드로 덮지 않게
+          // 되돌리기 이력은 거기서 끊는다 — 앞의 사람의 편집이 밖의 값 속에 (전체든 조각이든) 되살아나지 않게.
+          // 이력만 빼었다 다시 넣으므로 읽기 전용 · 나가는 법의 글 · 알림 · 스크롤 · 포커스는 뷰에 그대로 남는다.
+          // 같은 값이면 아무것도 하지 않는다 — 사람이 칠 때마다 위가 같은 값을 다시 내려 준다.
+          // 같은 앞뒤는 두고 다른 가운데만 간다 — 커서 · 선택이 그 앞뒤를 따라 새 글 안의 제자리에 남는다
           const text = view.state.doc.toString();
           if (text !== value) {
-            view.dispatch({ changes: { from: 0, to: text.length, insert: value }, annotations: [fromProps.of(true), Transaction.addToHistory.of(false)] });
+            const shorterLength = Math.min(text.length, value.length);
+            let sameStart = 0;
+            while (sameStart < shorterLength && text[sameStart] === value[sameStart]) sameStart++;
+            let sameEnd = 0;
+            while (sameEnd < shorterLength - sameStart && text[text.length - 1 - sameEnd] === value[value.length - 1 - sameEnd]) sameEnd++;
+            view.dispatch({
+              changes: { from: sameStart, to: text.length - sameEnd, insert: value.slice(sameStart, value.length - sameEnd) },
+              annotations: fromProps.of(true),
+              effects: historyCompartment.reconfigure([]),
+            });
+            view.dispatch({ effects: historyCompartment.reconfigure(history()) });
           }
         },
         destroy() { view.destroy(); },

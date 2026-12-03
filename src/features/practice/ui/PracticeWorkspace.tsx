@@ -154,16 +154,24 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
   const [readRevoked, setReadRevoked] = useState(false);
   /** 기록을 부르는 문제 경로 — 판정 뒤 다시 부를 때 쓴다 */
   const historyPathRef = useRef<string | null>(null);
+  /** 마지막으로 보낸 기록 요청 — 겹치면 그 답만 그린다(먼저 보낸 요청의 옛 목록이 새 목록을 덮지 않게) */
+  const historyRequestRef = useRef<object | null>(null);
+  /** `readRevoked` 를 ref 로도 — 거둬진 뒤 늦게 온 제출의 답이 기록을 다시 부르지 않게 */
+  const readRevokedRef = useRef(false);
+  const revokeRead = () => { readRevokedRef.current = true; setReadRevoked(true); };
 
   function loadHistory(flow: object, path: string) {
+    const request = {};
+    historyRequestRef.current = request;
+    const isLatest = () => flowRef.current === flow && historyRequestRef.current === request;
     browserPracticeApi.loadSubmissions(path).then(
       (response) => {
-        if (flowRef.current !== flow) return;
-        if (errorCodeOf(response) === "owner_only") { setReadRevoked(true); return; }
+        if (!isLatest()) return;
+        if (errorCodeOf(response) === "owner_only") { revokeRead(); return; }
         const submissions = submissionListOf(response);
         setHistory(submissions === null ? { kind: "failed" } : { kind: "ready", submissions });
       },
-      () => { if (flowRef.current === flow) setHistory({ kind: "failed" }); },
+      () => { if (isLatest()) setHistory({ kind: "failed" }); },
     );
   }
 
@@ -183,11 +191,13 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
     setSubmission(step.state);
     runSubmissionEffects(flow, step.effects);
     // 판정이 났다 — 기록에 새 줄이 생겼으니 다시 부른다.
-    // 판정을 모르는 채로 끝났다 — 제출이 닿아 기록됐을 수 있으니 한 번 다시 부른다(확실히 채점되지 않은 거절은 기록에 없다)
+    // 판정을 모르는 채로 끝났다 — 제출이 닿아 기록됐을 수 있으니 한 번 다시 부른다(확실히 채점되지 않은 거절은 기록에 없다).
+    // 어느 길에서든 권한이 거둬진 뒤에는 부르지 않는다
+    const revoked = step.state.ownerRevoked || readRevokedRef.current;
     const judged = step.state.result !== null && step.state.result !== before.result;
     const endedUnknown = before.phase === "submitting" && step.state.phase === "idle" && step.state.notice !== null
       && UNKNOWN_OUTCOME_REASONS.includes(step.state.notice.reason);
-    if ((judged || endedUnknown) && historyPathRef.current !== null) loadHistory(flow, historyPathRef.current);
+    if ((judged || endedUnknown) && !revoked && historyPathRef.current !== null) loadHistory(flow, historyPathRef.current);
   }
 
   const problem = load.kind === "ready" ? load.problem : null;
@@ -208,11 +218,13 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
     submissionRef.current = startSubmission();
     setSubmission(submissionRef.current);
     historyPathRef.current = null;
+    historyRequestRef.current = null;
     pastRequestRef.current = null;
     setHistory({ kind: "loading" });
     setPast(null);
     setSolution(null);
     setReadRevoked(false);
+    readRevokedRef.current = false;
     browserPracticeApi.loadProblem(problemPath).then(
       (response) => {
         if (!current) return;
@@ -366,7 +378,7 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
     browserPracticeApi.loadSubmission(submissionId).then(
       (response) => {
         if (!isLatest()) return;
-        if (errorCodeOf(response) === "owner_only") { setReadRevoked(true); return; }
+        if (errorCodeOf(response) === "owner_only") { revokeRead(); return; }
         const detail = submissionDetailOf(response);
         setPast(detail === null ? { kind: "failed", submissionId } : { kind: "ready", submissionId, detail });
       },
@@ -395,7 +407,7 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
     browserPracticeApi.loadSolution(readyProblem.path).then(
       (response) => {
         if (flowRef.current !== flow) return;
-        if (errorCodeOf(response) === "owner_only") { setReadRevoked(true); return; }
+        if (errorCodeOf(response) === "owner_only") { revokeRead(); return; }
         setSolution(solutionLoadOf(response));
       },
       () => { if (flowRef.current === flow) setSolution({ kind: "failed" }); },
