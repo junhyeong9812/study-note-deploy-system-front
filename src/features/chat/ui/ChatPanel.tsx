@@ -4,7 +4,7 @@ import {
   TRUNCATED_SUFFIX, applyStreamCut, closesEscalation, createSseParser, errorNotice, initialAnswerState, streamReducer, type AnswerState,
 } from "../lib/chatStream";
 
-/** 말풍선 하나 — `source` 는 Claude 의 것일 때만(꼬리표) · `escalationClosed` 는 Claude 가 오늘 · 지금 답하지 않는 거절일 때만(단추를 거둔다) */
+/** 말풍선 하나 — `source` 는 Claude 의 것일 때만(꼬리표) · `escalationClosed` 는 그 말풍선에 단추를 내지 않을 때만(Claude 가 오늘 · 지금 답하지 않는 거절 · 넘긴 뒤 끊김 · 주인이 아닐 때 받은 escalated) */
 interface ChatMessage { role: string; content: string; source?: "claude"; escalationClosed?: true }
 
 const OWNER_ONLY_NOTICE = "이 브라우저는 주인으로 표시되어 있지 않아요.";
@@ -123,7 +123,7 @@ export default function ChatPanel({ docPath, fillContainer = false }: { docPath:
         const { done, value } = await reader.read();
         if (done) break;
         for (const event of parse(decoder.decode(value, { stream: true }))) {
-          showAnswer(streamReducer(ownerRef.current)(answer, event));   // Claude 를 말하는 것은 받는 순간 주인일 때만
+          showAnswer(streamReducer(ownerRef.current)(answer, event));   // 받는 순간의 주인 여부가 정하는 것: claude_* · llm_unreachable 의 문구와 단추의 닫힘(escalated 의 안내 · 꼬리표는 방문자도 본다)
         }
       }
       showAnswer(applyStreamCut(answer));           // 끝 표시 없이 닫혔으면 실패로 끝낸다

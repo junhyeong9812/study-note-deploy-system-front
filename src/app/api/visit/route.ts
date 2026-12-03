@@ -6,7 +6,7 @@ import { log } from "@/shared/lib/logger";
 import { createVisitRateLimiter } from "@/features/visit/lib/visitRateLimit";
 import { visitScreenOf, type VisitScreen } from "@/features/visit/lib/visitScreen";
 import {
-  TRUSTED_PROXIES, VISITS_REDIS_URL, addressFamily, isAddress, visitRecordingOn,
+  TRUSTED_PROXIES, VISITS_REDIS_URL, visitRecordingOn, visitorAddress,
 } from "@/features/visit/lib/visitRecordingSettings";
 
 /*
@@ -61,18 +61,6 @@ function recordingEnabled(): boolean {
     if (TRUSTED_PROXIES.accepted === 0) quietLog(TRUSTED_PROXIES_OFF_NOTICE);
   }
   return visitRecordingOn();
-}
-
-/** `X-Forwarded-For` 를 오른쪽부터 읽어 믿는 프록시를 건너뛴 첫 칸(받은 글자 그대로) — 그 칸이 주소 꼴이 아니면 null(그 앞 칸은 방문자가 꾸밀 수 있다) */
-function visitorAddress(forwardedFor: string | null): string | null {
-  if (forwardedFor === null) return null;
-  const hops = forwardedFor.split(",").map((hop) => hop.trim());
-  for (let index = hops.length - 1; index >= 0; index -= 1) {
-    const hop = hops[index];
-    if (!isAddress(hop)) return null;
-    if (!TRUSTED_PROXIES.list.check(hop, addressFamily(hop))) return hop;
-  }
-  return null;
 }
 
 const BOT_AGENT = /bot|crawl|spider|slurp|headless|lighthouse|preview|curl|wget|python|java\/|go-http|okhttp|axios|node-fetch|undici|libwww|httpclient|scrapy|facebookexternalhit/i;

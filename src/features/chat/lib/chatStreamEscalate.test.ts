@@ -13,7 +13,7 @@ import { createSseParser, errorNotice, initialAnswerState, streamReducer, type A
  *   그 뒤 `token` 은 그 문구를 **대신한다**. `truncated`(답이 온 뒤) → 답 끝에 "\n\n(답이 길어 뒷부분이 잘렸어요)" 한 번. `done` 으로 끝.
  *   `escalated` 뒤 `error{code}` → 글은 그 코드의 문구로 **바뀌고** source 는 없어진다(답이 아니다). 끝 표시 없이 닫히면(applyStreamCut) 지금의 일반 실패 문구 · source 없음.
  *   어긋난 차례(두 번째 `escalated` · 답 글자 뒤의 `escalated` · 답 전의 `truncated`)는 무시한다 — 던지지 않는다.
- * - 주인이 아님(`streamReducer(false)` · `applyStreamEvent`): `escalated` 는 무시(Claude 를 말하지 않는다) · `claude_*` 오류는 일반 실패 문구.
+ * - 주인이 아님(`streamReducer(false)` · `applyStreamEvent`): `escalated` 는 주인과 같은 안내 · 출처(방문자 넘김 명세 2026-12-03 불변식 10 으로 바뀜) · `claude_*` 오류는 일반 실패 문구.
  * - 문구(주인): claude_limit "오늘 Claude 답변을 다 썼어요." · claude_disabled "지금은 Claude 답변을 꺼 두었어요." ·
  *   claude_busy "Claude 가 다른 질문에 답하는 중이에요. 잠시 후 다시 시도해주세요." · claude_timeout · claude_unavailable "Claude 도 응답하지 못했어요."
  */
@@ -106,12 +106,13 @@ describe("주인 — 자동 넘김의 상태 전이", () => {
   });
 });
 
-describe("주인이 아님 — Claude 를 말하지 않는다", () => {
-  it("escalated 는 무시한다(안내 문구도 출처도 없다)", () => {
+describe("주인이 아님 — 거절의 글은 Claude 를 말하지 않는다", () => {
+  // 방문자 넘김(명세 2026-12-03 불변식 10)으로 바뀜: 넘어가면 방문자에게도 주인과 같은 안내 · 출처
+  it("escalated 는 주인과 같은 안내 문구 · 출처 Claude", () => {
     const state = run([{ type: "queued", position: 1 }, { type: "escalated" }], false);
-    expect(state.content).not.toMatch(/claude/i);
-    expect(state.source).toBeUndefined();
-    expect(applyStreamEvent(initialAnswerState as State, { type: "escalated" }).source).toBeUndefined();
+    expect(state.content).toBe(ESCALATED_NOTICE);
+    expect(state.source).toBe("claude");
+    expect(applyStreamEvent(initialAnswerState as State, { type: "escalated" }).source).toBe("claude");
   });
 
   it.each(Object.keys(CLAUDE_NOTICES))("error{%s} → 일반 실패 문구", (code) => {
