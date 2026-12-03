@@ -67,7 +67,7 @@
 - 상태 `{ phase: "idle" | "submitting", result, notice, ownerRevoked }` · 처음 `{ idle, null, null, false }`.
 - 사건 `submit_requested { body }` · `submission_response { response }` · `submission_unreachable` / 할 일 `{ type: "submit", body }`.
 - 쉬는 중의 `submit_requested` → `submitting` + 할 일 하나(앞선 알림은 지우고 결과는 남긴다). 채점 중에 또 오면 아무 일 없음. 쉬는 중에 온 응답은 버린다.
-- `readSubmissionResponse`: 2xx · `success: true` · `data.status` 가 여섯 판정 가운데 하나 → `verdict`. `success: false` 의 `owner_only` → `owner_only`. 코드 `runner_busy` · `runner_limit_reached` · `runner_unavailable` · `runner_timeout` · `problem_broken` · `invalid_submission` · `language_not_supported` · `backend_unreachable` → 같은 이름의 까닭(`error.detail` 이 글자면 `detail` 로). 그 밖의 코드 → `submit_failed`. JSON 아님 · 봉투 아님 · 판정이 아닌 성공 몸 · 2xx 가 아닌 성공 봉투 → `unreadable_response`. fetch 의 거절(`runSubmissionEffect` 가 `submission_unreachable` 로) → `network_error`.
+- `readSubmissionResponse`: 2xx · `success: true` · `data` 가 **`SubmissionResultData` 의 칸을 다 갖추고**(`status` 가 여섯 판정 가운데 하나 · `tests` 가 `{ name: 글자, outcome: 글자, message: 글자|null, duration_seconds: 수 }` 의 배열 · `output` 글자 · `output_truncated` 참거짓 · `overwritten_paths` · `rejected_paths` 글자의 배열 · `duration_ms` 수 · `reason` · `submission_id` · `runtime` 글자|null · `recorded` 참거짓 · `problem_path` · `content_sha` · `submitted_at` 글자) → `verdict`. 칸이 하나라도 빠지거나 꼴이 틀리면 `unreadable_response`(화면이 그리다 죽지 않게 — 앞선 결과는 그대로). `success: false` 의 `owner_only` → `owner_only`. 코드 `runner_busy` · `runner_limit_reached` · `runner_unavailable` · `runner_timeout` · `problem_broken` · `invalid_submission` · `language_not_supported` · `backend_unreachable` → 같은 이름의 까닭(`error.detail` 이 글자면 `detail` 로). 그 밖의 코드 → `submit_failed`. JSON 아님 · 봉투 아님 · 판정이 아닌 성공 몸 · 2xx 가 아닌 성공 봉투 → `unreadable_response`. fetch 의 거절(`runSubmissionEffect` 가 `submission_unreachable` 로) → `network_error`.
 - 판정 → `result` 를 바꾸고 알림 없음. 판정이 나지 않음 → `notice` 만, **`result` 는 그대로**. `owner_only` → `ownerRevoked: true`.
 
 ## 7. 화면의 글자
@@ -105,6 +105,7 @@
 | 제출이 owner_only | 주인으로 확인되지 않아 읽기 전용으로 바꿨습니다. | `alert` |
 | 모범 답안 409 `no_submission` | 먼저 제출해야 모범 답안을 볼 수 있습니다. | `alert` |
 | 편집기를 못 불러옴 | 편집기를 불러오지 못했습니다 — 새로 고쳐 주세요. | `alert` |
+| 편집 가능한 편집기 | Tab 은 들여쓰기입니다 — Esc 를 누른 뒤 Tab 으로 편집기에서 나갑니다. | 편집 칸의 `aria-describedby` |
 | 결과: 잘림 · 기록 안 됨 | 출력이 길어 끝부분만 보입니다. · 기록에는 남지 않았습니다. | 글 |
 | 결과: 수 · 경로 · 까닭 · 시간 | `통과 <통과 수> / <전체>` · `테스트가 덮어쓴 경로: a, b` · `러너가 받지 않은 경로: …` · `까닭: <reason>` · `걸린 시간 <초, 소수 한 자리>초`(1234ms → `1.2초`) | 글 |
 | 테스트마다 | 이름 · `통과`(outcome `passed`) / `실패`(그 밖) · 메시지 | `list` 이름 `테스트마다` 의 `listitem` |
@@ -115,7 +116,10 @@
 
 **작업 화면 — `PracticeWorkspace`**
 
-- 부르는 것: 처음에 `/api/owner` 와 `problem?path=` · 주인으로 확인되면 `submissions?path=`(기록) · 판정이 날 때마다 기록을 다시.
+- 부르는 것: 처음에 `/api/owner` 와 `problem?path=` · 주인으로 확인되면 `submissions?path=`(기록) · 판정이 날 때마다 기록을 다시 · **판정을 모르는 채로 끝나면(`runner_timeout` · `network_error` · `unreadable_response` — 글이 "제출 기록에서 확인해 주세요"인 것) 기록을 한 번 다시**(제출이 닿아 기록됐을 수 있다). 확실히 채점되지 않은 거절(`runner_busy` · `runner_limit_reached` · `runner_unavailable` · `problem_broken` · `invalid_submission` · `language_not_supported` · `backend_unreachable` · `submit_failed`)에서는 다시 부르지 않는다.
+- **`owner_only` 는 어느 주인의 길에서 와도**(제출 · 기록 목록 · 지난 제출 한 건 · 모범 답안) 방문자의 화면으로 돌아가고 "주인으로 확인되지 않아 읽기 전용으로 바꿨습니다." 를 `alert` 로. 돌아갈 때 주인 전용의 영역 **넷 — `모범 답안` · `지난 제출` · `제출 기록` · `채점 결과` — 을 함께 거둔다**(테스트 파일 · 편집 단추도 사라진다). 쓰던 파일의 글은 그 브라우저의 것이라 읽기 전용으로 남는다.
+- 기록 목록 · 지난 제출 한 건도 꼴을 다 갖춘 것만 그린다 — 목록은 항목마다 `SubmissionSummary` 의 칸(`status` 판정 · `passed_count` · `total_count` · `duration_ms` 수 · `submission_id` · `submitted_at` 글자)이 아니면 "제출 기록을 불러오지 못했습니다." · 한 건은 6절의 결과 칸 + `files` 가 `{ path, content }` 글자의 배열이 아니면 "지난 제출을 불러오지 못했습니다 — 잠시 뒤 다시 시도해 주세요."(`alert`).
+- 늦춘 저장(250ms)은 **화면을 떠날 때(언마운트) · 제출할 때 · 문제 경로(prop)가 바뀔 때 마저 한다** — 바뀐 뒤 앞 문제의 글은 앞 문제의 열쇠에만, 새 문제의 열쇠는 건드리지 않는다. 앞 문제에서 보낸 제출의 늦은 답은 새 문제의 화면에 그리지 않는다.
 - 링크 `주제로 돌아가기`(`/wiki/<topicPathOf(문제 경로)>`) · 제목 `h1` = `title` · `region "문제"` = `problem_md` 를 지금의 `Markdown` 으로.
 - `region "파일"`: 파일마다 단추(접근성 이름 = 전체 경로 · 보이는 글이 짧으면 `aria-label`) · 폴더마다 단추(이름 = `<폴더>/`, 예 `pkg/`) — 고르면 그 파일을 편집기에 연다 / 폴더를 고른다. 처음 연 파일 = 묶음의 첫 파일. 주인에게만 단추 `새 파일`(`window.prompt` 로 경로 — `null` 이면 그만) · `이름 바꾸기`(고른 파일 · 폴더 — `window.prompt` 의 기본값은 지금 경로) · `지우기`(`window.confirm` 뒤) · `시작 코드로 되돌리기`(`window.confirm` 뒤).
 - `region "테스트 파일"`: 주인이고 테스트가 있을 때만 — 테스트마다 단추(이름 = 경로) · 열면 편집기가 읽기 전용. 주인이 아니면 문제 응답에 `tests` 가 실려 와도 그리지 않는다.
@@ -127,8 +131,8 @@
 - 방문자: 편집기 읽기 전용 · `새 파일` · `이름 바꾸기` · `지우기` · `시작 코드로 되돌리기` · `제출` · `모범 답안 보기` · `제출 기록` · `테스트 파일` 이 없다.
 - 러너의 메시지 · 출력 · 테스트 이름 · 까닭 · 모범 답안 · 지난 제출의 파일은 React 의 글자로만(`dangerouslySetInnerHTML` · 마크다운 렌더러에 넣지 않는다). 문제 글만 마크다운.
 
-**편집기 — `CodeEditor`**: 그려지면 `loadCodeMirror()` 를 부른다 · 거절되면 `alert`(7절) · 부르는 동안에는 그 알림이 없다. CodeMirror 는 이 경계 안에서만 부른다(주제 화면의 묶음에 들지 않게). 화면 테스트는 이 경계를 `<textarea aria-label={label} readOnly={readOnly}>` 로 갈아 끼운다.
+**편집기 — `CodeEditor`**: 그려지면 `loadCodeMirror()` 를 부른다 · 거절되면 `alert`(7절) · 부르는 동안에는 그 알림이 없다. **밖에서 준 값으로 글을 바꾸는 것(파일을 바꿈 · 임시 저장을 엶 · 시작 코드로 되돌리기 · 이 제출을 편집기로)은 되돌리기 이력에 넣지 않고 `onChange` 를 부르지 않는다** — 여는 순간의 첫 Ctrl+Z 가 임시 저장을 시작 코드로 덮지 않게(사람이 쓴 것은 되돌려지되 밖의 값 앞으로는 가지 않는다). **편집 가능한 편집기(`readOnly` 가 거짓)에만** 편집 칸(`role="textbox"`)에 `aria-describedby` 로 이어진 글 "Tab 은 들여쓰기입니다 — Esc 를 누른 뒤 Tab 으로 편집기에서 나갑니다." 이 있고 화면에도 작게 보인다(읽기 전용에는 없다). 이 둘은 실제 CodeMirror 를 jsdom 에서 돌려 본다(`CodeEditor.codemirror.test.tsx` — 뷰에 `undo` 를 직접 부른다). CodeMirror 는 이 경계 안에서만 부른다(주제 화면의 묶음에 들지 않게). 화면 테스트는 이 경계를 `<textarea aria-label={label} readOnly={readOnly}>` 로 갈아 끼운다.
 
 ## 9. 테스트하지 못한 것(실제 브라우저에서 — 메인의 Playwright)
 
-CodeMirror 의 실제 타이핑 · 문법 강조 · 읽기 전용 모드 · 커서 · 붙여 넣기 / CodeMirror 가 작업 화면의 묶음에만 들고 주제 화면 묶음에 없는지(빌드의 덩이) / 넓은 화면의 세 칸 배치 · 좁은 화면(≤1199px · ≤719px)의 세로 쌓기 / 실제 `window.prompt` · `confirm` 의 흐름 / 실제 backend · 러너와 끝에서 끝(90초 가까운 채점 · 엣지의 60초 · 1MB 상한과의 어긋남은 P9) / 여러 탭의 임시 저장 / 키보드만으로 트리 · 단추에 닿기.
+CodeMirror 의 실제 타이핑 · 문법 강조 · 읽기 전용 모드 · 커서 · 붙여 넣기 · 실제 키(Ctrl+Z · Esc → Tab)의 되돌리기와 나가기(jsdom 은 `undo` 명령을 직접 부를 뿐이다 — 주인 판정이 늦은 열기의 Ctrl+Z 는 `undo-after-open` 재현으로) / CodeMirror 가 작업 화면의 묶음에만 들고 주제 화면 묶음에 없는지(빌드의 덩이) / 넓은 화면의 세 칸 배치 · 좁은 화면(≤1199px · ≤719px)의 세로 쌓기 / 실제 `window.prompt` · `confirm` 의 흐름 / 실제 backend · 러너와 끝에서 끝(90초 가까운 채점 · 엣지의 60초 · 1MB 상한과의 어긋남은 P9) / 여러 탭의 임시 저장 / 키보드만으로 트리 · 단추에 닿기.

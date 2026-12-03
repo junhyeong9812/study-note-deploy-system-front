@@ -143,6 +143,37 @@ describe("제출 — 판정이 나지 않은 것은 알림이다(결과가 아�
   });
 });
 
+describe("제출 — 꼴을 다 갖춘 것만 결과다(practiceContract 의 SubmissionResultData 칸)", () => {
+  const passed = verdictResult("passed");
+  it.each([
+    ["status 만 있음(tests 등 없음)", { status: "failed" }],
+    ["tests 가 없음", { ...passed, tests: undefined }],
+    ["tests 가 배열이 아님", { ...passed, tests: "2 passed" }],
+    ["테스트 항목이 null", { ...passed, tests: [null] }],
+    ["테스트 항목의 name 이 없음", { ...passed, tests: [{ outcome: "passed", message: null, duration_seconds: 0.1 }] }],
+    ["테스트 항목의 outcome 이 글자가 아님", { ...passed, tests: [{ name: "t", outcome: 1, message: null, duration_seconds: 0.1 }] }],
+    ["duration_ms 가 수가 아님", { ...passed, duration_ms: "1234" }],
+    ["output 이 없음", { ...passed, output: undefined }],
+    ["output_truncated 가 참거짓이 아님", { ...passed, output_truncated: "no" }],
+    ["overwritten_paths 가 없음", { ...passed, overwritten_paths: undefined }],
+    ["rejected_paths 가 글자의 배열이 아님", { ...passed, rejected_paths: [1] }],
+    ["recorded 가 없음", { ...passed, recorded: undefined }],
+    ["reason 이 글자도 null 도 아님", { ...passed, reason: 3 }],
+  ])("200 성공 몸의 data 가 %s 이면 unreadable_response — 앞선 결과를 지우지 않는다", (_label, data) => {
+    const response = envelope(200, { success: true, data });
+    expect(readSubmissionResponse(response)).toEqual({ kind: "not_judged", reason: "unreadable_response", detail: null });
+    const before = submittingWithPreviousResult();
+    const step = submissionTransition(before, { type: "submission_response", response });
+    expect(step.state.notice).toEqual({ kind: "not_judged", reason: "unreadable_response", detail: null });
+    expect(step.state.result).toEqual(before.result);
+  });
+
+  it("칸을 다 갖춘 판정(message 가 null · submission_id 가 null · runtime 이 null 이어도)은 결과다", () => {
+    const complete = verdictResult("failed", { submission_id: null, runtime: null, recorded: false });
+    expect(readSubmissionResponse(envelope(200, { success: true, data: complete }))).toEqual({ kind: "verdict", result: complete });
+  });
+});
+
 describe("제출 — 주인이 아니라는 거절", () => {
   it("403 owner_only 는 ownerRevoked — 쉬는 중으로 · 알림 없음", () => {
     const step = submissionTransition(submitting(), { type: "submission_response", response: rejection(403, "owner_only") });
