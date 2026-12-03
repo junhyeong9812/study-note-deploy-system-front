@@ -9,11 +9,11 @@ import { bundleRejectionText, createFile, deletePath, renamePath, writeFile, typ
 import { openDraft, saveDraft, type DraftNotice } from "@/features/practice/lib/draftStorage";
 import { topicPathOf } from "@/features/practice/lib/practicePaths";
 import {
-  notJudgedText, runSubmissionEffect, startSubmission, submissionTransition,
+  UNKNOWN_OUTCOME_REASONS, isSubmissionDetail, isSubmissionSummary, notJudgedText, runSubmissionEffect, startSubmission, submissionTransition,
   type SubmissionEffect, type SubmissionEvent, type SubmissionNotice, type SubmissionState,
 } from "@/features/practice/lib/submissionFlow";
 import {
-  VERDICTS, type PracticeApiResponse, type PracticeFile, type ProblemData, type SubmissionDetailData, type SubmissionSummary,
+  type PracticeApiResponse, type PracticeFile, type ProblemData, type SubmissionDetailData, type SubmissionSummary,
 } from "@/features/practice/lib/practiceContract";
 import CodeEditor from "./CodeEditor";
 import {
@@ -76,17 +76,16 @@ function errorCodeOf(response: PracticeApiResponse): string | null {
   return typeof body.error?.code === "string" ? body.error.code : null;
 }
 
-/** 제출 기록의 목록 — 받은 차례(최근 것부터) 그대로 둔다 */
+/** 제출 기록의 목록 — 줄마다 칸을 다 갖췄을 때만. 받은 차례(최근 것부터) 그대로 둔다 */
 function submissionListOf(response: PracticeApiResponse): SubmissionSummary[] | null {
   const submissions = successDataOf(response)?.submissions;
-  return Array.isArray(submissions) ? (submissions as SubmissionSummary[]) : null;
+  return Array.isArray(submissions) && submissions.every(isSubmissionSummary) ? submissions : null;
 }
 
-/** 한 건 — 여섯 판정 가운데 하나이고 tests · files 가 목록일 때만(판정처럼 보이지 않는 것은 결과로 그리지 않는다) */
+/** 한 건 — 결과의 칸 + 낸 파일을 다 갖췄을 때만(그렇지 않은 것은 결과로 그리지 않는다) */
 function submissionDetailOf(response: PracticeApiResponse): SubmissionDetailData | null {
   const data = successDataOf(response);
-  if (data === null || !(VERDICTS as readonly unknown[]).includes(data.status) || !Array.isArray(data.tests) || !Array.isArray(data.files)) return null;
-  return data as unknown as SubmissionDetailData;
+  return isSubmissionDetail(data) ? data : null;
 }
 
 function solutionLoadOf(response: PracticeApiResponse): SolutionLoad {
@@ -151,6 +150,8 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
   /** 마지막으로 연 지난 제출의 번호 — 빨리 여러 건을 누르면 마지막 것의 답만 그린다 */
   const pastRequestRef = useRef<string | null>(null);
   const [solution, setSolution] = useState<SolutionLoad | null>(null);
+  /** 제출 말고 다른 주인의 길(기록 목록 · 지난 제출 한 건 · 모범 답안)이 `owner_only` 로 거절했다 */
+  const [readRevoked, setReadRevoked] = useState(false);
   /** 기록을 부르는 문제 경로 — 판정 뒤 다시 부를 때 쓴다 */
   const historyPathRef = useRef<string | null>(null);
 
@@ -158,6 +159,7 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
     browserPracticeApi.loadSubmissions(path).then(
       (response) => {
         if (flowRef.current !== flow) return;
+        if (errorCodeOf(response) === "owner_only") { setReadRevoked(true); return; }
         const submissions = submissionListOf(response);
         setHistory(submissions === null ? { kind: "failed" } : { kind: "ready", submissions });
       },
@@ -180,16 +182,19 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
     submissionRef.current = step.state;
     setSubmission(step.state);
     runSubmissionEffects(flow, step.effects);
-    // 판정이 났다 — 기록에 새 줄이 생겼으니 다시 부른다(판정이 나지 않은 것은 기록에 없다)
-    if (step.state.result !== null && step.state.result !== before.result && historyPathRef.current !== null) {
-      loadHistory(flow, historyPathRef.current);
-    }
+    // 판정이 났다 — 기록에 새 줄이 생겼으니 다시 부른다.
+    // 판정을 모르는 채로 끝났다 — 제출이 닿아 기록됐을 수 있으니 한 번 다시 부른다(확실히 채점되지 않은 거절은 기록에 없다)
+    const judged = step.state.result !== null && step.state.result !== before.result;
+    const endedUnknown = before.phase === "submitting" && step.state.phase === "idle" && step.state.notice !== null
+      && UNKNOWN_OUTCOME_REASONS.includes(step.state.notice.reason);
+    if ((judged || endedUnknown) && historyPathRef.current !== null) loadHistory(flow, historyPathRef.current);
   }
 
   const problem = load.kind === "ready" ? load.problem : null;
-  /** 주인으로 확인됐고 그 문제의 임시 저장을 열었으며, 제출이 owner_only 로 거절되지 않았다 — 거절되면 이 화면에서는 방문자로 되돌아간다 */
+  /** 주인으로 확인됐고 그 문제의 임시 저장을 열었으며, 어느 주인의 길도 owner_only 로 거절하지 않았다 — 거절되면 이 화면에서는 방문자로 되돌아간다 */
   const ownerConfirmed = owner && problem !== null && draftOpenedFor === problem;
-  const isOwner = ownerConfirmed && !submission.ownerRevoked;
+  const ownerRevoked = submission.ownerRevoked || readRevoked;
+  const isOwner = ownerConfirmed && !ownerRevoked;
   const tests = isOwner && problem?.tests ? problem.tests : [];
 
   // 문제와 주인 여부를 함께 묻는다 — 문제가 바뀌거나 화면이 사라진 뒤의 답은 버린다
@@ -207,6 +212,7 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
     setHistory({ kind: "loading" });
     setPast(null);
     setSolution(null);
+    setReadRevoked(false);
     browserPracticeApi.loadProblem(problemPath).then(
       (response) => {
         if (!current) return;
@@ -360,6 +366,7 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
     browserPracticeApi.loadSubmission(submissionId).then(
       (response) => {
         if (!isLatest()) return;
+        if (errorCodeOf(response) === "owner_only") { setReadRevoked(true); return; }
         const detail = submissionDetailOf(response);
         setPast(detail === null ? { kind: "failed", submissionId } : { kind: "ready", submissionId, detail });
       },
@@ -386,7 +393,11 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
     if (flow === null) return;
     setSolution({ kind: "loading" });
     browserPracticeApi.loadSolution(readyProblem.path).then(
-      (response) => { if (flowRef.current === flow) setSolution(solutionLoadOf(response)); },
+      (response) => {
+        if (flowRef.current !== flow) return;
+        if (errorCodeOf(response) === "owner_only") { setReadRevoked(true); return; }
+        setSolution(solutionLoadOf(response));
+      },
       () => { if (flowRef.current === flow) setSolution({ kind: "failed" }); },
     );
   };
@@ -474,7 +485,7 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
           : <p className={styles.quiet}>열린 파일이 없습니다 — 파일 목록에서 고르거나 새 파일을 만드세요.</p>}
       </section>
 
-      {submission.ownerRevoked && <p role="alert" className={styles.notice}>{OWNER_REVOKED_TEXT}</p>}
+      {ownerRevoked && <p role="alert" className={styles.notice}>{OWNER_REVOKED_TEXT}</p>}
       {isOwner && (
         <div className={styles.submitBar}>
           <button type="button" className={styles.submit} onClick={submitFiles} disabled={submitting}>제출</button>
@@ -483,7 +494,8 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
         </div>
       )}
       {submission.notice !== null && <NotJudgedNotice notice={submission.notice} />}
-      {submission.result !== null && <SubmissionResult result={submission.result} />}
+      {/* 채점 결과도 주인 전용 — 거둬지면 모범 답안 · 지난 제출 · 제출 기록과 함께 사라진다 */}
+      {isOwner && submission.result !== null && <SubmissionResult result={submission.result} />}
       </div>
 
       {isOwner && (past !== null || solution !== null) && (

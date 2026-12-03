@@ -1,6 +1,9 @@
 /** 제출의 상태 전이 — 퀴즈(`quizFlow`)의 꼴: `submissionTransition(상태, 사건) → { 상태, 할 일[] }`.
  *  모름(판정이 나지 않음)과 실패와 통과를 가른다(명세 ⑭ §2 · §24 "제출"). 계약: `TESTING-practice.md` "제출". */
-import { VERDICTS, type PracticeApi, type PracticeApiResponse, type SubmissionBody, type SubmissionResultData } from "./practiceContract";
+import {
+  VERDICTS, type PracticeApi, type PracticeApiResponse, type SubmissionBody, type SubmissionDetailData, type SubmissionResultData,
+  type SubmissionSummary,
+} from "./practiceContract";
 
 /** 판정이 나지 않은 까닭 — 저마다 다른 알림(`notJudgedText`) */
 export type NotJudgedReason =
@@ -45,18 +48,51 @@ const NOT_JUDGED_CODES: readonly NotJudgedReason[] = [
   "invalid_submission", "language_not_supported", "backend_unreachable",
 ];
 
+/** 판정을 모르는 채로 끝난 까닭 — 제출이 닿아 기록됐을 수 있어 화면이 기록을 한 번 다시 부른다.
+ *  그 밖의 까닭(확실히 채점되지 않은 거절)은 기록에 새 줄이 없다 */
+export const UNKNOWN_OUTCOME_REASONS: readonly NotJudgedReason[] = ["runner_timeout", "network_error", "unreadable_response"];
+
+// ---- 받은 몸의 꼴 — 계약(`practiceContract`)의 칸을 다 갖춘 것만 그린다(빠진 칸으로 화면이 그리다 죽지 않게) ----
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+const isText = (value: unknown): value is string => typeof value === "string";
+const isTextOrNull = (value: unknown) => value === null || isText(value);
+const isNumber = (value: unknown) => typeof value === "number" && Number.isFinite(value);
+const isTextList = (value: unknown) => Array.isArray(value) && value.every(isText);
+const isVerdict = (value: unknown) => isText(value) && (VERDICTS as readonly string[]).includes(value);
+
+const isTestResult = (value: unknown) =>
+  isRecord(value) && isText(value.name) && isText(value.outcome) && isTextOrNull(value.message) && isNumber(value.duration_seconds);
+
+/** 제출의 결과 — `SubmissionResultData` 의 칸을 다 갖췄는가 */
+export function isSubmissionResult(value: unknown): value is SubmissionResultData {
+  return isRecord(value) && isVerdict(value.status) && Array.isArray(value.tests) && value.tests.every(isTestResult)
+    && isText(value.output) && typeof value.output_truncated === "boolean"
+    && isTextList(value.overwritten_paths) && isTextList(value.rejected_paths) && isNumber(value.duration_ms)
+    && isTextOrNull(value.reason) && isTextOrNull(value.submission_id) && isTextOrNull(value.runtime)
+    && typeof value.recorded === "boolean" && isText(value.problem_path) && isText(value.content_sha) && isText(value.submitted_at);
+}
+
+/** 지난 제출 한 건 — 결과의 칸 + `files` 가 `{ path, content }` 의 배열 */
+export function isSubmissionDetail(value: unknown): value is SubmissionDetailData {
+  return isRecord(value) && Array.isArray(value.files) && value.files.every((file) => isRecord(file) && isText(file.path) && isText(file.content))
+    && isSubmissionResult(value);
+}
+
+/** 기록의 한 줄 — `SubmissionSummary` 의 칸 */
+export function isSubmissionSummary(value: unknown): value is SubmissionSummary {
+  return isRecord(value) && isVerdict(value.status) && isNumber(value.passed_count) && isNumber(value.total_count)
+    && isNumber(value.duration_ms) && isText(value.submission_id) && isText(value.submitted_at);
+}
+
 const notJudged = (reason: NotJudgedReason, detail: string | null = null): SubmissionReading => ({ kind: "not_judged", reason, detail });
 
-/** 응답을 읽는다 — 2xx · 성공 봉투 · 여섯 판정 가운데 하나만 판정. 판정처럼 보이지 않는 성공은 결과로 그리지 않는다(모름) */
+/** 응답을 읽는다 — 2xx · 성공 봉투 · 결과의 칸을 다 갖춘 것(판정은 여섯 가운데 하나)만 판정. 그렇지 않은 성공은 결과로 그리지 않는다(모름) */
 export function readSubmissionResponse(response: PracticeApiResponse): SubmissionReading {
-  const body = response.body as { success?: unknown; data?: { status?: unknown } | null; error?: { code?: unknown; detail?: unknown } | null } | null;
+  const body = response.body as { success?: unknown; data?: unknown; error?: { code?: unknown; detail?: unknown } | null } | null;
   if (typeof body !== "object" || body === null) return notJudged("unreadable_response");
   if (body.success === true) {
     const isSuccessStatus = response.status >= 200 && response.status < 300;
-    const status = body.data?.status;
-    if (isSuccessStatus && typeof status === "string" && (VERDICTS as readonly string[]).includes(status)) {
-      return { kind: "verdict", result: body.data as SubmissionResultData };
-    }
+    if (isSuccessStatus && isSubmissionResult(body.data)) return { kind: "verdict", result: body.data };
     return notJudged("unreadable_response");
   }
   if (body.success !== false || typeof body.error?.code !== "string") return notJudged("unreadable_response");

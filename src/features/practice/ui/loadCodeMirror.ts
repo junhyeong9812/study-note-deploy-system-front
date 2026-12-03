@@ -7,13 +7,15 @@ export interface PracticeEditorOptions {
   language: string;
   /** 편집 칸의 접근성 이름 — 연 파일의 경로 */
   label: string;
+  /** 편집 가능할 때 편집 칸을 설명하는 글의 id(키보드로 나가는 법) — 읽기 전용이면 잇지 않는다 */
+  describedBy: string;
   /** 사람이 고친 글(이 위에서 `update` 로 바꾼 글은 알리지 않는다) */
   onChange: (value: string) => void;
 }
 
 export interface PracticeEditor {
   /** 받은 값에 맞춘다 — 이름(연 파일)이 바뀌면 되돌리기 이력도 새로, 같은 파일이면 글만 바꾼다 */
-  update(options: Omit<PracticeEditorOptions, "onChange">): void;
+  update(options: Omit<PracticeEditorOptions, "onChange" | "describedBy">): void;
   destroy(): void;
 }
 
@@ -34,7 +36,7 @@ export function loadCodeMirror(): Promise<PracticeEditorKit> {
 
 async function buildKit(): Promise<PracticeEditorKit> {
   const [
-    { EditorState, Compartment, Annotation },
+    { EditorState, Compartment, Annotation, Transaction },
     { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection },
     { HighlightStyle, syntaxHighlighting, indentOnInput, bracketMatching, indentUnit },
     { defaultKeymap, history, historyKeymap, indentWithTab },
@@ -74,7 +76,11 @@ async function buildKit(): Promise<PracticeEditorKit> {
       /** 이 위에서 넣은 글 — 사람이 고친 것으로 알리지 않는다 */
       const fromProps = Annotation.define<boolean>();
       const readOnlyCompartment = new Compartment();
-      const readOnlyOf = (readOnly: boolean) => EditorState.readOnly.of(readOnly);
+      // 읽기 전용과 함께 바뀌는 것 — 편집 가능할 때만 나가는 법의 글을 편집 칸에 잇는다
+      const readOnlyOf = (readOnly: boolean) => [
+        EditorState.readOnly.of(readOnly),
+        readOnly ? [] : EditorView.contentAttributes.of({ "aria-describedby": options.describedBy }),
+      ];
       let current = { label: options.label, language: options.language, readOnly: options.readOnly };
 
       const stateOf = (value: string, readOnly: boolean, label: string, language: string) => EditorState.create({
@@ -108,9 +114,12 @@ async function buildKit(): Promise<PracticeEditorKit> {
             current = { ...current, readOnly };
             view.dispatch({ effects: readOnlyCompartment.reconfigure(readOnlyOf(readOnly)) });
           }
-          // 받은 글과 다르면 받은 글로 — 묶음이 받지 않은 편집(256KB 넘음 등)을 되돌리고, 되돌리기 · 다른 묶음으로 바뀐 글을 넣는다
+          // 받은 글과 다르면 받은 글로 — 묶음이 받지 않은 편집(256KB 넘음 등)을 되돌리고, 되돌리기 · 다른 묶음으로 바뀐 글을 넣는다.
+          // 밖에서 준 값은 되돌리기 이력에 넣지 않는다 — 여는 순간의 첫 Ctrl+Z 가 임시 저장을 시작 코드로 덮지 않게
           const text = view.state.doc.toString();
-          if (text !== value) view.dispatch({ changes: { from: 0, to: text.length, insert: value }, annotations: fromProps.of(true) });
+          if (text !== value) {
+            view.dispatch({ changes: { from: 0, to: text.length, insert: value }, annotations: [fromProps.of(true), Transaction.addToHistory.of(false)] });
+          }
         },
         destroy() { view.destroy(); },
       };
