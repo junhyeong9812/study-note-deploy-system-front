@@ -123,7 +123,7 @@ export default function ChatPanel({ docPath, fillContainer = false }: { docPath:
         const { done, value } = await reader.read();
         if (done) break;
         for (const event of parse(decoder.decode(value, { stream: true }))) {
-          showAnswer(streamReducer(ownerRef.current)(answer, event));   // Claude 를 말하는 것은 받는 순간 주인일 때만
+          showAnswer(streamReducer(ownerRef.current)(answer, event));   // 받는 순간의 주인 여부가 정하는 것: claude_* · llm_unreachable 의 문구와 단추의 닫힘(escalated 의 안내 · 꼬리표는 방문자도 본다)
         }
       }
       showAnswer(applyStreamCut(answer));           // 끝 표시 없이 닫혔으면 실패로 끝낸다
