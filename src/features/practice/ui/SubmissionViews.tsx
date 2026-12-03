@@ -1,0 +1,156 @@
+/** 작업 화면의 제출 쪽 그림 — 채점 결과 · 제출 기록 · 지난 제출 · 모범 답안(계약: `TESTING-practice.md` 7 · 8절).
+ *  상태와 부르기는 `PracticeWorkspace` 가 들고, 여기는 받은 것을 그리기만 한다.
+ *  러너 · backend 에서 온 글(테스트 이름 · 메시지 · 출력 · 까닭 · 경로 · 파일 내용)은 모두 React 의 글자로만 그린다(HTML · 마크다운으로 해석하지 않는다). */
+import type { PracticeFile, SubmissionDetailData, SubmissionResultData, SubmissionSummary, Verdict } from "@/features/practice/lib/practiceContract";
+import styles from "./PracticeWorkspace.module.css";
+
+/** 판정의 이름 — 결과의 제목 · 기록의 글. backend 의 코드명(`memory_exceeded` 등)은 화면에 내지 않는다 */
+export const VERDICT_LABEL: Record<Verdict, string> = {
+  passed: "통과", failed: "실패", incomplete: "테스트가 끝까지 돌지 않았습니다", timeout: "시간 초과",
+  memory_exceeded: "메모리 초과", rejected: "러너가 제출을 거절했습니다",
+};
+
+const secondsOf = (durationMs: number) => `${(durationMs / 1000).toFixed(1)}초`;
+
+/** 받은 시각(ISO) — 읽지 못하면 받은 글 그대로 */
+function submittedAtText(submittedAt: string): string {
+  const date = new Date(submittedAt);
+  return Number.isNaN(date.getTime()) ? submittedAt : date.toLocaleString("ko-KR", { dateStyle: "short", timeStyle: "short" });
+}
+
+/** 판정 하나의 몸 — 방금의 결과와 지난 제출이 같이 쓴다 */
+function ResultBody({ result, Heading }: { result: SubmissionResultData; Heading: "h2" | "h3" }) {
+  const passedCount = result.tests.filter((test) => test.outcome === "passed").length;
+  return (
+    <>
+      <div className={styles.resultHead}>
+        <Heading className={styles.verdict} data-passed={result.status === "passed" ? "true" : undefined}>{VERDICT_LABEL[result.status]}</Heading>
+        {result.tests.length > 0 && <p>통과 {passedCount} / {result.tests.length}</p>}
+        <p className={styles.quiet}>걸린 시간 {secondsOf(result.duration_ms)}</p>
+      </div>
+      {result.reason !== null && <p className={styles.resultLine}>까닭: {result.reason}</p>}
+      {result.tests.length > 0 && (
+        <ul aria-label="테스트마다" className={styles.testList}>
+          {result.tests.map((test, index) => (
+            <li key={`${index}:${test.name}`} className={styles.testItem}>
+              <span className={styles.outcome} data-passed={test.outcome === "passed" ? "true" : undefined}>
+                {test.outcome === "passed" ? "통과" : "실패"}
+              </span>{" "}
+              <code className={styles.testName}>{test.name}</code>
+              {test.message !== null && <pre className={styles.message}>{test.message}</pre>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {result.overwritten_paths.length > 0 && <p className={styles.resultLine}>테스트가 덮어쓴 경로: {result.overwritten_paths.join(", ")}</p>}
+      {result.rejected_paths.length > 0 && <p className={styles.resultLine}>러너가 받지 않은 경로: {result.rejected_paths.join(", ")}</p>}
+      {result.output_truncated && <p className={styles.quiet}>출력이 길어 끝부분만 보입니다.</p>}
+      {result.output !== "" && <pre className={styles.output}>{result.output}</pre>}
+      {!result.recorded && <p className={styles.quiet}>기록에는 남지 않았습니다.</p>}
+    </>
+  );
+}
+
+/** 방금 낸 제출의 채점 결과 */
+export function SubmissionResult({ result }: { result: SubmissionResultData }) {
+  return (
+    <section aria-label="채점 결과" className={styles.result}>
+      <ResultBody result={result} Heading="h2" />
+    </section>
+  );
+}
+
+/** 파일마다 경로와 내용 — 글자로만(편집할 곳이 없다) */
+function FileTexts({ files }: { files: readonly PracticeFile[] }) {
+  return (
+    <ul className={styles.fileTexts}>
+      {files.map((file) => (
+        <li key={file.path}>
+          <p className={styles.fileTextPath}>{file.path}</p>
+          <pre className={styles.output}>{file.content}</pre>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export type HistoryLoad = { kind: "loading" } | { kind: "ready"; submissions: SubmissionSummary[] } | { kind: "failed" };
+
+/** 제출 기록 — 받은 차례(최근 것부터) 그대로. 한 건을 누르면 지난 제출로 연다.
+ *  영역 안의 단추는 기록의 줄뿐이다(새로 부르기는 판정이 날 때마다 화면이 한다) */
+export function SubmissionHistory({ history, openedId, onOpen }: {
+  history: HistoryLoad; openedId: string | null; onOpen: (submissionId: string) => void;
+}) {
+  return (
+    <section aria-label="제출 기록" className={styles.panel}>
+      <h2 className={styles.panelTitle}>제출 기록</h2>
+      {history.kind === "loading" && <p className={styles.quiet}>기록을 불러오는 중…</p>}
+      {history.kind === "failed" && <p className={styles.quiet}>제출 기록을 불러오지 못했습니다.</p>}
+      {history.kind === "ready" && history.submissions.length === 0 && <p className={styles.quiet}>아직 제출이 없습니다.</p>}
+      {history.kind === "ready" && history.submissions.length > 0 && (
+        <ul className={styles.entries}>
+          {history.submissions.map((submission) => (
+            <li key={submission.submission_id}>
+              <button type="button" className={styles.historyEntry} aria-pressed={openedId === submission.submission_id}
+                      onClick={() => onOpen(submission.submission_id)}>
+                <span className={styles.outcome} data-passed={submission.status === "passed" ? "true" : undefined}>{VERDICT_LABEL[submission.status]}</span>
+                <span>{" · "}통과 {submission.passed_count} / {submission.total_count}{" · "}{secondsOf(submission.duration_ms)}</span>
+                <span className={styles.quiet}>{submittedAtText(submission.submitted_at)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+export type PastLoad =
+  | { kind: "loading"; submissionId: string }
+  | { kind: "ready"; submissionId: string; detail: SubmissionDetailData }
+  | { kind: "failed"; submissionId: string };
+
+/** 지난 제출 — 그 결과와 낸 파일. "이 제출을 편집기로"는 화면이 확인을 받은 뒤 묶음을 바꾼다 */
+export function PastSubmission({ past, onToEditor, onClose }: {
+  past: PastLoad; onToEditor: (detail: SubmissionDetailData) => void; onClose: () => void;
+}) {
+  return (
+    <section aria-label="지난 제출" className={styles.review}>
+      <div className={styles.reviewHead}>
+        <h2 className={styles.panelTitle}>지난 제출</h2>
+        {past.kind === "ready" && <span className={styles.quiet}>{submittedAtText(past.detail.submitted_at)}</span>}
+        <button type="button" className={styles.action} onClick={onClose}>닫기</button>
+      </div>
+      {past.kind === "loading" && <p role="status" className={styles.quiet}>지난 제출을 불러오는 중…</p>}
+      {past.kind === "failed" && <p role="alert" className={styles.notice}>지난 제출을 불러오지 못했습니다 — 잠시 뒤 다시 시도해 주세요.</p>}
+      {past.kind === "ready" && (
+        <>
+          <ResultBody result={past.detail} Heading="h3" />
+          <div className={styles.reviewHead}>
+            <h3 className={styles.panelTitle}>낸 파일</h3>
+            <button type="button" className={styles.action} onClick={() => onToEditor(past.detail)}>이 제출을 편집기로</button>
+          </div>
+          <FileTexts files={past.detail.files} />
+        </>
+      )}
+    </section>
+  );
+}
+
+export type SolutionLoad = { kind: "loading" } | { kind: "ready"; files: PracticeFile[] } | { kind: "no_submission" } | { kind: "failed" };
+
+/** 모범 답안 — 읽기 전용의 글자. 쓰던 묶음은 바꾸지 않는다. 409 no_submission 과 못 불러옴은 알림만(영역 없음) */
+export function SolutionView({ solution, onClose }: { solution: SolutionLoad; onClose: () => void }) {
+  if (solution.kind === "no_submission") return <p role="alert" className={styles.notice}>먼저 제출해야 모범 답안을 볼 수 있습니다.</p>;
+  if (solution.kind === "failed") return <p role="alert" className={styles.notice}>모범 답안을 불러오지 못했습니다 — 잠시 뒤 다시 시도해 주세요.</p>;
+  if (solution.kind === "loading") return <p role="status" className={styles.quiet}>모범 답안을 불러오는 중…</p>;
+  return (
+    <section aria-label="모범 답안" className={styles.review}>
+      <div className={styles.reviewHead}>
+        <h2 className={styles.panelTitle}>모범 답안 <span className={styles.quiet}>(읽기 전용)</span></h2>
+        <button type="button" className={styles.action} onClick={onClose}>닫기</button>
+      </div>
+      <FileTexts files={solution.files} />
+    </section>
+  );
+}
