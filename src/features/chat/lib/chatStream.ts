@@ -1,4 +1,4 @@
-/** 채팅 SSE 스트림 — backend가 보내는 이벤트(queued·start·token·error·done, 주인의 질문을 Claude 로 넘길 때 escalated·truncated)를 읽고 화면 문구로 옮긴다. */
+/** 채팅 SSE 스트림 — backend가 보내는 이벤트(queued·start·token·error·done, 질문을 Claude 로 넘길 때 escalated·truncated)를 읽고 화면 문구로 옮긴다. */
 
 export type ChatStreamEvent =
   | { type: "queued"; position: number }
@@ -6,7 +6,7 @@ export type ChatStreamEvent =
   | { type: "token"; text: string }
   | { type: "error"; code: string }
   | { type: "done" }
-  | { type: "escalated" }      // 로컬 모델에 연결되지 못해 backend 가 Claude 로 넘겼다(주인에게만 온다)
+  | { type: "escalated" }      // 로컬 모델에 연결되지 못해 backend 가 Claude 로 넘겼다(주인 · 방문자 모두)
   | { type: "truncated" };     // Claude 의 답이 길어 뒷부분이 잘렸다
 
 function toEvent(name: string, data: string): ChatStreamEvent | null {
@@ -54,7 +54,7 @@ export function queuedNotice(position: number): string {
 }
 
 export const ESCALATED_NOTICE = "로컬 모델이 꺼져 있어 Claude 가 답합니다 · 수십 초 걸릴 수 있어요";
-/** 넘긴 뒤 스트림이 끊겼을 때 끝에 붙는 한 줄(주인에게만 — backend 는 답을 이력에 먼저 쓰고 보낸다) */
+/** 넘긴 뒤 스트림이 끊겼을 때 끝에 붙는 한 줄(주인 · 방문자 모두 — backend 는 답을 이력에 먼저 쓰고 보낸다) */
 export const CUT_AFTER_ESCALATION_SUFFIX = "\n\n(연결이 끊겼어요 — 새로 고치면 Claude 의 답이 보일 수 있어요)";
 /** 잘린 Claude 의 답 끝에 붙는 한 줄(앞의 빈 줄 포함) */
 export const TRUNCATED_SUFFIX = "\n\n(답이 길어 뒷부분이 잘렸어요)";
@@ -111,8 +111,8 @@ function nextAnswerState(state: AnswerState, event: ChatStreamEvent, owner: bool
       return { ...state, answering: true, content: (state.answering ? state.content : "") + event.text };
     case "escalated":   // 답 글자 전에 한 번만(어긋난 차례는 무시)
       if (state.answering || state.source) return state;
-      // 받은 순간 주인이 아니면(판정 전 · 실패 · 방문자) Claude 를 말하지 않되, Claude 가 답하므로 이 말풍선에는 단추를 내지 않는다
-      return owner ? { ...state, content: ESCALATED_NOTICE, source: "claude" } : { ...state, escalationClosed: true };
+      // 주인 여부와 무관하게 같은 안내 · 출처(방문자의 질문도 Claude 로 넘어간다). 단추는 ChatPanel 이 주인에게만 낸다
+      return { ...state, content: ESCALATED_NOTICE, source: "claude" };
     case "truncated":   // Claude 의 답이 온 뒤에만 · 한 번만
       return state.source && state.answering && !state.content.endsWith(TRUNCATED_SUFFIX)
         ? { ...state, content: state.content + TRUNCATED_SUFFIX } : state;
