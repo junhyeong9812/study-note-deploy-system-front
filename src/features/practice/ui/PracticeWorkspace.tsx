@@ -1,6 +1,6 @@
 "use client";
-/** 작업 화면 — 문제 글 · 파일 트리 · 편집기(명세 ⑭ §24 "자리"). 계약: `TESTING-practice.md` "작업 화면".
- *  방문자는 읽기만 하고, `/api/owner` 가 참일 때만 편집 · 파일 조작 · 임시 저장이 선다. */
+/** 작업 화면 — 문제 글 · 파일 트리 · 편집기 · 제출과 결과(명세 ⑭ §24 "자리"). 계약: `TESTING-practice.md` "작업 화면".
+ *  방문자는 읽기만 하고, `/api/owner` 가 참일 때만 편집 · 파일 조작 · 임시 저장 · 제출이 선다. */
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Markdown from "@/features/wiki/ui/Markdown";
@@ -8,7 +8,11 @@ import { browserPracticeApi } from "@/features/practice/lib/browserPracticeApi";
 import { bundleRejectionText, createFile, deletePath, renamePath, writeFile, type BundleChange } from "@/features/practice/lib/fileBundle";
 import { openDraft, saveDraft, type DraftNotice } from "@/features/practice/lib/draftStorage";
 import { topicPathOf } from "@/features/practice/lib/practicePaths";
-import type { PracticeApiResponse, PracticeFile, ProblemData } from "@/features/practice/lib/practiceContract";
+import {
+  notJudgedText, runSubmissionEffect, startSubmission, submissionTransition,
+  type SubmissionEffect, type SubmissionEvent, type SubmissionNotice, type SubmissionState,
+} from "@/features/practice/lib/submissionFlow";
+import type { PracticeApiResponse, PracticeFile, ProblemData, SubmissionResultData, Verdict } from "@/features/practice/lib/practiceContract";
 import CodeEditor from "./CodeEditor";
 import styles from "./PracticeWorkspace.module.css";
 
@@ -34,6 +38,14 @@ const DRAFT_NOTICE_TEXT: Record<DraftNotice, string> = {
   problem_changed: "문제가 바뀌었습니다 — 쓰던 것을 그대로 두었습니다. 시작 코드와 다를 수 있습니다.",
 };
 const SAVE_FAILED_TEXT = "임시 저장에 실패했습니다 — 쓰던 것은 이 화면에 남아 있지만 브라우저에 저장되지 않았습니다.";
+const SUBMITTING_TEXT = "채점 중…(길면 1분 반)";
+const OWNER_REVOKED_TEXT = "주인으로 확인되지 않아 읽기 전용으로 바꿨습니다.";
+
+/** 판정의 이름 — 결과 영역의 제목. backend 의 코드명(`memory_exceeded` 등)은 화면에 내지 않는다 */
+const VERDICT_LABEL: Record<Verdict, string> = {
+  passed: "통과", failed: "실패", incomplete: "테스트가 끝까지 돌지 않았습니다", timeout: "시간 초과",
+  memory_exceeded: "메모리 초과", rejected: "러너가 제출을 거절했습니다",
+};
 
 function browserStorage(): Storage | null {
   try { return window.localStorage; } catch { return null; }
@@ -91,16 +103,47 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
   /** 어긴 조작의 까닭 — 같은 까닭이 또 나도 다시 그리게(편집기의 글을 앞의 것으로 되돌린다) 매번 새 값 */
   const [rejection, setRejection] = useState<{ text: string; count: number } | null>(null);
   const [draftNotice, setDraftNotice] = useState<DraftNotice | null>(null);
+  /** 임시 저장을 연 문제 — 연 뒤에야 주인의 편집 · 제출이 선다(그 전에 쓴 글이 저장된 묶음에 덮이지 않게) */
+  const [draftOpenedFor, setDraftOpenedFor] = useState<ProblemData | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
 
+  // ---- 제출: `submissionFlow` 의 상태 전이를 그린다(퀴즈와 같은 꼴) ----
+  const [submission, setSubmission] = useState<SubmissionState>(startSubmission);
+  const submissionRef = useRef(submission);
+  /** 지금 흐름의 표 — 문제가 바뀌거나 화면이 사라지면 바뀌어, 그 전에 나간 제출의 답을 버린다 */
+  const submissionFlowRef = useRef<object | null>(null);
+
+  // 아래 두 함수는 ref 와 setState 만 쓴다 — 어느 그리기의 것을 불러도 같게 돈다
+  function runSubmissionEffects(flow: object, effects: SubmissionEffect[]) {
+    for (const effect of effects) {
+      void runSubmissionEffect(effect, browserPracticeApi).then((event) => {
+        if (submissionFlowRef.current === flow) dispatchSubmissionInFlow(flow, event);
+      });
+    }
+  }
+
+  function dispatchSubmissionInFlow(flow: object, event: SubmissionEvent) {
+    const step = submissionTransition(submissionRef.current, event);
+    submissionRef.current = step.state;
+    setSubmission(step.state);
+    runSubmissionEffects(flow, step.effects);
+  }
+
   const problem = load.kind === "ready" ? load.problem : null;
-  const tests = owner && problem?.tests ? problem.tests : [];
+  /** 주인으로 확인됐고 그 문제의 임시 저장을 열었으며, 제출이 owner_only 로 거절되지 않았다 — 거절되면 이 화면에서는 방문자로 되돌아간다 */
+  const isOwner = owner && problem !== null && draftOpenedFor === problem && !submission.ownerRevoked;
+  const tests = isOwner && problem?.tests ? problem.tests : [];
 
   // 문제와 주인 여부를 함께 묻는다 — 문제가 바뀌거나 화면이 사라진 뒤의 답은 버린다
   useEffect(() => {
     let current = true;
     setLoad({ kind: "loading" });
     setOwner(false);
+    // 제출의 흐름도 문제마다 새로 — 앞 문제의 결과 · 늦게 온 답이 이 문제에 붙지 않게
+    const flow = {};
+    submissionFlowRef.current = flow;
+    submissionRef.current = startSubmission();
+    setSubmission(submissionRef.current);
     browserPracticeApi.loadProblem(problemPath).then(
       (response) => {
         if (!current) return;
@@ -116,7 +159,10 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
       () => { if (current) setLoad({ kind: "failed" }); },
     );
     browserPracticeApi.checkOwner().then((isOwner) => { if (current) setOwner(isOwner); });
-    return () => { current = false; };
+    return () => {
+      current = false;
+      if (submissionFlowRef.current === flow) submissionFlowRef.current = null;
+    };
   }, [problemPath]);
 
   // 주인으로 확인된 뒤에만 임시 저장을 연다 — 그 전과 방문자에게는 시작 코드
@@ -125,6 +171,7 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
     const opening = openDraft(browserStorage(), problem);
     setFiles(opening.files);
     setDraftNotice(opening.notice);
+    setDraftOpenedFor(problem);
     // 방문자로 보던 파일이 저장된 묶음에도 있으면 그대로, 없으면 첫 파일
     const keep = (previous: { kind: string; path: string } | null) =>
       previous?.kind === "file" && opening.files.some((file) => file.path === previous.path);
@@ -170,7 +217,7 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
   if (load.kind !== "ready") return <WorkspaceFallback problemPath={problemPath} load={load} />;
   const readyProblem = load.problem;
 
-  const editable = owner && openFile?.kind === "file";
+  const editable = isOwner && openFile?.kind === "file";
   const openContent = openFile === null ? null
     : (openFile.kind === "test" ? tests : files).find((file) => file.path === openFile.path)?.content ?? null;
 
@@ -223,6 +270,14 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
     setSelection(first === undefined ? null : { kind: "file", path: first });
   };
 
+  /** 일하던 파일만 낸다 — 테스트 파일은 묶음에 없다(`fileBundle` 이 테스트 경로를 받지 않는다) */
+  const submitFiles = () => {
+    flushSave();
+    const flow = submissionFlowRef.current;
+    if (flow !== null) dispatchSubmissionInFlow(flow, { type: "submit_requested", body: { path: readyProblem.path, files } });
+  };
+  const submitting = submission.phase === "submitting";
+
   const isSelected = (kind: NonNullable<Selection>["kind"], path: string) => selection?.kind === kind && selection.path === path;
 
   return (
@@ -236,7 +291,7 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
       <div className={styles.tree}>
         <section aria-label="파일" className={styles.panel}>
           <h2 className={styles.panelTitle}>파일</h2>
-          {owner && (
+          {isOwner && (
             <div className={styles.actions}>
               <button type="button" className={styles.action} onClick={createNewFile}>새 파일</button>
               <button type="button" className={styles.action} onClick={renameSelected} disabled={selection === null || selection.kind === "test"}>이름 바꾸기</button>
@@ -284,10 +339,11 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
         )}
       </div>
 
-      <section aria-label="편집기" className={styles.editor}>
+      <div className={styles.editor}>
+      <section aria-label="편집기" className={styles.editorPanel}>
         {rejection && <p role="alert" className={styles.notice}>{rejection.text}</p>}
-        {owner && draftNotice && <p role="alert" className={styles.notice}>{DRAFT_NOTICE_TEXT[draftNotice]}</p>}
-        {owner && saveFailed && <p role="alert" className={styles.notice}>{SAVE_FAILED_TEXT}</p>}
+        {isOwner && draftNotice && <p role="alert" className={styles.notice}>{DRAFT_NOTICE_TEXT[draftNotice]}</p>}
+        {isOwner && saveFailed && <p role="alert" className={styles.notice}>{SAVE_FAILED_TEXT}</p>}
         {openFile !== null && openContent !== null
           ? (
             <>
@@ -302,7 +358,61 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
           )
           : <p className={styles.quiet}>열린 파일이 없습니다 — 파일 목록에서 고르거나 새 파일을 만드세요.</p>}
       </section>
+
+      {submission.ownerRevoked && <p role="alert" className={styles.notice}>{OWNER_REVOKED_TEXT}</p>}
+      {isOwner && (
+        <div className={styles.submitBar}>
+          <button type="button" className={styles.submit} onClick={submitFiles} disabled={submitting}>제출</button>
+          {submitting && <p role="status" className={styles.quiet}>{SUBMITTING_TEXT}</p>}
+        </div>
+      )}
+      {submission.notice !== null && <NotJudgedNotice notice={submission.notice} />}
+      {submission.result !== null && <SubmissionResult result={submission.result} />}
+      </div>
     </div>
+  );
+}
+
+/** 판정이 나지 않은 것(한도 · 시간 초과 · 러너 오류 등) — "실패"가 아니라 알림. 앞선 결과는 그대로 둔다 */
+function NotJudgedNotice({ notice }: { notice: SubmissionNotice }) {
+  return (
+    <p role="alert" className={styles.notice}>
+      {notJudgedText(notice.reason)}
+      {notice.reason === "invalid_submission" && notice.detail !== null && <>{" "}<span className={styles.detail}>{notice.detail}</span></>}
+    </p>
+  );
+}
+
+/** 채점 결과 — 러너에서 온 글(테스트 이름 · 메시지 · 출력 · 까닭 · 경로)은 모두 React 의 글자로만 그린다(HTML · 마크다운으로 해석하지 않는다) */
+function SubmissionResult({ result }: { result: SubmissionResultData }) {
+  const passedCount = result.tests.filter((test) => test.outcome === "passed").length;
+  return (
+    <section aria-label="채점 결과" className={styles.result}>
+      <div className={styles.resultHead}>
+        <h2 className={styles.verdict} data-passed={result.status === "passed" ? "true" : undefined}>{VERDICT_LABEL[result.status]}</h2>
+        {result.tests.length > 0 && <p>통과 {passedCount} / {result.tests.length}</p>}
+        <p className={styles.quiet}>걸린 시간 {(result.duration_ms / 1000).toFixed(1)}초</p>
+      </div>
+      {result.reason !== null && <p className={styles.resultLine}>까닭: {result.reason}</p>}
+      {result.tests.length > 0 && (
+        <ul aria-label="테스트마다" className={styles.testList}>
+          {result.tests.map((test, index) => (
+            <li key={`${index}:${test.name}`} className={styles.testItem}>
+              <span className={styles.outcome} data-passed={test.outcome === "passed" ? "true" : undefined}>
+                {test.outcome === "passed" ? "통과" : "실패"}
+              </span>{" "}
+              <code className={styles.testName}>{test.name}</code>
+              {test.message !== null && <pre className={styles.message}>{test.message}</pre>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {result.overwritten_paths.length > 0 && <p className={styles.resultLine}>테스트가 덮어쓴 경로: {result.overwritten_paths.join(", ")}</p>}
+      {result.rejected_paths.length > 0 && <p className={styles.resultLine}>러너가 받지 않은 경로: {result.rejected_paths.join(", ")}</p>}
+      {result.output_truncated && <p className={styles.quiet}>출력이 길어 끝부분만 보입니다.</p>}
+      {result.output !== "" && <pre className={styles.output}>{result.output}</pre>}
+      {!result.recorded && <p className={styles.quiet}>기록에는 남지 않았습니다.</p>}
+    </section>
   );
 }
 

@@ -65,3 +65,39 @@
   .tree { overflow: visible; }
   .editorBox { flex: none; height: 70vh; height: 70dvh; }
 }
+
+/* ---- 편집기 칸: 편집기 → 제출 → 알림 → 결과. 넓은 화면에서는 편집기가 남는 높이를, 결과는 칸의 절반까지 안에서 스크롤 ---- */
+.editorPanel { flex: 1 1 0; min-height: 12rem; display: flex; flex-direction: column; gap: var(--space-2); }
+.submitBar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.submit {
+  border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--accent); color: var(--bg); cursor: pointer;
+  padding: var(--space-1) var(--space-4); font-size: var(--text-sm); font-weight: 700;
+}
+.submit:disabled { cursor: default; background: var(--bg); color: var(--muted); border-color: var(--line); }
+.detail { display: block; margin-top: var(--space-1); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--text-xs); overflow-wrap: anywhere; white-space: pre-wrap; }
+
+.result {
+  flex: 0 1 auto; max-height: 50%; overflow-y: auto;
+  display: flex; flex-direction: column; gap: var(--space-2);
+  border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-3);
+  font-size: var(--text-sm);
+}
+.resultHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); }
+.verdict { font-size: var(--text-md); font-weight: 700; padding-left: var(--space-2); border-left: 4px solid var(--fg); }
+.verdict[data-passed="true"] { border-left-color: var(--accent); }
+.resultLine { overflow-wrap: anywhere; }
+.testList { list-style: none; display: flex; flex-direction: column; gap: var(--space-1); }
+.testItem { overflow-wrap: anywhere; }
+.outcome { display: inline-block; min-width: 2.5em; font-weight: 700; font-size: var(--text-xs); }
+.outcome[data-passed="true"] { color: var(--accent); }
+.testName { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--text-xs); }
+.message, .output {
+  margin: var(--space-1) 0 0; padding: var(--space-2); border-radius: var(--radius-sm); background: var(--code-bg); color: var(--fg);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--text-xs);
+  white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%;
+}
+
+@media (max-width: 1199px) {
+  .editorPanel { flex: none; }
+  .result { max-height: none; overflow: visible; }
+}
