@@ -3,13 +3,15 @@ import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { EditorView } from "@codemirror/view";
-import { undo } from "@codemirror/commands";
+import { isolateHistory, redo, undo } from "@codemirror/commands";
 import CodeEditor from "./CodeEditor";
 
 /*
  * 편집기를 실제 CodeMirror 로(jsdom 에서 도는 만큼) — 계약: TESTING-practice.md "편집기".
- * - 밖에서 준 값(파일을 바꿈 · 임시 저장을 엶 · 시작 코드로 되돌리기 · 이 제출을 편집기로)으로 글을 바꾸는 것은 되돌리기 이력에 넣지 않고
- *   onChange 를 부르지 않는다 — 여는 순간의 첫 Ctrl+Z 가 임시 저장을 시작 코드로 덮지 않게.
+ * - 밖에서 준 값(파일을 바꿈 · 임시 저장을 엶 · 시작 코드로 되돌리기 · 이 제출을 편집기로 · 받지 않은 편집을 받은 글로 되돌림)으로
+ *   글이 바뀌면 되돌리기 이력은 거기서 끊긴다 — 그 뒤의 되돌리기는 밖의 값까지만 가고, 밖의 값 앞의 사람의 편집은 어떤 꼴로도
+ *   (전체든 조각이든) 돌아오지 않는다. 밖의 값 뒤의 사람의 편집은 평소처럼 되돌려지고 다시 해진다. onChange 는 부르지 않는다.
+ *   밖의 값이 지금 글과 같으면 아무것도 하지 않는다(이력도 끊지 않는다 — 부모는 사람이 칠 때마다 같은 값을 다시 내려 준다).
  * - 주인의 편집 가능한 편집기에만 키보드로 나가는 법의 글이 aria-describedby 로 이어져 있다.
  * jsdom 에는 배치(크기 · 좌표)가 없다 — 키 입력 · 커서 · 그리기는 보지 않고, 편집기 뷰에 직접 `undo` 를 부르고 사람의 편집을 dispatch 로 낸다.
  */
@@ -128,5 +130,187 @@ describe("편집기(실제 CodeMirror) — 키보드로 나가는 법", () => {
 
     rerender({ readOnly: false });
     await waitFor(() => expect(screen.getByRole("textbox", { name: "solution.py" })).toHaveAccessibleDescription(KEYBOARD_EXIT_TEXT));
+  });
+});
+
+/** 사람의 편집 하나 — 앞뒤 편집과 묶이지 않게 이력의 한 칸으로 떼어 낸다(되돌리기 한 번 = 이 편집 하나) */
+function humanEdit(editorView: EditorView, changes: { from: number; to?: number; insert?: string }) {
+  editorView.dispatch({ changes, userEvent: "input", annotations: isolateHistory.of("full") });
+}
+
+/** 사람의 편집 뒤 부모가 하는 일 — onChange 로 받은 글을 value 로 다시 내려 준다(같은 값) */
+function echoLastChange(onChange: ReturnType<typeof vi.fn>, rerender: (next: Partial<EditorProps>) => void) {
+  const lastCall = onChange.mock.calls.at(-1);
+  if (lastCall === undefined) throw new Error("사람의 편집이 onChange 로 알려지지 않았다");
+  rerender({ value: lastCall[0] as string });
+}
+
+const ORIGINAL_TEXT = "abcdefghij";
+const EXTERNAL_TEXT = "0123456789";
+
+describe("편집기(실제 CodeMirror) — 밖의 값으로 바뀌면 되돌리기 이력은 거기서 끊긴다", () => {
+  it("사람이 앞 조각을 지운 뒤 밖의 값으로 바뀌면, 되돌리기는 지운 조각을 밖의 값 속에 끼워 넣지 않는다 — 글은 밖의 값 그대로 · onChange 없음", async () => {
+    const onChange = vi.fn();
+    const { container, rerender } = renderEditor({ label: "solution.py", value: ORIGINAL_TEXT, readOnly: false, onChange });
+    const editorView = await editorViewOf(container);
+
+    humanEdit(editorView, { from: 3, to: 6 });   // "def" 를 지운다
+    expect(onChange).toHaveBeenLastCalledWith("abcghij");
+    echoLastChange(onChange, rerender);
+    rerender({ value: EXTERNAL_TEXT });            // 이 제출을 편집기로 · 시작 코드로 되돌리기 등
+    expect(textOf(editorView)).toBe(EXTERNAL_TEXT);
+    onChange.mockClear();
+
+    undo(editorView);
+    expect(textOf(editorView), "되돌리기가 밖의 값 앞의 사람의 편집(지운 조각)을 밖의 값 속에 되살렸다").toBe(EXTERNAL_TEXT);
+    expect(onChange, "되돌리기가 밖의 값을 거슬러 onChange 를 불렀다").not.toHaveBeenCalled();
+  });
+
+  it("사람이 끝에 넣고 가운데를 지운 뒤 밖의 값으로 바뀌면, 되돌리기를 다섯 번 해도 밖의 값 그대로다", async () => {
+    const onChange = vi.fn();
+    const { container, rerender } = renderEditor({ label: "solution.py", value: ORIGINAL_TEXT, readOnly: false, onChange });
+    const editorView = await editorViewOf(container);
+
+    humanEdit(editorView, { from: editorView.state.doc.length, insert: "XYZ" });
+    echoLastChange(onChange, rerender);
+    humanEdit(editorView, { from: 4, to: 7 });
+    echoLastChange(onChange, rerender);
+    expect(textOf(editorView)).toBe("abcdhijXYZ");
+    rerender({ value: EXTERNAL_TEXT });
+    onChange.mockClear();
+
+    for (let round = 1; round <= 5; round++) {
+      undo(editorView);
+      expect(textOf(editorView), `${round}번째 되돌리기가 밖의 값 앞으로 갔다`).toBe(EXTERNAL_TEXT);
+    }
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("밖의 값 뒤의 사람의 편집 둘은 되돌리기 둘로 밖의 값까지 돌아가고, 다시 하기 둘로 돌아온다 — 더 되돌려도 밖의 값 앞으로는 가지 않는다", async () => {
+    const onChange = vi.fn();
+    const { container, rerender } = renderEditor({ label: "solution.py", value: ORIGINAL_TEXT, readOnly: false, onChange });
+    const editorView = await editorViewOf(container);
+    humanEdit(editorView, { from: 0, to: 2 });     // 밖의 값 앞의 사람의 편집
+    echoLastChange(onChange, rerender);
+
+    rerender({ value: EXTERNAL_TEXT });
+    humanEdit(editorView, { from: EXTERNAL_TEXT.length, insert: "A" });
+    expect(onChange).toHaveBeenLastCalledWith(`${EXTERNAL_TEXT}A`);
+    echoLastChange(onChange, rerender);
+    humanEdit(editorView, { from: 0, insert: "B" });
+    expect(onChange).toHaveBeenLastCalledWith(`B${EXTERNAL_TEXT}A`);
+    echoLastChange(onChange, rerender);
+
+    undo(editorView);
+    expect(textOf(editorView)).toBe(`${EXTERNAL_TEXT}A`);
+    expect(onChange).toHaveBeenLastCalledWith(`${EXTERNAL_TEXT}A`);
+    echoLastChange(onChange, rerender);
+    undo(editorView);
+    expect(textOf(editorView)).toBe(EXTERNAL_TEXT);
+    expect(onChange).toHaveBeenLastCalledWith(EXTERNAL_TEXT);
+    echoLastChange(onChange, rerender);
+
+    redo(editorView);
+    expect(textOf(editorView), "다시 하기가 첫 편집을 돌려놓지 않았다").toBe(`${EXTERNAL_TEXT}A`);
+    expect(onChange).toHaveBeenLastCalledWith(`${EXTERNAL_TEXT}A`);
+    echoLastChange(onChange, rerender);
+    redo(editorView);
+    expect(textOf(editorView), "다시 하기가 둘째 편집을 돌려놓지 않았다").toBe(`B${EXTERNAL_TEXT}A`);
+    expect(onChange).toHaveBeenLastCalledWith(`B${EXTERNAL_TEXT}A`);
+    echoLastChange(onChange, rerender);
+
+    undo(editorView);
+    undo(editorView);
+    expect(textOf(editorView)).toBe(EXTERNAL_TEXT);
+    echoLastChange(onChange, rerender);
+    onChange.mockClear();
+    undo(editorView);
+    expect(textOf(editorView), "되돌리기가 밖의 값 앞(사람이 지운 앞 두 글자)으로 갔다").toBe(EXTERNAL_TEXT);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("부모가 사람이 친 글을 같은 값으로 다시 내려 주는 것은 이력을 끊지 않는다 — 편집 둘을 되돌리기 둘로 처음 글까지", async () => {
+    const onChange = vi.fn();
+    const { container, rerender } = renderEditor({ label: "solution.py", value: ORIGINAL_TEXT, readOnly: false, onChange });
+    const editorView = await editorViewOf(container);
+
+    humanEdit(editorView, { from: ORIGINAL_TEXT.length, insert: "1" });
+    echoLastChange(onChange, rerender);
+    humanEdit(editorView, { from: 0, to: 1 });
+    echoLastChange(onChange, rerender);
+    expect(textOf(editorView)).toBe("bcdefghij1");
+
+    undo(editorView);
+    expect(textOf(editorView), "같은 값을 다시 내려 준 것이 이력을 끊었다(첫 되돌리기)").toBe("abcdefghij1");
+    echoLastChange(onChange, rerender);
+    undo(editorView);
+    expect(textOf(editorView), "같은 값을 다시 내려 준 것이 이력을 끊었다(둘째 되돌리기)").toBe(ORIGINAL_TEXT);
+    expect(onChange).toHaveBeenLastCalledWith(ORIGINAL_TEXT);
+  });
+
+  it("긴 글의 끝에 커서 · 선택이 있을 때 짧은 밖의 값으로 바뀌어도 예외 없이 그려지고, 선택은 글의 길이 안에 있다", async () => {
+    const longText = "x = 1\n".repeat(200);
+    const onChange = vi.fn();
+    const { container, rerender } = renderEditor({ label: "solution.py", value: longText, readOnly: false, onChange });
+    const editorView = await editorViewOf(container);
+    editorView.dispatch({ selection: { anchor: 100, head: longText.length } });
+
+    const shortText = "y = 2\n";
+    expect(() => rerender({ value: shortText })).not.toThrow();
+    expect(textOf(editorView)).toBe(shortText);
+    for (const range of editorView.state.selection.ranges) {
+      expect(range.from, "선택이 글 밖에 남았다").toBeGreaterThanOrEqual(0);
+      expect(range.to, "선택이 글 밖에 남았다").toBeLessThanOrEqual(shortText.length);
+    }
+    expect(screen.getByRole("textbox", { name: "solution.py" })).toHaveTextContent("y = 2");
+
+    // 커서만(빈 선택) 있을 때도
+    rerender({ value: longText });
+    editorView.dispatch({ selection: { anchor: longText.length } });
+    expect(() => rerender({ value: shortText })).not.toThrow();
+    expect(editorView.state.selection.main.head).toBeLessThanOrEqual(shortText.length);
+    humanEdit(editorView, { from: editorView.state.selection.main.head, insert: "#" });
+    expect(onChange).toHaveBeenLastCalledWith(expect.stringContaining("#"));
+  });
+
+  it("밖의 값으로 바뀐 뒤에도 사람의 편집은 onChange 로 알려지고, 읽기 전용 전환 · 나가는 법의 글 · 파일 바꿈이 그대로 돈다", async () => {
+    const onChange = vi.fn();
+    const { container, rerender } = renderEditor({ label: "solution.py", value: STARTER_TEXT, readOnly: false, onChange });
+    const editorView = await editorViewOf(container);
+    humanEdit(editorView, { from: 0, insert: "# 앞\n" });
+    echoLastChange(onChange, rerender);
+
+    // 밖의 값과 읽기 전용이 함께 바뀐다(주인 판정이 거둬짐 등)
+    rerender({ value: DRAFT_TEXT, readOnly: true });
+    expect(textOf(editorView)).toBe(DRAFT_TEXT);
+    expect(editorView.state.readOnly, "밖의 값으로 바뀐 뒤 읽기 전용을 따르지 않는다").toBe(true);
+    expect(screen.getByRole("textbox", { name: "solution.py" })).not.toHaveAccessibleDescription(KEYBOARD_EXIT_TEXT);
+
+    rerender({ readOnly: false });
+    expect(editorView.state.readOnly).toBe(false);
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "solution.py" })).toHaveAccessibleDescription(KEYBOARD_EXIT_TEXT));
+
+    // 읽기 전용이 아닌 채로 밖의 값만 바뀐다
+    rerender({ value: STARTER_TEXT });
+    expect(editorView.state.readOnly, "밖의 값으로 바뀌며 읽기 전용이 틀어졌다").toBe(false);
+    expect(screen.getByRole("textbox", { name: "solution.py" })).toHaveAccessibleDescription(KEYBOARD_EXIT_TEXT);
+    onChange.mockClear();
+    humanEdit(editorView, { from: STARTER_TEXT.length, insert: "# 뒤\n" });
+    expect(onChange, "밖의 값으로 바뀐 뒤 사람의 편집이 알려지지 않았다").toHaveBeenLastCalledWith(`${STARTER_TEXT}# 뒤\n`);
+    echoLastChange(onChange, rerender);
+
+    rerender({ readOnly: true });
+    expect(editorView.state.readOnly, "밖의 값으로 바뀐 뒤 읽기 전용으로 바꾸지 못했다").toBe(true);
+    rerender({ readOnly: false });
+
+    rerender({ label: "pkg/util.py", value: "HELPER = 1\n" });
+    expect(screen.getByRole("textbox", { name: "pkg/util.py" })).toBeInTheDocument();
+    expect(editorView.state.readOnly).toBe(false);
+    onChange.mockClear();
+    undo(editorView);
+    expect(textOf(editorView)).toBe("HELPER = 1\n");
+    expect(onChange).not.toHaveBeenCalled();
+    humanEdit(editorView, { from: 0, insert: "# 새 파일\n" });
+    expect(onChange).toHaveBeenLastCalledWith("# 새 파일\nHELPER = 1\n");
   });
 });

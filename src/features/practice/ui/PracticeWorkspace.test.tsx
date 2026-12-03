@@ -1049,3 +1049,71 @@ describe("작업 화면 — 늦춘 저장(250ms)을 떠날 때 · 제출할 때 
     expect(callsOf("submissions")).toHaveLength(2);
   });
 });
+
+describe("제출 기록 — 늦게 온 답", () => {
+  it("기록 요청 둘이 겹치면 늦게 보낸 요청의 답만 그린다 — 먼저 보낸 요청의 옛 목록이 뒤늦게 와도 새 줄이 그대로 보인다", async () => {
+    const firstHistory = deferred<Response>();
+    const { user, callsOf } = renderWorkspace({
+      owner: [ownerYes()], problem: [ok(problemData())], submit: [ok(verdictResult("passed"))],
+      submissions: [() => firstHistory.promise, historyWith(submissionSummary(LATER_SUBMISSION_ID, "passed", 3, 3, 2500))],
+    });
+    await user.click(await ownerReady());   // 첫 기록 요청은 아직 답하지 않았다
+    await findRegion("채점 결과");
+    await waitFor(() => expect(callsOf("submissions")).toHaveLength(2));
+    const rows = await within(region("제출 기록")).findAllByRole("button");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent("통과 3 / 3");
+
+    firstHistory.resolve(emptyHistory());     // 먼저 보낸 요청이 옛(빈) 목록으로 뒤늦게 답한다
+    await settle();
+    const rowsAfter = within(region("제출 기록")).queryAllByRole("button");
+    expect(rowsAfter, "먼저 보낸 기록 요청의 늦은 답이 새 목록을 덮었다").toHaveLength(1);
+    expect(rowsAfter[0]).toHaveTextContent("통과 3 / 3");
+  });
+
+  type User = ReturnType<typeof userEvent.setup>;
+  const REVOKE_CASES: ReadonlyArray<[string, () => PracticeRouteScript, (user: User, revokeHistory: (reply: Response) => void) => Promise<void>]> = [
+    [
+      "기록 목록",
+      () => ({}),
+      async (_user, revokeHistory) => { revokeHistory(ownerOnly()); },
+    ],
+    [
+      "지난 제출 한 건",
+      () => ({ submission: [ownerOnly()] }),
+      async (user, revokeHistory) => {
+        revokeHistory(historyWith(submissionSummary(LATER_SUBMISSION_ID, "failed", 1, 3)));
+        await user.click((await within(await historyLoaded()).findAllByRole("button"))[0]);
+      },
+    ],
+    [
+      "모범 답안",
+      () => ({ solution: [ownerOnly()] }),
+      async (user, revokeHistory) => {
+        revokeHistory(emptyHistory());
+        await historyLoaded();
+        await user.click(button(TEXT.showSolution));
+      },
+    ],
+  ];
+
+  it.each(REVOKE_CASES)("%s 에서 owner_only 를 받아 권한이 거둬진 뒤 이미 보낸 제출의 판정이 와도 기록을 다시 부르지 않는다", async (_label, moreRoutes, revoke) => {
+    const firstHistory = deferred<Response>();
+    const answer = deferred<Response>();
+    const { user, callsOf } = renderWorkspace({
+      owner: [ownerYes()], problem: [ok(problemData())], submissions: [() => firstHistory.promise],
+      submit: [() => answer.promise], ...moreRoutes(),
+    });
+    await user.click(await ownerReady());
+    await screen.findByText(TEXT.submitting);
+    await revoke(user, (reply) => firstHistory.resolve(reply));
+    await expectAlert(TEXT.ownerRevoked);
+    const historyCallsAfterRevoke = callsOf("submissions").length;
+    expect(historyCallsAfterRevoke).toBe(1);
+
+    answer.resolve(ok(verdictResult("passed")));
+    await settle();
+    await settle();
+    expect(callsOf("submissions"), "권한이 거둬진 뒤 판정이 왔다고 기록을 다시 불렀다").toHaveLength(historyCallsAfterRevoke);
+  });
+});
