@@ -18,7 +18,8 @@ import ChatPanel from "./ChatPanel";
  *   503 `escalate_failed`("Claude 도 응답하지 못했어요.") → 자동 넘김과 같은 문구 · 꼬리표 없음 · 단추의 규칙도 같다.
  *   `escalate_unavailable` · `owner_only` · 그 밖은 지금 그대로. 응답이 JSON 이 아니면 "Claude 응답에 실패했습니다."로 끝난다("묻는 중"에 남지 않는다 · 입력이 다시 열린다).
  * - 이력: `source` 가 정확히 "claude" 인 항목만 꼬리표(새로 고친 뒤에도). 다른 값 · 문자열이 아닌 값 · 칸 없음은 꼬리표 없음.
- * - 방문자(주인이 아님): 와서는 안 되는 `escalated` · `claude_*` 가 와도 DOM 에 "claude" 라는 글자가 없다(2c 그대로).
+ * - 방문자(주인이 아님): `escalated` 뒤의 답은 주인과 같이 꼬리표 Claude · 단추 없음(방문자 넘김 명세 2026-12-03 불변식 10 으로 바뀜).
+ *   `claude_*` 거절은 일반 실패 문구 — DOM 에 "claude" 라는 글자가 없다(2c 그대로).
  */
 
 const DOC_PATH = "cs/os/process/2-summary.md";
@@ -170,9 +171,20 @@ describe("자동 넘김 — 주인", () => {
   });
 });
 
-describe("자동 넘김 — 방문자(와서는 안 되는 것이 와도)", () => {
+describe("자동 넘김 — 방문자", () => {
+  // 방문자 넘김(명세 2026-12-03 불변식 10)으로 바뀜: escalated 뒤의 답은 방문자에게도 꼬리표 Claude(전에는 DOM 에 claude 글자 없음)
+  it("escalated 뒤 답 → 꼬리표 Claude · 단추 없음", async () => {
+    routes.owner = [ownerAnswer(false)];
+    routes.chat = [sse(DOWN_THEN_CLAUDE)];
+    await renderPanel();
+    await ask("다시 물음");
+    await screen.findByText("자동으로 넘긴 답");
+    await settle();
+    expect(hasClaudeTag("자동으로 넘긴 답")).toBe(true);
+    expect(button()).toBeNull();
+  });
+
   it.each([
-    ["escalated 뒤 답", DOWN_THEN_CLAUDE, "자동으로 넘긴 답"],
     ["escalated 뒤 claude_limit", [["escalated", {}], ["error", { code: "claude_limit" }]] as [string, unknown][], GENERIC_FAILURE],
     ["claude_busy", [["error", { code: "claude_busy" }]] as [string, unknown][], GENERIC_FAILURE],
   ])("%s → DOM 에 claude 라는 글자가 없다", async (_label, events, shown) => {

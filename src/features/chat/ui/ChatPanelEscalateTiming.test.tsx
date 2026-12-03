@@ -10,13 +10,13 @@ import ChatPanel from "./ChatPanel";
  * ⑪ 5b 리뷰 루프 1 의 반영(명세 §23) — 주인 쪽에서 Claude 의 답이 로컬의 답처럼 보여 한도를 한 번 더 쓰게 하는 길 둘.
  * ① 이벤트를 **받는 순간**의 주인 여부로 해석한다(스트림을 시작할 때 잡아 두지 않는다):
  *    - 판정이 스트림 도중 참이 되고 그 뒤에 `escalated` 가 오면 → 안내 · 꼬리표 · 답 뒤에 단추 없음.
- *    - `escalated` 를 받은 순간 주인이 아니면(판정 전 · 실패 · 방문자) → Claude 를 말하지 않고(안내 · 꼬리표 없음)
- *      **그 말풍선에는 단추를 내지 않는다** — 판정이 뒤에 참으로 와도. 방문자의 DOM 에 `claude` 글자가 없다.
+ *    - `escalated` 를 받은 순간 주인이 아니어도(판정 전 · 실패 · 방문자) → 주인과 같은 안내 · 꼬리표(방문자 넘김 명세 2026-12-03 불변식 10 으로 바뀜)
+ *      · **그 말풍선에는 단추를 내지 않는다** — 판정이 뒤에 참으로 와도.
  *    - 판정 전에 물었고 로컬의 답이면 지금 그대로(판정이 참이 되면 단추). 꺼짐 문구도 받는 순간의 주인 여부로.
  * ② 넘김 뒤의 끊김: `escalated` 뒤 끝 표시 없이 닫히거나(소켓 끊김 · 그냥 닫힘) `claude_*` 가 아닌 오류로 끝나면 —
  *    답 글자가 왔으면 꼬리표가 남고 · 없었으면 꼬리표 없음 · 어느 쪽이든 단추 없음 ·
  *    글 끝에 "\n\n(연결이 끊겼어요 — 새로 고치면 Claude 의 답이 보일 수 있어요)"(주인에게만). 답 글자가 없었으면 글은
- *    "응답 생성에 실패했습니다. 잠시 후 다시 시도해주세요.\n\n(연결이 끊겼어요 — …)". 주인이 아니면 지금의 일반 문구 · `claude` 글자 없음.
+ *    "응답 생성에 실패했습니다. 잠시 후 다시 시도해주세요.\n\n(연결이 끊겼어요 — …)". 주인이 아니어도 같다(방문자 넘김 명세 2026-12-03 으로 바뀜 — 방문자의 답도 이력에 남는다).
  *    `claude_*` 거절은 지금 규칙 그대로. 그 뒤 새 질문의 말풍선은 깨끗하다.
  */
 
@@ -132,7 +132,8 @@ describe("① 이벤트를 받는 순간의 주인 여부", () => {
     ["판정이 뒤에 참으로 옴", true as const],
     ["판정이 실패함", "fail" as const],
     ["방문자", false as const],
-  ])("escalated 를 받은 순간 판정 전 — %s: 안내 · 꼬리표 없이 답만, 그 말풍선에는 단추가 없다", async (_label, verdict) => {
+  ])("escalated 를 받은 순간 판정 전 — %s: 주인과 같은 안내 · 꼬리표, 그 말풍선에는 단추가 없다", async (_label, verdict) => {
+    // 방문자 넘김(명세 2026-12-03 불변식 10)으로 바뀜: 전에는 안내 · 꼬리표 없이 답만 · DOM 에 claude 글자 없음
     const owner = deferredOwner();
     ownerReply = owner.reply;
     const stream = manualStream();
@@ -140,17 +141,17 @@ describe("① 이벤트를 받는 순간의 주인 여부", () => {
     await renderPanel();
     await ask("다시 물음");
     await stream.send("escalated");
-    expect(document.body.innerHTML).not.toMatch(/claude/i);
+    expect(screen.getByText(new RegExp(`^${ESCALATED_NOTICE}`))).toBeVisible();
+    expect(hasClaudeTag(new RegExp(`^${ESCALATED_NOTICE}`))).toBe(true);
     await stream.send("token", { text: "넘김의 답" });
     await stream.send("done");
     await settle();
     await owner.answer(verdict);
     await settle();
     expect(screen.getByText("넘김의 답")).toBeVisible();
-    expect(hasClaudeTag("넘김의 답")).toBe(false);
+    expect(hasClaudeTag("넘김의 답")).toBe(true);
     expect(button()).toBeNull();
     expect(escalateCalls()).toEqual([]);
-    if (verdict !== true) expect(document.body.innerHTML).not.toMatch(/claude/i);
   });
 
   it("판정 전에 물었고 로컬의 답이면 지금 그대로 — 판정이 참이 되면 단추가 뜬다", async () => {
@@ -247,7 +248,8 @@ describe("② 넘김 뒤의 끊김 — 주인", () => {
 });
 
 describe("② 넘김 뒤의 끊김 — 주인이 아님", () => {
-  it("방문자에게는 지금의 일반 문구 · claude 글자 없음 · 단추 없음", async () => {
+  // 방문자 넘김(명세 2026-12-03 불변식 10 · 11)으로 바뀜: 전에는 일반 문구 · claude 글자 없음. 이제 넘어간 방문자의 말풍선은 주인과 같다
+  it("방문자도 주인과 같다 — 꼬리표가 남고 · 끝에 끊김 한 줄 · 단추 없음", async () => {
     ownerReply = () => backendResponse(200, { success: true, data: { owner: false } });
     const stream = manualStream();
     chatReplies = [stream.response];
@@ -257,9 +259,8 @@ describe("② 넘김 뒤의 끊김 — 주인이 아님", () => {
     await stream.send("token", { text: "부분 답" });
     await stream.cut();
     await settle();
-    expect(lastBubbleText(/^부분 답/)).toBe(`부분 답\n\n${GENERIC_FAILURE}`);
-    expect(document.body.innerHTML).not.toMatch(/claude/i);
-    expect(document.body.textContent).not.toContain("연결이 끊겼어요");
+    expect(lastBubbleText(/^부분 답/)).toBe(`부분 답\n\n${CUT_LINE}`);
+    expect(hasClaudeTag(/^부분 답/)).toBe(true);
     expect(button()).toBeNull();
   });
 });
