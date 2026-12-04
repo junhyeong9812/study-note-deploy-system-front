@@ -1,7 +1,7 @@
 /** 작업 화면의 제출 쪽 그림 — 채점 결과 · 제출 기록 · 지난 제출 · 모범 답안(계약: `TESTING-practice.md` 7 · 8절).
  *  상태와 부르기는 `PracticeWorkspace` 가 들고, 여기는 받은 것을 그리기만 한다.
  *  러너 · backend 에서 온 글(테스트 이름 · 메시지 · 출력 · 까닭 · 경로 · 파일 내용)은 모두 React 의 글자로만 그린다(HTML · 마크다운으로 해석하지 않는다). */
-import type { PracticeFile, SubmissionDetailData, SubmissionResultData, SubmissionSummary, Verdict } from "@/features/practice/lib/practiceContract";
+import type { PracticeFile, SubmissionDetailData, SubmissionResultData, SubmissionSummary, TestResult, Verdict } from "@/features/practice/lib/practiceContract";
 import styles from "./PracticeWorkspace.module.css";
 
 /** 판정의 이름 — 결과의 제목 · 기록의 글. backend 의 코드명(`memory_exceeded` 등)은 화면에 내지 않는다 */
@@ -18,9 +18,51 @@ function submittedAtText(submittedAt: string): string {
   return Number.isNaN(date.getTime()) ? submittedAt : date.toLocaleString("ko-KR", { dateStyle: "short", timeStyle: "short" });
 }
 
+type NumberedTest = { test: TestResult; index: number };
+
+/** 테스트를 이름의 처음 `::` 앞(빈 글자가 아닐 때)의 파일로 묶는다 — 묶음은 처음 나온 차례, 안은 받은 차례.
+ *  묶이지 않은 것은 받은 차례로 따로 둔다(받은 테스트는 어느 한쪽에 꼭 한 번 든다) */
+function groupByTestFile(tests: readonly TestResult[]) {
+  const groups = new Map<string, NumberedTest[]>();
+  const ungrouped: NumberedTest[] = [];
+  tests.forEach((test, index) => {
+    const separatorAt = test.name.indexOf("::");
+    if (separatorAt <= 0) {
+      ungrouped.push({ test, index });
+      return;
+    }
+    const file = test.name.slice(0, separatorAt);
+    const group = groups.get(file);
+    if (group === undefined) groups.set(file, [{ test, index }]);
+    else group.push({ test, index });
+  });
+  return { groups: [...groups.entries()], ungrouped };
+}
+
+const isPassed = (test: TestResult) => test.outcome === "passed";
+
+/** 테스트의 줄들 — 접근성 이름이 묶음의 파일 이름 또는 "테스트마다"인 목록 */
+function TestList({ label, tests }: { label: string; tests: readonly NumberedTest[] }) {
+  return (
+    <ul aria-label={label} className={styles.testList}>
+      {tests.map(({ test, index }) => (
+        <li key={`${index}:${test.name}`} className={styles.testItem}>
+          <span className={styles.outcome} data-passed={isPassed(test) ? "true" : undefined}>
+            {isPassed(test) ? "통과" : "실패"}
+          </span>{" "}
+          <code className={styles.testName}>{test.name}</code>
+          {test.message !== null && <pre className={styles.message}>{test.message}</pre>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** 판정 하나의 몸 — 방금의 결과와 지난 제출이 같이 쓴다 */
 function ResultBody({ result, Heading }: { result: SubmissionResultData; Heading: "h2" | "h3" }) {
-  const passedCount = result.tests.filter((test) => test.outcome === "passed").length;
+  const passedCount = result.tests.filter(isPassed).length;
+  const { groups, ungrouped } = groupByTestFile(result.tests);
+  const GroupHeading = Heading === "h2" ? "h3" : "h4";
   return (
     <>
       <div className={styles.resultHead}>
@@ -29,19 +71,18 @@ function ResultBody({ result, Heading }: { result: SubmissionResultData; Heading
         <p className={styles.quiet}>걸린 시간 {secondsOf(result.duration_ms)}</p>
       </div>
       {result.reason !== null && <p className={styles.resultLine}>까닭: {result.reason}</p>}
-      {result.tests.length > 0 && (
-        <ul aria-label="테스트마다" className={styles.testList}>
-          {result.tests.map((test, index) => (
-            <li key={`${index}:${test.name}`} className={styles.testItem}>
-              <span className={styles.outcome} data-passed={test.outcome === "passed" ? "true" : undefined}>
-                {test.outcome === "passed" ? "통과" : "실패"}
-              </span>{" "}
-              <code className={styles.testName}>{test.name}</code>
-              {test.message !== null && <pre className={styles.message}>{test.message}</pre>}
-            </li>
-          ))}
-        </ul>
-      )}
+      {groups.map(([file, tests]) => {
+        const groupPassedCount = tests.filter(({ test }) => isPassed(test)).length;
+        return (
+          <div key={file} className={styles.testGroup}>
+            <GroupHeading className={styles.testGroupTitle} data-passed={groupPassedCount === tests.length ? "true" : undefined}>
+              {`${file} — 통과 ${groupPassedCount} / ${tests.length}`}
+            </GroupHeading>
+            <TestList label={file} tests={tests} />
+          </div>
+        );
+      })}
+      {ungrouped.length > 0 && <TestList label="테스트마다" tests={ungrouped} />}
       {result.overwritten_paths.length > 0 && <p className={styles.resultLine}>테스트가 덮어쓴 경로: {result.overwritten_paths.join(", ")}</p>}
       {result.rejected_paths.length > 0 && <p className={styles.resultLine}>러너가 받지 않은 경로: {result.rejected_paths.join(", ")}</p>}
       {result.output_truncated && <p className={styles.quiet}>출력이 길어 끝부분만 보입니다.</p>}
