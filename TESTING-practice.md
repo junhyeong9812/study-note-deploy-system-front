@@ -1,0 +1,138 @@
+# 실습 화면(⑭ P4) — 테스트가 정한 것
+
+명세 ⑭ §24(P4 의 계약)를 테스트로 옮기며 정한 자리 · 이름 · 꼴 · 글자. 구현은 이 문서와 테스트를 따른다. 테스트는 레이아웃 · 색 · 클래스 이름을 보지 않는다 — 역할(role) · 접근성 이름 · 글자 · 동작 · 보낸 요청 · 저장된 값만 본다. 여기 적힌 글자는 테스트가 그대로 찾는다(바꾸려면 테스트와 함께).
+
+## 1. 자리와 공개 이름
+
+| 파일 | 내보내는 것 |
+|---|---|
+| `src/features/practice/lib/practiceContract.ts` | backend 응답의 꼴(칸 이름은 `PracticeController` 그대로): `PracticeFile` · `Verdict` · `VERDICTS` · `ProblemSummary` · `ProblemListData` · `ProblemData`(`tests?` 는 주인에게만) · `SolutionData` · `TestResult` · `SubmissionResultData` · `SubmissionSummary` · `SubmissionListData` · `SubmissionDetailData` · `SubmissionBody` · `PracticeApiResponse` · `PracticeApi` |
+| `src/features/practice/lib/browserPracticeApi.ts` | `browserPracticeApi: PracticeApi` |
+| `src/features/practice/lib/fileBundle.ts` | `BUNDLE_LIMITS` · `BundleRejection` · `BundleChange` · `pathProblem` · `createFile` · `writeFile` · `renamePath` · `deletePath` · `bundleRejectionText` |
+| `src/features/practice/lib/draftStorage.ts` | `DRAFT_KEY_PREFIX` · `DRAFT_VERSION` · `StoredDraft` · `DraftNotice` · `DraftOpening` · `draftKeyOf` · `openDraft` · `saveDraft` · `clearDraft` |
+| `src/features/practice/lib/submissionFlow.ts` | `NotJudgedReason` · `SubmissionReading` · `SubmissionNotice` · `SubmissionState` · `SubmissionEffect` · `SubmissionEvent` · `SubmissionStep` · `startSubmission` · `readSubmissionResponse` · `submissionTransition` · `runSubmissionEffect` · `notJudgedText` |
+| `src/features/practice/lib/practicePaths.ts` | `practiceHrefOf` · `topicPathOf` |
+| `src/features/practice/ui/CodeEditor.tsx` | `default CodeEditor` · `CodeEditorProps { label; value; onChange; readOnly; language }` |
+| `src/features/practice/ui/loadCodeMirror.ts` | `loadCodeMirror(): Promise<…>` — CodeMirror 를 동적 import 하는 한 곳(돌려주는 꼴은 구현이 정한다) |
+| `src/features/practice/ui/PracticeList.tsx` | `default PracticeList` · `PracticeListProps { topic }` |
+| `src/features/practice/ui/PracticeWorkspace.tsx` | `default PracticeWorkspace` · `PracticeWorkspaceProps { problemPath }` |
+| `src/app/practice/[...path]/page.tsx` | `default PracticePage({ params: Promise<{ path: string[] }> })` — 조각마다 `decodeURIComponent` 하고 `/` 로 이어 `<PracticeWorkspace problemPath>` |
+| `src/app/api/practice/{problems,problem,solution}/route.ts` | `GET` |
+| `src/app/api/practice/submissions/route.ts` | `GET`(공통 중계) · `POST`(제출) |
+| `src/app/api/practice/submissions/[id]/route.ts` | `GET(request, { params: Promise<{ id }> })` |
+| `src/features/quiz/ui/CsTopicView.tsx` | props 에 `practice?: ReactNode` 하나를 더한다(퀴즈 영역 뒤 · 질문 칸 앞에 그대로 그린다 — 영역은 `PracticeList` 가 스스로 만든다). 선택 칸이라 기존 테스트의 그리기는 그대로다 |
+| `src/app/wiki/[...slug]/page.tsx` | cs 주제에서 `practice={<PracticeList topic={quizTopic} />}` |
+
+테스트 전용: `src/features/practice/lib/practiceFixtures.testing.ts`(가짜 값 · 가짜 front 경로 `practiceRoutes`).
+
+## 2. 중계 라우트
+
+- 읽기(problems · problem · solution · submissions GET)는 `relayToBackend(request, "/api/practice/<길>")` — 질의를 글자 그대로 붙인다.
+- 한 건: 번호가 `^[0-9A-Za-z-]{1,64}$` 가 아니면 backend 를 부르지 않고 `relayRejection(422, "invalid_submission_id")`. 맞으면 `/api/practice/submissions/<번호>` 로 공통 중계.
+- 제출(POST): 몸 **4MiB(4,194,304바이트)** · 기한 **100초**. 넘는 몸은 backend 를 부르지 않고 413 `request_body_too_large`(Content-Length 로도, 밝히지 않은 몸은 읽은 바이트로도). 나머지(쿠키와 content-type 만 · `X-Request-Id` · `X-Caller-Service: front` · `cache-control: private, no-store` · 상태와 몸 그대로 · 닿지 못하면 503 `backend_unreachable`)는 공통 중계와 같다. 공통 중계에 상한 · 기한을 고르는 선택 인자를 더해 쓰는 것이 가장 작다(테스트는 라우트로만 본다).
+- 기한의 테스트는 가짜 타이머로 보고, `AbortSignal.timeout` 도 가짜 시계 위에서 돌게 갈아 끼운다 — `AbortSignal.timeout` 이든 `setTimeout` + `AbortController` 든 된다.
+- 추적의 ID · 호출자 머리글의 경로 목록(`requestIdRoutes.test.ts` · `callerServiceRoutes.test.ts`)에 problem(GET) · submissions(POST) 두 줄을 더했다.
+
+## 3. api(`browserPracticeApi`)
+
+| 메서드 | 부르는 곳 |
+|---|---|
+| `loadProblems(topic)` | `GET /api/practice/problems?topic=<encodeURIComponent>` |
+| `loadProblem(path)` · `loadSolution(path)` · `loadSubmissions(path)` | `GET /api/practice/{problem,solution,submissions}?path=<encodeURIComponent>` |
+| `loadSubmission(id)` | `GET /api/practice/submissions/<encodeURIComponent(id)>` |
+| `submit(body)` | `POST /api/practice/submissions` · `content-type: application/json` · 몸 `JSON.stringify(body)` |
+| `checkOwner()` | `GET /api/owner` — 200 · `success: true` · `data.owner === true` 일 때만 true. 그 밖(거절 · 깨진 몸 · fetch 의 거절)은 false, 던지지 않는다 |
+
+`checkOwner` 말고는 `{ status, body }`(JSON 이 아니면 `body: null`)를 돌려주고 2xx 가 아니어도 던지지 않는다. fetch 의 거절은 던진다. `credentials` 를 `omit` 으로 두지 않는다.
+
+## 4. 파일 묶음(`fileBundle`)
+
+- 묶음 = `PracticeFile[]`(일하던 파일만 — 테스트 파일은 따로 `tests` 로 받는다). **폴더는 파일 경로로만 있다**(빈 폴더 없음 — `단순화:`). 폴더의 이름 바꾸기 · 지우기는 그 아래 파일 전부(`pkg` 는 `pkg/…` 만 — `pkg2/` · `pkg.py` 는 아니다).
+- 경로: 조각 `[A-Za-z0-9._-]+` · `.` 으로 시작하지 않음 · 빈 조각 없음(절대 경로 · `//` · 끝의 `/`) · 32단까지 → 아니면 `invalid_path`.
+- 겹침(대소문자를 가리지 않는다 — backend `PracticePath.collides`): 같은 경로 `path_taken` · 파일과 폴더(`a` 와 `a/b`) `file_folder_conflict` · 테스트와 어떻게든 겹치면 `test_path`(같은 경로 · 대소문자만 다름 · 파일/폴더). 자기 자신과는 겹치지 않는다(대소문자만 바꾸는 이름 바꾸기는 된다).
+- 상한(테스트 파일과 합쳐 센다 — backend `SubmissionFiles` 와 같은 눈): 200개 `too_many_files` · 하나 262,144바이트 `file_too_large` · 합 2,097,152바이트 `bundle_too_large` — UTF-8 바이트.
+- 없는 경로(테스트 파일 포함)를 바꾸거나 지우려 하면 `not_found`.
+- 어긴 조작은 받은 배열을 바꾸지 않고 `{ ok: false, reason }`. 되면 `{ ok: true, files }`(새 배열 — 차례는 구현이 정한다).
+- `bundleRejectionText(reason)` — 까닭마다 다른 문구 · 코드명 없음 · 상한은 값을 말한다(`200` · `256KB` · `2MB`). 화면은 이 문구를 `role="alert"` 로 보인다.
+
+## 5. 임시 저장(`draftStorage`)
+
+- 열쇠 `practice.draft:<문제 경로>` · 값 `{"version":1,"contentSha":"<읽은 판>","files":[{"path","content"}]}`.
+- `openDraft(storage, problem)` → `{ files, restored, notice }`: 없음 → 시작 코드 · `null` / 같은 판 → 저장된 것 · `restored: true` / 다른 판 → 저장된 것 그대로 · `"problem_changed"`(값은 지우지 않는다) / 깨짐(JSON 아님 · 꼴 · version · 경로 규칙 위반) → 그 열쇠를 지우고 시작 코드 · `"draft_discarded"` / 저장소가 없거나 읽기가 던짐 → 시작 코드 · `null`.
+- `saveDraft` → 성공 true · 실패(없음 · 던짐) false — 던지지 않는다. `clearDraft` 는 던지지 않는다.
+- 화면: **주인으로 확인된 뒤에만** 연다(그 전과 방문자는 시작 코드) · 바뀔 때마다 저장(늦춰 묶더라도 300ms 안) · 방문자는 저장하지 않는다. 여러 탭은 마지막에 쓴 것이 이긴다(`단순화:` — 명세 §24 뺀 것).
+
+## 6. 제출의 상태기계(`submissionFlow` — 퀴즈의 `state + effects` 꼴)
+
+- 상태 `{ phase: "idle" | "submitting", result, notice, ownerRevoked }` · 처음 `{ idle, null, null, false }`.
+- 사건 `submit_requested { body }` · `submission_response { response }` · `submission_unreachable` / 할 일 `{ type: "submit", body }`.
+- 쉬는 중의 `submit_requested` → `submitting` + 할 일 하나(앞선 알림은 지우고 결과는 남긴다). 채점 중에 또 오면 아무 일 없음. 쉬는 중에 온 응답은 버린다.
+- `readSubmissionResponse`: 2xx · `success: true` · `data` 가 **`SubmissionResultData` 의 칸을 다 갖추고**(`status` 가 여섯 판정 가운데 하나 · `tests` 가 `{ name: 글자, outcome: 글자, message: 글자|null, duration_seconds: 수 }` 의 배열 · `output` 글자 · `output_truncated` 참거짓 · `overwritten_paths` · `rejected_paths` 글자의 배열 · `duration_ms` 수 · `reason` · `submission_id` · `runtime` 글자|null · `recorded` 참거짓 · `problem_path` · `content_sha` · `submitted_at` 글자) → `verdict`. 칸이 하나라도 빠지거나 꼴이 틀리면 `unreadable_response`(화면이 그리다 죽지 않게 — 앞선 결과는 그대로). `success: false` 의 `owner_only` → `owner_only`. 코드 `runner_busy` · `runner_limit_reached` · `runner_unavailable` · `runner_timeout` · `problem_broken` · `invalid_submission` · `language_not_supported` · `backend_unreachable` → 같은 이름의 까닭(`error.detail` 이 글자면 `detail` 로). 그 밖의 코드 → `submit_failed`. JSON 아님 · 봉투 아님 · 판정이 아닌 성공 몸 · 2xx 가 아닌 성공 봉투 → `unreadable_response`. fetch 의 거절(`runSubmissionEffect` 가 `submission_unreachable` 로) → `network_error`.
+- 판정 → `result` 를 바꾸고 알림 없음. 판정이 나지 않음 → `notice` 만, **`result` 는 그대로**. `owner_only` → `ownerRevoked: true`.
+
+## 7. 화면의 글자
+
+**판정이 나지 않은 알림**(`notJudgedText` — "실패" · "통과" · 코드명이 없다)
+
+| 까닭 | 문구 |
+|---|---|
+| runner_busy | 다른 채점이 돌고 있습니다 — 잠시 뒤 다시 제출해 주세요. |
+| runner_limit_reached | 오늘 돌릴 수 있는 채점의 수를 다 썼습니다 — 내일 다시 제출해 주세요. |
+| runner_unavailable | 채점 서버에 닿지 못했습니다 — 채점되지 않았습니다. 잠시 뒤 다시 제출해 주세요. |
+| runner_timeout | 채점을 기다리다 멈췄습니다 — 채점이 끝났는지 알 수 없습니다. 잠시 뒤 제출 기록에서 확인해 주세요. |
+| problem_broken | 이 문제는 지금 채점할 수 없습니다 — 문제 자체에 탈이 있습니다(모범 답안이 테스트에 맞지 않음). |
+| invalid_submission | 제출한 파일이 규칙에 맞지 않아 채점하지 않았습니다. (+ `detail` 을 글자로) |
+| language_not_supported | 이 문제의 언어는 아직 채점할 수 없습니다. |
+| backend_unreachable | 사이트의 서버에 닿지 못했습니다 — 채점되지 않았습니다. 잠시 뒤 다시 제출해 주세요. |
+| network_error | 네트워크가 끊겼습니다 — 제출이 닿았는지 알 수 없습니다. 제출 기록에서 확인해 주세요. |
+| unreadable_response | 응답을 읽을 수 없습니다 — 채점이 됐는지 알 수 없습니다. 제출 기록에서 확인해 주세요. |
+| submit_failed | 제출을 처리하지 못했습니다 — 채점되지 않았습니다. |
+
+**판정의 이름**(결과 영역의 제목 heading): passed `통과` · failed `실패` · incomplete `테스트가 끝까지 돌지 않았습니다` · timeout `시간 초과` · memory_exceeded `메모리 초과` · rejected `러너가 제출을 거절했습니다`.
+
+**그 밖의 글자**
+
+| 때 | 글자 | 역할 |
+|---|---|---|
+| 문제를 부르는 중 | 문제를 불러오는 중… | `status` |
+| 404 `problem_not_found` · 422 `invalid_path` | 문제를 찾을 수 없습니다. | 글 |
+| 422 `problem_invalid`(주인) | 문제의 꼴이 틀렸습니다 + `detail`(글자로) | 글 |
+| 그 밖의 실패(503 · fetch 의 거절 · 깨진 몸) | 문제를 불러오지 못했습니다 — 잠시 뒤 다시 시도해 주세요. | `alert` |
+| 채점 중 | 채점 중…(길면 1분 반) | 글(`status` 권함) |
+| 깨진 임시 저장 | 임시 저장된 것이 깨져 시작 코드로 열었습니다. | `alert` |
+| 판이 바뀜 | 문제가 바뀌었습니다 — 쓰던 것을 그대로 두었습니다. 시작 코드와 다를 수 있습니다. | `alert` |
+| 저장 실패 | 임시 저장에 실패했습니다 — 쓰던 것은 이 화면에 남아 있지만 브라우저에 저장되지 않았습니다. | `alert` |
+| 제출이 owner_only | 주인으로 확인되지 않아 읽기 전용으로 바꿨습니다. | `alert` |
+| 모범 답안 409 `no_submission` | 먼저 제출해야 모범 답안을 볼 수 있습니다. | `alert` |
+| 편집기를 못 불러옴 | 편집기를 불러오지 못했습니다 — 새로 고쳐 주세요. | `alert` |
+| 편집 가능한 편집기 | Tab 은 들여쓰기입니다 — Esc 를 누른 뒤 Tab 으로 편집기에서 나갑니다. | 편집 칸의 `aria-describedby` |
+| 결과: 잘림 · 기록 안 됨 | 출력이 길어 끝부분만 보입니다. · 기록에는 남지 않았습니다. | 글 |
+| 결과: 수 · 경로 · 까닭 · 시간 | `통과 <통과 수> / <전체>` · `테스트가 덮어쓴 경로: a, b` · `러너가 받지 않은 경로: …` · `까닭: <reason>` · `걸린 시간 <초, 소수 한 자리>초`(1234ms → `1.2초`) | 글 |
+| 테스트마다 | 이름 · `통과`(outcome `passed`) / `실패`(그 밖) · 메시지 | `list` 이름 `테스트마다` 의 `listitem` |
+
+## 8. 화면의 영역과 단추
+
+**주제 화면 — `PracticeList`**: 문제가 하나 이상일 때만 `<section aria-label="실습">`(못 불러오면 · 없으면 아무것도 그리지 않는다). 문제마다 `listitem` 하나 — 링크(이름 = 제목 · `href` = `/practice/<문제 경로>`)와 언어 글자. 주인이면 문제마다 `GET submissions?path=` 의 맨 앞으로 `통과`(passed) / `아직`(그 밖) / `제출 없음`(빈 목록) — 못 불러온 문제는 표시 없음. 방문자는 제출 목록을 부르지 않는다.
+
+**작업 화면 — `PracticeWorkspace`**
+
+- 부르는 것: 처음에 `/api/owner` 와 `problem?path=` · 주인으로 확인되면 `submissions?path=`(기록) · 판정이 날 때마다 기록을 다시 · **판정을 모르는 채로 끝나면(`runner_timeout` · `network_error` · `unreadable_response` — 글이 "제출 기록에서 확인해 주세요"인 것) 기록을 한 번 다시**(제출이 닿아 기록됐을 수 있다). 확실히 채점되지 않은 거절(`runner_busy` · `runner_limit_reached` · `runner_unavailable` · `problem_broken` · `invalid_submission` · `language_not_supported` · `backend_unreachable` · `submit_failed`)에서는 다시 부르지 않는다. **기록 요청이 겹치면 마지막에 보낸 요청의 답만 그린다**(먼저 보낸 요청의 옛 목록이 뒤늦게 와도 새 목록을 덮지 않는다). **권한이 거둬진 뒤**(`owner_only` 를 어느 길에서 받은 뒤)에는 이미 보낸 제출의 답이 와도 기록을 다시 부르지 않는다.
+- **`owner_only` 는 어느 주인의 길에서 와도**(제출 · 기록 목록 · 지난 제출 한 건 · 모범 답안) 방문자의 화면으로 돌아가고 "주인으로 확인되지 않아 읽기 전용으로 바꿨습니다." 를 `alert` 로. 돌아갈 때 주인 전용의 영역 **넷 — `모범 답안` · `지난 제출` · `제출 기록` · `채점 결과` — 을 함께 거둔다**(테스트 파일 · 편집 단추도 사라진다). 쓰던 파일의 글은 그 브라우저의 것이라 읽기 전용으로 남는다.
+- 기록 목록 · 지난 제출 한 건도 꼴을 다 갖춘 것만 그린다 — 목록은 항목마다 `SubmissionSummary` 의 칸(`status` 판정 · `passed_count` · `total_count` · `duration_ms` 수 · `submission_id` · `submitted_at` 글자)이 아니면 "제출 기록을 불러오지 못했습니다." · 한 건은 6절의 결과 칸 + `files` 가 `{ path, content }` 글자의 배열이 아니면 "지난 제출을 불러오지 못했습니다 — 잠시 뒤 다시 시도해 주세요."(`alert`).
+- 늦춘 저장(250ms)은 **화면을 떠날 때(언마운트) · 제출할 때 · 문제 경로(prop)가 바뀔 때 마저 한다** — 바뀐 뒤 앞 문제의 글은 앞 문제의 열쇠에만, 새 문제의 열쇠는 건드리지 않는다. 앞 문제에서 보낸 제출의 늦은 답은 새 문제의 화면에 그리지 않는다.
+- 링크 `주제로 돌아가기`(`/wiki/<topicPathOf(문제 경로)>`) · 제목 `h1` = `title` · `region "문제"` = `problem_md` 를 지금의 `Markdown` 으로.
+- `region "파일"`: 파일마다 단추(접근성 이름 = 전체 경로 · 보이는 글이 짧으면 `aria-label`) · 폴더마다 단추(이름 = `<폴더>/`, 예 `pkg/`) — 고르면 그 파일을 편집기에 연다 / 폴더를 고른다. 처음 연 파일 = 묶음의 첫 파일. 주인에게만 단추 `새 파일`(`window.prompt` 로 경로 — `null` 이면 그만) · `이름 바꾸기`(고른 파일 · 폴더 — `window.prompt` 의 기본값은 지금 경로) · `지우기`(`window.confirm` 뒤) · `시작 코드로 되돌리기`(`window.confirm` 뒤).
+- `region "테스트 파일"`: 주인이고 테스트가 있을 때만 — 테스트마다 단추(이름 = 경로) · 열면 편집기가 읽기 전용. 주인이 아니면 문제 응답에 `tests` 가 실려 와도 그리지 않는다.
+- `region "편집기"`: `CodeEditor`(`label` = 연 파일의 경로 · `readOnly` = 방문자이거나 테스트 파일 · `language` = 문제의 `language`). 어긴 조작(256KB 넘는 글 등)은 받지 않고 까닭을 `alert` 로 — 편집기의 글은 앞의 것 그대로.
+- 단추 `제출`(주인에게만): 몸 = `{ path: 문제 경로, files: 일하던 파일 }`(테스트 파일 없음). 도는 동안 `disabled`. 화면을 떠난 뒤(언마운트) 온 답은 버린다(기록을 다시 부르지도 않는다).
+- `region "채점 결과"`: 판정이 있을 때만 — 판정 이름의 heading 과 7절의 글자. 판정이 나지 않은 알림은 이 영역을 지우지 않는다.
+- `region "제출 기록"`(주인): 받은 차례(최근 것부터)의 단추 — 글에 판정 이름 · `통과 n / m` · 걸린 시간. 누르면 `GET submissions/<번호>` → `region "지난 제출"`(같은 결과 그리기 + 단추 `이 제출을 편집기로` — `window.confirm` 뒤에 묶음 전체를 그 제출의 `files` 로).
+- 단추 `모범 답안 보기`(주인) → `GET solution?path=` → `region "모범 답안"`: 파일마다 경로와 내용을 **글자로**(편집할 곳 없음 · 쓰던 묶음을 바꾸지 않는다).
+- 방문자: 편집기 읽기 전용 · `새 파일` · `이름 바꾸기` · `지우기` · `시작 코드로 되돌리기` · `제출` · `모범 답안 보기` · `제출 기록` · `테스트 파일` 이 없다.
+- 러너의 메시지 · 출력 · 테스트 이름 · 까닭 · 모범 답안 · 지난 제출의 파일은 React 의 글자로만(`dangerouslySetInnerHTML` · 마크다운 렌더러에 넣지 않는다). 문제 글만 마크다운.
+
+**편집기 — `CodeEditor`**: 그려지면 `loadCodeMirror()` 를 부른다 · 거절되면 `alert`(7절) · 부르는 동안에는 그 알림이 없다. **밖에서 준 값(파일을 바꿈 · 임시 저장을 엶 · 시작 코드로 되돌리기 · 이 제출을 편집기로 · 묶음이 받지 않은 편집을 받은 글로 되돌림)으로 글이 바뀌면 되돌리기 이력은 거기서 끊긴다** — 그 뒤의 되돌리기는 밖의 값까지만 가고, 밖의 값 앞에 사람이 했던 편집은 어떤 꼴로도(전체든 조각이든) 돌아오지 않는다. 밖의 값 뒤에 사람이 한 편집은 평소처럼 되돌려지고 다시 해진다. 밖의 값으로 바꾸는 것은 `onChange` 를 부르지 않고, 바뀐 뒤 커서 · 선택은 새 글의 길이 안에 있으며, 읽기 전용 · 나가는 법의 글 · 사람의 편집의 알림은 그대로 돈다. **밖의 값이 지금 글과 같으면 아무것도 하지 않는다(이력도 끊지 않는다)** — 부모는 사람이 칠 때마다 받은 글을 같은 값으로 다시 내려 주므로, 이것이 깨지면 되돌리기가 아예 안 된다. **편집 가능한 편집기(`readOnly` 가 거짓)에만** 편집 칸(`role="textbox"`)에 `aria-describedby` 로 이어진 글 "Tab 은 들여쓰기입니다 — Esc 를 누른 뒤 Tab 으로 편집기에서 나갑니다." 이 있고 화면에도 작게 보인다(읽기 전용에는 없다). 이 둘은 실제 CodeMirror 를 jsdom 에서 돌려 본다(`CodeEditor.codemirror.test.tsx` — 뷰에 `undo` 를 직접 부른다). CodeMirror 는 이 경계 안에서만 부른다(주제 화면의 묶음에 들지 않게). 화면 테스트는 이 경계를 `<textarea aria-label={label} readOnly={readOnly}>` 로 갈아 끼운다.
+
+## 9. 테스트하지 못한 것(실제 브라우저에서 — 메인의 Playwright)
+
+CodeMirror 의 실제 타이핑 · 문법 강조 · 읽기 전용 모드 · 커서 · 붙여 넣기 · 실제 키(Ctrl+Z · Esc → Tab)의 되돌리기와 나가기(jsdom 은 `undo` 명령을 직접 부를 뿐이다 — 주인 판정이 늦은 열기의 Ctrl+Z 는 `undo-after-open` 재현으로) / CodeMirror 가 작업 화면의 묶음에만 들고 주제 화면 묶음에 없는지(빌드의 덩이) / 넓은 화면의 세 칸 배치 · 좁은 화면(≤1199px · ≤719px)의 세로 쌓기 / 실제 `window.prompt` · `confirm` 의 흐름 / 실제 backend · 러너와 끝에서 끝(90초 가까운 채점 · 엣지의 60초 · 1MB 상한과의 어긋남은 P9) / 여러 탭의 임시 저장 / 키보드만으로 트리 · 단추에 닿기.

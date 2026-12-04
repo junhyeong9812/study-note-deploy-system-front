@@ -103,7 +103,7 @@ describe("CsTopicView — 영역과 순서", () => {
 
 describe("CsTopicView — 정답 글이 실릴 길이 없다", () => {
   it("props 는 제목 · 정리 문서 · 퀴즈 자리 · 채팅 대상 문서뿐이다 — 질문 · 정답 문서의 본문을 받는 칸이 없다", () => {
-    expectTypeOf<keyof CsTopicViewProps>().toEqualTypeOf<"title" | "summary" | "quiz" | "chatDocPath">();
+    expectTypeOf<keyof CsTopicViewProps>().toEqualTypeOf<"title" | "summary" | "quiz" | "chatDocPath" | "practice">();   // ⑭ P4: 실습 영역의 자리(문제 목록 — 테스트 · 모범 답안이 아니다)
     expectTypeOf<CsTopicViewProps["summary"]>().toEqualTypeOf<{ path: string; markdown: string } | null>();
     expectTypeOf<CsTopicViewProps["chatDocPath"]>().toEqualTypeOf<string | null>();
   });

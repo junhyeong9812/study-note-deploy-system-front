@@ -1,0 +1,127 @@
+/* 작업 화면 — 넓은 화면(≥1200): 맨 위(돌아가기 · 제목) / 왼쪽 파일 트리 · 가운데 편집기 · 오른쪽 문제 글, 화면 높이에 붙고 칸마다 안에서 스크롤.
+   좁은 화면(<1200): 문제 글 → 트리 → 편집기 → 지난 제출 · 모범 답안 세로로 쌓는다(DOM 차례도 같다 — 읽는 차례 = 문제부터). */
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(200px, 240px) minmax(0, 1fr) minmax(320px, 36%);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: "head head head" "tree editor statement" "tree editor review";
+  gap: var(--space-4);
+  height: 100vh; height: 100dvh;
+  padding: var(--space-4) var(--space-6);
+}
+.head { grid-area: head; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-4); min-width: 0; }
+.back { font-size: var(--text-sm); white-space: nowrap; }
+.back::before { content: "← "; }
+.title { font-size: var(--text-lg); overflow-wrap: anywhere; }
+
+.statement, .tree, .editor { min-height: 0; min-width: 0; }
+.statement {
+  grid-area: statement; overflow-y: auto;
+  border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-4);
+}
+.statement :global(pre) { max-width: 100%; overflow-x: auto; }
+
+.tree { grid-area: tree; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-4); }
+.panel { display: flex; flex-direction: column; gap: var(--space-2); }
+.panelTitle { font-size: var(--text-sm); font-weight: 700; }
+.quiet { color: var(--muted); font-size: var(--text-xs); font-weight: 400; }
+
+.actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.action {
+  border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg); color: var(--fg); cursor: pointer;
+  padding: 0 var(--space-2); font-size: var(--text-xs); line-height: 1.8;
+}
+.action:disabled { cursor: default; color: var(--muted); }
+
+.entries { list-style: none; display: flex; flex-direction: column; }
+.entry {
+  width: 100%; text-align: left; border: none; border-radius: var(--radius-sm); background: none; color: var(--fg); cursor: pointer;
+  padding: 2px var(--space-2); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+.entry:hover { background: var(--code-bg); }
+.entry[aria-pressed="true"] { background: var(--accent-bg); outline: 1px solid var(--accent); }
+.entry[aria-current="true"] { font-weight: 700; }
+
+.editor { grid-area: editor; display: flex; flex-direction: column; gap: var(--space-2); }
+.openPath { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--text-xs); }
+.editorBox { flex: 1 1 0; min-height: 0; border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; }
+
+/* 알림 — 왼쪽의 굵은 테두리(퀴즈의 알림과 같은 결) */
+.notice {
+  border-left: 4px solid var(--accent); background: var(--accent-bg);
+  padding: var(--space-2) var(--space-3); font-size: var(--text-sm);
+}
+.fallback { grid-column: 1 / -1; }
+
+@media (max-width: 1199px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas: "head" "statement" "tree" "editor" "review";
+    height: auto; padding: var(--space-4);
+  }
+  .statement { max-height: 60vh; }
+  .tree { overflow: visible; }
+  .editorBox { flex: none; height: 70vh; height: 70dvh; }
+}
+
+/* ---- 편집기 칸: 편집기 → 제출 → 알림 → 결과. 넓은 화면에서는 편집기가 남는 높이를, 결과는 칸의 절반까지 안에서 스크롤 ---- */
+.editorPanel { flex: 1 1 0; min-height: 12rem; display: flex; flex-direction: column; gap: var(--space-2); }
+.submitBar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.submit {
+  border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--accent); color: var(--bg); cursor: pointer;
+  padding: var(--space-1) var(--space-4); font-size: var(--text-sm); font-weight: 700;
+}
+.submit:disabled { cursor: default; background: var(--bg); color: var(--muted); border-color: var(--line); }
+.detail { display: block; margin-top: var(--space-1); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--text-xs); overflow-wrap: anywhere; white-space: pre-wrap; }
+
+.result {
+  flex: 0 1 auto; max-height: 50%; overflow-y: auto;
+  display: flex; flex-direction: column; gap: var(--space-2);
+  border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-3);
+  font-size: var(--text-sm);
+}
+.resultHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); }
+.verdict { font-size: var(--text-md); font-weight: 700; padding-left: var(--space-2); border-left: 4px solid var(--fg); }
+.verdict[data-passed="true"] { border-left-color: var(--accent); }
+.resultLine { overflow-wrap: anywhere; }
+.testList { list-style: none; display: flex; flex-direction: column; gap: var(--space-1); }
+.testItem { overflow-wrap: anywhere; }
+.outcome { display: inline-block; min-width: 2.5em; font-weight: 700; font-size: var(--text-xs); }
+.outcome[data-passed="true"] { color: var(--accent); }
+.testName { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--text-xs); }
+.message, .output {
+  margin: var(--space-1) 0 0; padding: var(--space-2); border-radius: var(--radius-sm); background: var(--code-bg); color: var(--fg);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--text-xs);
+  white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%;
+}
+
+@media (max-width: 1199px) {
+  .editorPanel { flex: none; }
+  .result { max-height: none; overflow: visible; }
+}
+
+/* ---- 4단계: 제출 기록(왼쪽 칸) · 지난 제출과 모범 답안(오른쪽 칸의 문제 글 아래, 넓은 화면에서는 칸의 절반까지 안에서 스크롤) ---- */
+.historyEntry {
+  width: 100%; text-align: left; border: none; border-radius: var(--radius-sm); background: none; color: var(--fg); cursor: pointer;
+  padding: 2px var(--space-2); font-size: var(--text-xs); display: flex; flex-wrap: wrap; gap: 0 var(--space-1);
+}
+.historyEntry:hover { background: var(--code-bg); }
+.historyEntry[aria-pressed="true"] { background: var(--accent-bg); outline: 1px solid var(--accent); }
+.historyEntry .quiet { flex-basis: 100%; }
+
+.reviews { grid-area: review; min-height: 0; min-width: 0; max-height: 50vh; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-3); }
+.review {
+  display: flex; flex-direction: column; gap: var(--space-2);
+  border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-3); font-size: var(--text-sm);
+}
+.reviewHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); }
+.reviewHead .action { margin-left: auto; }
+.fileTexts { list-style: none; display: flex; flex-direction: column; gap: var(--space-2); }
+.fileTextPath { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--text-xs); font-weight: 700; overflow-wrap: anywhere; }
+
+/* 좁은 화면 — 지난 제출 · 모범 답안은 칸 안에서 스크롤하지 않고 펼친다(위의 기본 규칙보다 뒤에 둬야 이긴다) */
+@media (max-width: 1199px) {
+  .reviews { max-height: none; overflow: visible; }
+}

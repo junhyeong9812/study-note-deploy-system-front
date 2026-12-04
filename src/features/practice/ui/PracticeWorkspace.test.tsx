@@ -1,0 +1,1119 @@
+// @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { BackendCall } from "@/shared/api/fakeBackend.testing";
+import type { PracticeFile, SubmissionBody, Verdict } from "@/features/practice/lib/practiceContract";
+import {
+  CHANGED_SHA, CONTENT_SHA, PROBLEM_PATH, SECOND_PROBLEM_PATH, STARTER, STARTER_CONTENT, TESTS, TEST_CONTENT, TOPIC, deferred, fail, ok, ownerNo, ownerYes,
+  practiceRoutes, problemData, submissionDetail, submissionSummary, verdictResult, type PracticeRouteScript, type Reply,
+} from "@/features/practice/lib/practiceFixtures.testing";
+import { bundleRejectionText } from "@/features/practice/lib/fileBundle";
+import type { CodeEditorProps } from "./CodeEditor";
+
+/*
+ * 작업 화면(명세 ⑭ §2 · §24 · TESTING-practice.md "작업 화면") — 레이아웃 · 색 · 클래스는 보지 않는다. 역할 · 글자 · 동작 · 보낸 요청 · 저장된 값만.
+ * 편집기(CodeMirror)는 얇은 경계 `CodeEditor` 를 <textarea> 로 갈아 끼워 본다(이름 = 연 파일의 경로 · readOnly 그대로).
+ */
+
+vi.mock("@/features/practice/ui/CodeEditor", () => ({
+  default: (props: CodeEditorProps) => (
+    <textarea aria-label={props.label} value={props.value} readOnly={props.readOnly} data-language={props.language}
+              onChange={(event) => props.onChange(event.target.value)} />
+  ),
+}));
+
+import PracticeWorkspace from "./PracticeWorkspace";
+
+// ---- 화면의 글자(TESTING-practice.md 의 표 그대로) ----
+const TEXT = {
+  loading: "문제를 불러오는 중…",
+  notFound: "문제를 찾을 수 없습니다.",
+  invalidProblem: "문제의 꼴이 틀렸습니다",
+  loadFailed: "문제를 불러오지 못했습니다 — 잠시 뒤 다시 시도해 주세요.",
+  backLink: "주제로 돌아가기",
+  submit: "제출",
+  submitting: "채점 중…(길면 1분 반)",
+  newFile: "새 파일",
+  rename: "이름 바꾸기",
+  remove: "지우기",
+  revert: "시작 코드로 되돌리기",
+  showSolution: "모범 답안 보기",
+  toEditor: "이 제출을 편집기로",
+  draftDiscarded: "임시 저장된 것이 깨져 시작 코드로 열었습니다.",
+  problemChanged: "문제가 바뀌었습니다 — 쓰던 것을 그대로 두었습니다. 시작 코드와 다를 수 있습니다.",
+  saveFailed: "임시 저장에 실패했습니다 — 쓰던 것은 이 화면에 남아 있지만 브라우저에 저장되지 않았습니다.",
+  ownerRevoked: "주인으로 확인되지 않아 읽기 전용으로 바꿨습니다.",
+  noSubmission: "먼저 제출해야 모범 답안을 볼 수 있습니다.",
+  notRecorded: "기록에는 남지 않았습니다.",
+  truncated: "출력이 길어 끝부분만 보입니다.",
+};
+const VERDICT_LABEL: Record<Verdict, string> = {
+  passed: "통과", failed: "실패", incomplete: "테스트가 끝까지 돌지 않았습니다", timeout: "시간 초과",
+  memory_exceeded: "메모리 초과", rejected: "러너가 제출을 거절했습니다",
+};
+const NOT_JUDGED_TEXT = {
+  runner_busy: "다른 채점이 돌고 있습니다 — 잠시 뒤 다시 제출해 주세요.",
+  runner_limit_reached: "오늘 돌릴 수 있는 채점의 수를 다 썼습니다 — 내일 다시 제출해 주세요.",
+  runner_unavailable: "채점 서버에 닿지 못했습니다 — 채점되지 않았습니다. 잠시 뒤 다시 제출해 주세요.",
+  runner_timeout: "채점을 기다리다 멈췄습니다 — 채점이 끝났는지 알 수 없습니다. 잠시 뒤 제출 기록에서 확인해 주세요.",
+  problem_broken: "이 문제는 지금 채점할 수 없습니다 — 문제 자체에 탈이 있습니다(모범 답안이 테스트에 맞지 않음).",
+  invalid_submission: "제출한 파일이 규칙에 맞지 않아 채점하지 않았습니다.",
+  language_not_supported: "이 문제의 언어는 아직 채점할 수 없습니다.",
+  backend_unreachable: "사이트의 서버에 닿지 못했습니다 — 채점되지 않았습니다. 잠시 뒤 다시 제출해 주세요.",
+  network_error: "네트워크가 끊겼습니다 — 제출이 닿았는지 알 수 없습니다. 제출 기록에서 확인해 주세요.",
+  unreadable_response: "응답을 읽을 수 없습니다 — 채점이 됐는지 알 수 없습니다. 제출 기록에서 확인해 주세요.",
+  submit_failed: "제출을 처리하지 못했습니다 — 채점되지 않았습니다.",
+} as const;
+const BACKEND_CODE_NAMES = [
+  "runner_busy", "runner_limit_reached", "runner_unavailable", "runner_timeout", "problem_broken", "invalid_submission",
+  "language_not_supported", "backend_unreachable", "owner_only", "no_submission", "problem_invalid", "problem_not_found",
+  "memory_exceeded", "storage_unavailable",
+];
+
+const DRAFT_KEY = `practice.draft:${PROBLEM_PATH}`;
+const emptyHistory = () => ok({ problem_path: PROBLEM_PATH, submissions: [] });
+
+// ---- 차림 ----
+let unexpectedCalls: string[] = [];
+
+beforeEach(() => {
+  unexpectedCalls = [];
+  window.localStorage.clear();
+  vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  window.localStorage.clear();
+  expect(unexpectedCalls, "준비하지 않은 길을 불렀다").toEqual([]);
+});
+
+function renderWorkspace(script: PracticeRouteScript, problemPath = PROBLEM_PATH) {
+  const routes = practiceRoutes(script, unexpectedCalls);
+  const user = userEvent.setup();
+  const view = render(<PracticeWorkspace problemPath={problemPath} />);
+  return { ...routes, user, view };
+}
+
+/** 주인의 화면 — 주인 여부 · 문제 · 제출 기록(빈) 다음에 `more` 의 길 */
+function renderOwner(more: PracticeRouteScript = {}, problem = problemData()) {
+  return renderWorkspace({ owner: [ownerYes()], problem: [ok(problem)], submissions: [emptyHistory(), emptyHistory(), emptyHistory()], ...more });
+}
+
+function renderVisitor(more: PracticeRouteScript = {}, problem = problemData({}, false)) {
+  return renderWorkspace({ owner: [ownerNo()], problem: [ok(problem)], ...more });
+}
+
+const editor = (path: string) => screen.getByRole("textbox", { name: path }) as HTMLTextAreaElement;
+const findEditor = (path: string) => screen.findByRole("textbox", { name: path }) as Promise<HTMLTextAreaElement>;
+const button = (name: string) => screen.getByRole("button", { name });
+const queryButton = (name: string) => screen.queryByRole("button", { name });
+const region = (name: string) => screen.getByRole("region", { name });
+const findRegion = (name: string) => screen.findByRole("region", { name });
+const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+const storedDraft = () => JSON.parse(window.localStorage.getItem(DRAFT_KEY) ?? "null") as { version: number; contentSha: string; files: PracticeFile[] } | null;
+
+/** 주인의 편집 단추가 선 때까지 */
+const ownerReady = () => screen.findByRole("button", { name: TEXT.submit });
+
+function typeInto(textarea: HTMLTextAreaElement, text: string) {
+  fireEvent.change(textarea, { target: { value: text } });
+}
+
+async function expectAlert(text: string) {
+  await waitFor(() => {
+    const alerts = screen.queryAllByRole("alert").map((alert) => alert.textContent ?? "");
+    expect(alerts.some((alertText) => alertText.includes(text)), `role="alert" 가운데 "${text}" 가 없다 — ${JSON.stringify(alerts)}`).toBe(true);
+  });
+}
+const alertTexts = () => screen.queryAllByRole("alert").map((alert) => alert.textContent ?? "").join(" | ");
+
+const submitBodyOf = (call: BackendCall) => JSON.parse(call.body) as SubmissionBody;
+
+/** 단추의 이름 — aria-label 이 있으면 그것(보이는 글이 짧은 파일 이름이어도 이름은 전체 경로) */
+const nameOf = (element: HTMLElement) => element.getAttribute("aria-label") ?? element.textContent ?? "";
+const fileButtonNames = () => within(region("파일")).getAllByRole("button").map(nameOf);
+
+// =====================================================================================================
+describe("작업 화면 — 문제를 연다", () => {
+  it("문제를 그 경로로 부르고, 부르는 동안 '불러오는 중'이 보인다", async () => {
+    const problem = deferred<Response>();
+    const { callsOf } = renderWorkspace({ owner: [ownerNo()], problem: [() => problem.promise] });
+    expect(await screen.findByRole("status")).toHaveTextContent(TEXT.loading);
+    expect(callsOf("problem").map((call) => call.url.searchParams.get("path"))).toEqual([PROBLEM_PATH]);
+    problem.resolve(ok(problemData({}, false)));
+    await findEditor("solution.py");
+  });
+
+  it("제목 · 문제 글(마크다운으로 그린다) · 주제로 돌아가는 링크", async () => {
+    renderVisitor();
+    expect(await screen.findByRole("heading", { level: 1, name: "fork 의 수 세기" })).toBeVisible();
+    const statement = region("문제");
+    expect(within(statement).getByRole("heading", { name: "설명" })).toBeVisible();
+    expect(within(statement).getByText("n 번").tagName).toBe("STRONG");
+    expect(within(statement).queryByText(/\*\*n 번\*\*/)).toBeNull();
+    expect(screen.getByRole("link", { name: TEXT.backLink })).toHaveAttribute("href", `/wiki/${TOPIC}`);
+  });
+
+  it("처음 연 파일은 시작 코드의 첫 파일이고, 파일 목록의 단추로 다른 파일을 연다", async () => {
+    const { user } = renderVisitor();
+    expect((await findEditor("solution.py")).value).toBe(STARTER_CONTENT);
+    const files = region("파일");
+    await user.click(within(files).getByRole("button", { name: "pkg/util.py" }));
+    expect(editor("pkg/util.py").value).toBe("HELPER = 1  # 도우미\n");
+    expect(editor("pkg/util.py")).toHaveAttribute("data-language", "python");
+  });
+
+  it.each([
+    ["404 problem_not_found", () => fail(404, "problem_not_found")],
+    ["422 invalid_path", () => fail(422, "invalid_path")],
+  ] as const)("%s 이면 '문제를 찾을 수 없다'와 주제로 돌아가는 링크 — 편집기 · 단추가 없다", async (_label, reply) => {
+    renderWorkspace({ owner: [ownerNo()], problem: [reply()] });
+    expect(await screen.findByText(TEXT.notFound)).toBeVisible();
+    expect(screen.getByRole("link", { name: TEXT.backLink })).toHaveAttribute("href", `/wiki/${TOPIC}`);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(queryButton(TEXT.submit)).toBeNull();
+  });
+
+  it("주인에게 422 problem_invalid 이면 꼴이 틀렸다는 것과 그 까닭(글자로)", async () => {
+    const detail = "practice.json 의 time_limit_seconds 는 1~45 — <b>60</b>";
+    renderWorkspace({ owner: [ownerYes()], problem: [fail(422, "problem_invalid", detail)], submissions: [emptyHistory()] });
+    expect(await screen.findByText(new RegExp(TEXT.invalidProblem))).toBeVisible();
+    expect(screen.getByText(detail, { exact: false })).toBeVisible();
+    expect(document.querySelector("b")).toBeNull();
+    expect(screen.queryByText(TEXT.notFound)).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it.each([
+    ["503 content_unavailable", () => fail(503, "content_unavailable")],
+    ["fetch 의 거절", () => new TypeError("Failed to fetch")],
+    ["JSON 이 아닌 몸", () => new Response("<html>", { status: 502 })],
+  ] as const)("%s 이면 불러오지 못했다는 알림 — '찾을 수 없다'가 아니다", async (_label, reply) => {
+    renderWorkspace({ owner: [ownerNo()], problem: [reply()] });
+    await expectAlert(TEXT.loadFailed);
+    expect(screen.queryByText(TEXT.notFound)).toBeNull();
+  });
+});
+
+// =====================================================================================================
+describe("작업 화면 — 방문자와 주인", () => {
+  it("방문자는 읽기만 — 편집기는 읽기 전용 · 파일 조작 · 제출 · 기록 · 모범 답안이 없다 · 테스트가 없다", async () => {
+    renderVisitor();
+    expect((await findEditor("solution.py")).readOnly).toBe(true);
+    await settle();
+    for (const name of [TEXT.submit, TEXT.newFile, TEXT.rename, TEXT.remove, TEXT.revert, TEXT.showSolution]) {
+      expect(queryButton(name), name).toBeNull();
+    }
+    expect(screen.queryByRole("region", { name: "테스트 파일" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "제출 기록" })).toBeNull();
+    expect(document.body.textContent).not.toContain("테스트 표지");
+  });
+
+  it("주인 여부를 묻기 전에는 방문자의 화면이고, 참이 오면 편집기와 단추가 선다", async () => {
+    const owner = deferred<Response>();
+    renderWorkspace({ owner: [() => owner.promise], problem: [ok(problemData())], submissions: [emptyHistory()] });
+    expect((await findEditor("solution.py")).readOnly).toBe(true);
+    expect(queryButton(TEXT.submit)).toBeNull();
+    expect(screen.queryByRole("region", { name: "테스트 파일" })).toBeNull();
+    owner.resolve(ownerYes());
+    await ownerReady();
+    expect(editor("solution.py").readOnly).toBe(false);
+    for (const name of [TEXT.newFile, TEXT.rename, TEXT.remove, TEXT.revert, TEXT.showSolution]) expect(button(name), name).toBeVisible();
+    expect(region("제출 기록")).toBeVisible();
+  });
+
+  it.each([
+    ["owner: false", () => ownerNo()],
+    ["500", () => fail(500, "internal")],
+    ["403", () => fail(403, "owner_only")],
+    ["깨진 몸", () => new Response("not json", { status: 200 })],
+    ["fetch 의 거절", () => new TypeError("Failed to fetch")],
+  ] as const)("주인 여부가 %s 이면 방문자의 화면 — 문제 응답에 tests 가 실려 와도 보이지 않는다", async (_label, reply) => {
+    renderWorkspace({ owner: [reply()], problem: [ok(problemData())] });
+    expect((await findEditor("solution.py")).readOnly).toBe(true);
+    await settle();
+    expect(queryButton(TEXT.submit)).toBeNull();
+    expect(screen.queryByRole("region", { name: "테스트 파일" })).toBeNull();
+    expect(document.body.textContent).not.toContain("테스트 표지");
+  });
+
+  it("주인에게는 테스트 파일이 읽기 전용으로 보인다 — 열면 편집기가 읽기 전용", async () => {
+    const { user } = renderOwner();
+    await ownerReady();
+    const tests = region("테스트 파일");
+    expect(within(tests).getAllByRole("button").map(nameOf)).toEqual(expect.arrayContaining(["test_solution.py", "conftest.py"]));
+    await user.click(within(tests).getByRole("button", { name: "test_solution.py" }));
+    expect(editor("test_solution.py").value).toBe(TEST_CONTENT);
+    expect(editor("test_solution.py").readOnly).toBe(true);
+    expect(within(region("파일")).queryByRole("button", { name: "test_solution.py" }), "테스트가 내 파일에 섞였다").toBeNull();
+  });
+
+  it("제출이 owner_only 로 거절되면 방문자의 화면으로 되돌아가고 그것을 알린다", async () => {
+    const { user } = renderOwner({ submit: [fail(403, "owner_only")] });
+    await user.click(await ownerReady());
+    await expectAlert(TEXT.ownerRevoked);
+    expect(queryButton(TEXT.submit)).toBeNull();
+    expect(editor("solution.py").readOnly).toBe(true);
+    expect(screen.queryByRole("region", { name: "테스트 파일" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "제출 기록" })).toBeNull();
+  });
+});
+
+// =====================================================================================================
+describe("작업 화면 — 파일 조작(주인)", () => {
+  it("새 파일: 물은 경로로 빈 파일을 만들고 연다", async () => {
+    const { user } = renderOwner();
+    await ownerReady();
+    vi.spyOn(window, "prompt").mockReturnValue("pkg/helper.py");
+    await user.click(button(TEXT.newFile));
+    expect(within(region("파일")).getByRole("button", { name: "pkg/helper.py" })).toBeVisible();
+    expect(editor("pkg/helper.py").value).toBe("");
+  });
+
+  it("새 파일을 물음에서 그만두면 아무것도 바뀌지 않는다", async () => {
+    const { user } = renderOwner();
+    await ownerReady();
+    const before = fileButtonNames();
+    vi.spyOn(window, "prompt").mockReturnValue(null);
+    await user.click(button(TEXT.newFile));
+    expect(fileButtonNames()).toEqual(before);
+  });
+
+  it.each([
+    ["테스트와 같은 경로", "conftest.py", "test_path"],
+    ["규칙에 어긋난 경로", "../x.py", "invalid_path"],
+    ["있는 경로", "solution.py", "path_taken"],
+  ] as const)("%s(%s)의 새 파일은 만들지 않고 까닭을 알린다 — 묶음은 그대로", async (_label, path, reason) => {
+    const phrase = bundleRejectionText(reason);
+    const { user } = renderOwner();
+    await ownerReady();
+    const before = fileButtonNames();
+    vi.spyOn(window, "prompt").mockReturnValue(path);
+    await user.click(button(TEXT.newFile));
+    await expectAlert(phrase);
+    expect(fileButtonNames()).toEqual(before);
+    expect(editor("solution.py").value).toBe(STARTER_CONTENT);
+  });
+
+  it("이름 바꾸기: 연 파일의 경로를 바꾸고 편집기가 따라간다(글은 그대로)", async () => {
+    const { user } = renderOwner();
+    await ownerReady();
+    typeInto(editor("solution.py"), "print('바꾼 글')\n");
+    vi.spyOn(window, "prompt").mockReturnValue("main.py");
+    await user.click(button(TEXT.rename));
+    expect(within(region("파일")).queryByRole("button", { name: "solution.py" })).toBeNull();
+    expect(editor("main.py").value).toBe("print('바꾼 글')\n");
+  });
+
+  it("지우기: 확인을 거절하면 그대로 · 받아들이면 연 파일이 사라진다", async () => {
+    const { user } = renderOwner();
+    await ownerReady();
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await user.click(button(TEXT.remove));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(within(region("파일")).getByRole("button", { name: "solution.py" })).toBeVisible();
+    confirm.mockReturnValue(true);
+    await user.click(button(TEXT.remove));
+    expect(within(region("파일")).queryByRole("button", { name: "solution.py" })).toBeNull();
+    expect(within(region("파일")).getByRole("button", { name: "pkg/util.py" })).toBeVisible();
+  });
+
+  it("폴더(pkg/)를 골라 지우면 그 아래 파일이 모두 사라진다", async () => {
+    const { user } = renderOwner();
+    await ownerReady();
+    vi.spyOn(window, "prompt").mockReturnValue("pkg/second.py");
+    await user.click(button(TEXT.newFile));
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    await user.click(within(region("파일")).getByRole("button", { name: "pkg/" }));
+    await user.click(button(TEXT.remove));
+    const names = fileButtonNames();
+    expect(names).not.toContain("pkg/util.py");
+    expect(names).not.toContain("pkg/second.py");
+    expect(names).toContain("solution.py");
+  });
+
+  it("폴더(pkg/)를 골라 이름을 바꾸면 그 아래 파일이 모두 옮겨 간다", async () => {
+    const { user } = renderOwner();
+    await ownerReady();
+    await user.click(within(region("파일")).getByRole("button", { name: "pkg/" }));
+    vi.spyOn(window, "prompt").mockReturnValue("lib");
+    await user.click(button(TEXT.rename));
+    expect(within(region("파일")).getByRole("button", { name: "lib/util.py" })).toBeVisible();
+    expect(within(region("파일")).queryByRole("button", { name: "pkg/util.py" })).toBeNull();
+  });
+
+  it("파일 하나가 256KB 를 넘게 쓰면 받지 않고 까닭을 알린다 — 편집기의 글은 앞의 것 그대로", async () => {
+    renderOwner();
+    await ownerReady();
+    typeInto(editor("solution.py"), "가".repeat(87_382));
+    await expectAlert("256KB");
+    expect(editor("solution.py").value).toBe(STARTER_CONTENT);
+  });
+});
+
+// =====================================================================================================
+describe("작업 화면 — 임시 저장", () => {
+  it("쓴 것은 그 문제의 열쇠에 저장된다(판 · 파일 묶음)", async () => {
+    renderOwner();
+    await ownerReady();
+    typeInto(editor("solution.py"), "def fork_count(n):\n    return 2 ** n\n");
+    await waitFor(() => {
+      const draft = storedDraft();
+      expect(draft?.version).toBe(1);
+      expect(draft?.contentSha).toBe(CONTENT_SHA);
+      expect(draft?.files.find((entry) => entry.path === "solution.py")?.content).toBe("def fork_count(n):\n    return 2 ** n\n");
+    }, { timeout: 2000 });
+    expect(storedDraft()?.files.map((entry) => entry.path)).not.toContain("conftest.py");
+  });
+
+  it("다시 열면(다시 그리면) 이어 쓴다", async () => {
+    const first = renderOwner();
+    await ownerReady();
+    typeInto(editor("solution.py"), "이어 쓸 글\n");
+    await waitFor(() => expect(storedDraft()?.files.find((entry) => entry.path === "solution.py")?.content).toBe("이어 쓸 글\n"), { timeout: 2000 });
+    first.view.unmount();
+
+    renderOwner();
+    await ownerReady();
+    await waitFor(() => expect(editor("solution.py").value).toBe("이어 쓸 글\n"));
+  });
+
+  it("방문자에게는 저장된 것 대신 시작 코드가 보이고, 주인으로 확인되면 저장된 것으로 바뀐다", async () => {
+    window.localStorage.setItem(DRAFT_KEY, JSON.stringify({ version: 1, contentSha: CONTENT_SHA, files: [{ path: "solution.py", content: "저장된 풀이\n" }] }));
+    const owner = deferred<Response>();
+    renderWorkspace({ owner: [() => owner.promise], problem: [ok(problemData())], submissions: [emptyHistory()] });
+    expect((await findEditor("solution.py")).value).toBe(STARTER_CONTENT);
+    owner.resolve(ownerYes());
+    await ownerReady();
+    await waitFor(() => expect(editor("solution.py").value).toBe("저장된 풀이\n"));
+  });
+
+  it("방문자의 화면에서는 저장하지 않는다", async () => {
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+    renderVisitor();
+    await findEditor("solution.py");
+    await new Promise((resolve) => setTimeout(resolve, 500));   // 저장을 늦춰 묶어도(300ms 까지) 지나가게
+    expect(setItem.mock.calls.filter(([key]) => String(key).startsWith("practice.draft:"))).toEqual([]);
+  });
+
+  it("저장된 것이 깨졌으면 버리고 시작 코드로 열며 알린다", async () => {
+    window.localStorage.setItem(DRAFT_KEY, "{broken");
+    renderOwner();
+    await ownerReady();
+    await expectAlert(TEXT.draftDiscarded);
+    expect(editor("solution.py").value).toBe(STARTER_CONTENT);
+  });
+
+  it("문제의 판이 바뀌었으면 쓰던 것을 그대로 두고 알린다", async () => {
+    window.localStorage.setItem(DRAFT_KEY, JSON.stringify({ version: 1, contentSha: CONTENT_SHA, files: [{ path: "solution.py", content: "옛 판에서 쓴 풀이\n" }] }));
+    renderOwner({}, problemData({ content_sha: CHANGED_SHA }));
+    await ownerReady();
+    await expectAlert(TEXT.problemChanged);
+    expect(editor("solution.py").value).toBe("옛 판에서 쓴 풀이\n");
+  });
+
+  it("저장에 실패하면(용량) 알리고 계속 쓰게 한다 — 쓴 글은 화면에 남는다", async () => {
+    renderOwner();
+    await ownerReady();
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("quota", "QuotaExceededError"); });
+    typeInto(editor("solution.py"), "저장되지 못할 글\n");
+    await expectAlert(TEXT.saveFailed);
+    expect(editor("solution.py").value).toBe("저장되지 못할 글\n");
+    typeInto(editor("solution.py"), "저장되지 못할 글\n더 쓴다\n");
+    expect(editor("solution.py").value).toBe("저장되지 못할 글\n더 쓴다\n");
+  });
+
+  it("문제마다 따로 — 다른 문제의 열쇠는 건드리지 않는다", async () => {
+    const otherKey = "practice.draft:cs/os/process/practice/02-pipe";
+    window.localStorage.setItem(otherKey, JSON.stringify({ version: 1, contentSha: CONTENT_SHA, files: [{ path: "pipe.py", content: "다른 문제" }] }));
+    renderOwner();
+    await ownerReady();
+    typeInto(editor("solution.py"), "이 문제의 글\n");
+    await waitFor(() => expect(storedDraft()?.files.find((entry) => entry.path === "solution.py")?.content).toBe("이 문제의 글\n"), { timeout: 2000 });
+    expect(JSON.parse(window.localStorage.getItem(otherKey)!).files).toEqual([{ path: "pipe.py", content: "다른 문제" }]);
+    expect(editor("solution.py")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "pipe.py" })).toBeNull();
+  });
+
+  it("시작 코드로 되돌리기는 확인 뒤에만 — 거절하면 그대로, 받아들이면 시작 코드", async () => {
+    const { user } = renderOwner();
+    await ownerReady();
+    typeInto(editor("solution.py"), "버릴 글\n");
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await user.click(button(TEXT.revert));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(editor("solution.py").value).toBe("버릴 글\n");
+    confirm.mockReturnValue(true);
+    await user.click(button(TEXT.revert));
+    expect(editor("solution.py").value).toBe(STARTER_CONTENT);
+    await waitFor(() => {
+      const draft = storedDraft();
+      expect(draft === null || draft.files.find((entry) => entry.path === "solution.py")?.content === STARTER_CONTENT).toBe(true);
+    }, { timeout: 2000 });
+  });
+});
+
+// =====================================================================================================
+describe("작업 화면 — 제출", () => {
+  it("제출하면 그 문제 경로와 일하던 파일만 보낸다 — 테스트 파일은 들지 않는다", async () => {
+    const { user, callsOf } = renderOwner({ submit: [ok(verdictResult("failed"))] });
+    await ownerReady();
+    typeInto(editor("solution.py"), "def fork_count(n):\n    return 2 ** n\n");
+    await user.click(button(TEXT.submit));
+    await findRegion("채점 결과");
+    const [submitCall] = callsOf("submit");
+    const body = submitBodyOf(submitCall);
+    expect(body.path).toBe(PROBLEM_PATH);
+    expect([...body.files].sort((left, right) => left.path.localeCompare(right.path))).toEqual([
+      { path: "pkg/util.py", content: "HELPER = 1  # 도우미\n" },
+      { path: "solution.py", content: "def fork_count(n):\n    return 2 ** n\n" },
+    ]);
+    for (const test of TESTS) expect(body.files.map((entry) => entry.path)).not.toContain(test.path);
+    expect(submitCall.body).not.toContain("테스트 표지");
+  });
+
+  it("도는 동안 '채점 중'이 보이고 다시 누를 수 없다 — 요청은 하나", async () => {
+    const answer = deferred<Response>();
+    const { user, callsOf } = renderOwner({ submit: [() => answer.promise] });
+    await user.click(await ownerReady());
+    expect(await screen.findByText(TEXT.submitting)).toBeVisible();
+    expect(button(TEXT.submit)).toBeDisabled();
+    await user.click(button(TEXT.submit));
+    expect(callsOf("submit")).toHaveLength(1);
+    answer.resolve(ok(verdictResult("passed")));
+    await findRegion("채점 결과");
+    expect(screen.queryByText(TEXT.submitting)).toBeNull();
+    expect(button(TEXT.submit)).toBeEnabled();
+  });
+
+  it("판정이 나면 결과 — 판정 · 통과 수/전체 · 테스트마다 통과/실패와 메시지 · 출력 · 덮인 경로 · 걸린 시간", async () => {
+    const result = verdictResult("failed", {
+      tests: [
+        { name: "test_solution.py::test_zero", outcome: "passed", message: null, duration_seconds: 0.01 },
+        { name: "test_solution.py::test_many", outcome: "failed", message: "assert 0 == 8", duration_seconds: 0.02 },
+        { name: "test_solution.py::test_big", outcome: "error", message: "NameError: x", duration_seconds: 0.03 },
+      ],
+      output: "== 3 tests, 1 passed ==\n끝 줄\n", overwritten_paths: ["conftest.py"], rejected_paths: ["data.bin"], duration_ms: 1234,
+      reason: "tests failed",
+    });
+    const { user } = renderOwner({ submit: [ok(result)] });
+    await user.click(await ownerReady());
+    const resultRegion = await findRegion("채점 결과");
+    expect(within(resultRegion).getByRole("heading", { name: VERDICT_LABEL.failed })).toBeVisible();
+    expect(resultRegion).toHaveTextContent("통과 1 / 3");
+    const testItems = within(within(resultRegion).getByRole("list", { name: "테스트마다" })).getAllByRole("listitem");
+    expect(testItems).toHaveLength(3);
+    expect(testItems[0]).toHaveTextContent("test_solution.py::test_zero");
+    expect(testItems[0]).toHaveTextContent("통과");
+    expect(testItems[1]).toHaveTextContent("실패");
+    expect(testItems[1]).toHaveTextContent("assert 0 == 8");
+    expect(testItems[2]).toHaveTextContent("실패");
+    expect(testItems[2]).toHaveTextContent("NameError: x");
+    expect(resultRegion).toHaveTextContent("== 3 tests, 1 passed ==");
+    expect(resultRegion).toHaveTextContent("테스트가 덮어쓴 경로: conftest.py");
+    expect(resultRegion).toHaveTextContent("러너가 받지 않은 경로: data.bin");
+    expect(resultRegion).toHaveTextContent("까닭: tests failed");
+    expect(resultRegion).toHaveTextContent("걸린 시간 1.2초");
+    expect(resultRegion).not.toHaveTextContent(TEXT.truncated);
+    expect(resultRegion).not.toHaveTextContent(TEXT.notRecorded);
+  });
+
+  it.each(Object.entries(VERDICT_LABEL) as [Verdict, string][])("판정 %s 는 결과의 제목 '%s'로 그린다 — 알림이 아니다", async (status, label) => {
+    const { user } = renderOwner({ submit: [ok(verdictResult(status))] });
+    await user.click(await ownerReady());
+    const resultRegion = await findRegion("채점 결과");
+    expect(within(resultRegion).getByRole("heading", { name: label })).toBeVisible();
+    for (const text of Object.values(NOT_JUDGED_TEXT)) expect(alertTexts()).not.toContain(text);
+  });
+
+  it("출력이 잘렸으면 그렇다고 · recorded: false 면 '기록에는 남지 않았다'", async () => {
+    const { user } = renderOwner({ submit: [ok(verdictResult("passed", { output_truncated: true, recorded: false, submission_id: null }))] });
+    await user.click(await ownerReady());
+    const resultRegion = await findRegion("채점 결과");
+    expect(resultRegion).toHaveTextContent(TEXT.truncated);
+    expect(resultRegion).toHaveTextContent(TEXT.notRecorded);
+  });
+
+  const NOT_JUDGED_CASES: ReadonlyArray<[string, () => Reply, string]> = [
+    ["429 runner_busy", () => fail(429, "runner_busy"), NOT_JUDGED_TEXT.runner_busy],
+    ["429 runner_limit_reached", () => fail(429, "runner_limit_reached"), NOT_JUDGED_TEXT.runner_limit_reached],
+    ["503 runner_unavailable", () => fail(503, "runner_unavailable"), NOT_JUDGED_TEXT.runner_unavailable],
+    ["504 runner_timeout", () => fail(504, "runner_timeout"), NOT_JUDGED_TEXT.runner_timeout],
+    ["502 problem_broken", () => fail(502, "problem_broken"), NOT_JUDGED_TEXT.problem_broken],
+    ["422 invalid_submission", () => fail(422, "invalid_submission"), NOT_JUDGED_TEXT.invalid_submission],
+    ["422 language_not_supported", () => fail(422, "language_not_supported"), NOT_JUDGED_TEXT.language_not_supported],
+    ["503 backend_unreachable", () => fail(503, "backend_unreachable"), NOT_JUDGED_TEXT.backend_unreachable],
+    ["fetch 의 거절", () => new TypeError("Failed to fetch"), NOT_JUDGED_TEXT.network_error],
+    ["JSON 이 아닌 몸", () => new Response("<html>504 Gateway Time-out</html>", { status: 504 }), NOT_JUDGED_TEXT.unreadable_response],
+  ];
+
+  it.each(NOT_JUDGED_CASES)("판정이 나지 않은 %s 는 결과가 아니라 알림 — '실패'로 그리지 않는다", async (_label, reply, text) => {
+    const { user } = renderOwner({ submit: [reply()] });
+    await user.click(await ownerReady());
+    await expectAlert(text);
+    expect(screen.queryByRole("region", { name: "채점 결과" })).toBeNull();
+    for (const label of Object.values(VERDICT_LABEL)) expect(screen.queryByRole("heading", { name: label })).toBeNull();
+    expect(alertTexts()).not.toContain("실패");
+    expect(button(TEXT.submit)).toBeEnabled();
+  });
+
+  it.each(NOT_JUDGED_CASES)("앞선 결과가 있을 때 %s 가 와도 앞선 결과를 지우지 않는다", async (_label, reply, text) => {
+    const { user } = renderOwner({ submit: [ok(verdictResult("failed", { output: "앞선 출력 표지\n" })), reply()] });
+    await user.click(await ownerReady());
+    await findRegion("채점 결과");
+    await user.click(button(TEXT.submit));
+    await expectAlert(text);
+    const resultRegion = region("채점 결과");
+    expect(within(resultRegion).getByRole("heading", { name: VERDICT_LABEL.failed })).toBeVisible();
+    expect(resultRegion).toHaveTextContent("앞선 출력 표지");
+  });
+
+  it("제출이 틀림(invalid_submission)의 까닭은 글자로 함께 보인다", async () => {
+    const detail = "경로가 겹친다(같음 · 파일이면서 폴더 · 대소문자만 다름): a.py · A.py";
+    const { user } = renderOwner({ submit: [fail(422, "invalid_submission", detail)] });
+    await user.click(await ownerReady());
+    await expectAlert(NOT_JUDGED_TEXT.invalid_submission);
+    await expectAlert(detail);
+  });
+
+  it("backend 의 코드명은 화면 글자에 나오지 않는다", async () => {
+    const replies = [fail(429, "runner_busy"), fail(503, "runner_unavailable"), fail(502, "problem_broken"), ok(verdictResult("memory_exceeded"))];
+    const replyCount = replies.length;   // 가짜 경로가 replies 를 하나씩 꺼내 쓴다 — 수는 미리 센다
+    const { user, callsOf } = renderOwner({ submit: replies });
+    await user.click(await ownerReady());
+    for (let round = 0; round < replyCount; round++) {
+      if (round > 0) await user.click(button(TEXT.submit));
+      await waitFor(() => {
+        expect(callsOf("submit")).toHaveLength(round + 1);
+        expect(screen.queryByText(TEXT.submitting)).toBeNull();
+        expect(button(TEXT.submit)).toBeEnabled();
+      });
+      const text = document.body.textContent ?? "";
+      for (const code of BACKEND_CODE_NAMES) expect(text, `${round}번째 응답 뒤`).not.toContain(code);
+    }
+    expect(within(region("채점 결과")).getByRole("heading", { name: VERDICT_LABEL.memory_exceeded })).toBeVisible();
+  });
+
+  it("판정이 나면 제출 기록을 다시 부른다", async () => {
+    const { user, callsOf } = renderOwner({ submit: [ok(verdictResult("passed"))] });
+    await user.click(await ownerReady());
+    await findRegion("채점 결과");
+    await waitFor(() => expect(callsOf("submissions")).toHaveLength(2));
+  });
+
+  it("화면을 떠난 뒤 늦게 온 답은 버린다 — 기록을 다시 부르지 않고 오류도 없다", async () => {
+    const answer = deferred<Response>();
+    const consoleError = vi.spyOn(console, "error");
+    const { user, callsOf, view } = renderOwner({ submit: [() => answer.promise] });
+    await user.click(await ownerReady());
+    await screen.findByText(TEXT.submitting);
+    const historyCallsBefore = callsOf("submissions").length;
+    view.unmount();
+    answer.resolve(ok(verdictResult("passed")));
+    await settle();
+    expect(callsOf("submissions")).toHaveLength(historyCallsBefore);
+    expect(consoleError).not.toHaveBeenCalled();
+  });
+});
+
+// =====================================================================================================
+describe("작업 화면 — 글자로만(러너의 메시지 · 출력 · 파일 내용)", () => {
+  const HOSTILE = {
+    image: "<img src=x onerror=\"window.__hacked=1\">",
+    script: "<script>window.__hacked=2</script>",
+    heading: "# 제목인 척",
+    link: "[누르세요](javascript:window.__hacked=3)",
+  };
+
+  it("결과의 메시지 · 출력 · 테스트 이름 · 까닭에 HTML · 마크다운이 있어도 요소로 그리지 않고 글자 그대로 보인다", async () => {
+    const result = verdictResult("failed", {
+      tests: [{ name: `test_x ${HOSTILE.image}`, outcome: "failed", message: `${HOSTILE.script}\n${HOSTILE.link}`, duration_seconds: 0.1 }],
+      output: `${HOSTILE.heading}\n${HOSTILE.image}\n${HOSTILE.link}\n`, reason: HOSTILE.script,
+    });
+    const { user } = renderOwner({ submit: [ok(result)] });
+    await user.click(await ownerReady());
+    const resultRegion = await findRegion("채점 결과");
+    expect(resultRegion.querySelector("img, script, a, iframe")).toBeNull();
+    expect(within(resultRegion).queryByRole("heading", { name: "제목인 척" })).toBeNull();
+    for (const text of Object.values(HOSTILE)) expect(resultRegion.textContent).toContain(text);
+    expect((window as unknown as { __hacked?: number }).__hacked).toBeUndefined();
+  });
+
+  it("모범 답안 · 지난 제출의 파일 내용도 글자로만 보인다", async () => {
+    const hostileContent = `${HOSTILE.heading}\n${HOSTILE.image}\n${HOSTILE.script}\n`;
+    const { user } = renderOwner({
+      solution: [ok({ path: PROBLEM_PATH, content_sha: CONTENT_SHA, files: [{ path: "solution.py", content: hostileContent }] })],
+    });
+    await ownerReady();
+    await user.click(button(TEXT.showSolution));
+    const solution = await findRegion("모범 답안");
+    expect(solution.querySelector("img, script, a")).toBeNull();
+    expect(within(solution).queryByRole("heading", { name: "제목인 척" })).toBeNull();
+    expect(solution.textContent).toContain(HOSTILE.image);
+    expect(solution.textContent).toContain(HOSTILE.script);
+  });
+});
+
+// =====================================================================================================
+describe("작업 화면 — 제출 기록과 모범 답안(주인)", () => {
+  const SUBMISSION_IDS = ["aaaaaaaa-0000-4000-8000-000000000002", "aaaaaaaa-0000-4000-8000-000000000001"];
+  const history = () => ok({
+    problem_path: PROBLEM_PATH,
+    submissions: [submissionSummary(SUBMISSION_IDS[0], "passed", 3, 3, 2100), submissionSummary(SUBMISSION_IDS[1], "failed", 1, 3, 900)],
+  });
+  const SUBMITTED_FILES: PracticeFile[] = [{ path: "solution.py", content: "def fork_count(n):\n    return 2 ** n  # 지난 제출의 표지\n" }];
+
+  function renderWithHistory(more: PracticeRouteScript = {}) {
+    return renderWorkspace({ owner: [ownerYes()], problem: [ok(problemData())], submissions: [history(), history()], ...more });
+  }
+
+  it("제출 기록은 최근 것부터(받은 차례) — 판정 · 통과 수 · 걸린 시간", async () => {
+    const { callsOf } = renderWithHistory();
+    await ownerReady();
+    const historyRegion = await findRegion("제출 기록");
+    const entries = await within(historyRegion).findAllByRole("button");
+    expect(entries).toHaveLength(2);
+    expect(entries[0]).toHaveTextContent(VERDICT_LABEL.passed);
+    expect(entries[0]).toHaveTextContent("통과 3 / 3");
+    expect(entries[0]).toHaveTextContent("2.1초");
+    expect(entries[1]).toHaveTextContent(VERDICT_LABEL.failed);
+    expect(entries[1]).toHaveTextContent("통과 1 / 3");
+    expect(callsOf("submissions")[0].url.searchParams.get("path")).toBe(PROBLEM_PATH);
+  });
+
+  it("한 건을 열면 그 번호로 부르고 그 결과를 '지난 제출'에 보인다", async () => {
+    const detail = submissionDetail(SUBMISSION_IDS[1], "failed", SUBMITTED_FILES, { output: "지난 출력 표지\n" });
+    const { user, callsOf } = renderWithHistory({ submission: [ok(detail)] });
+    await ownerReady();
+    const entries = await within(await findRegion("제출 기록")).findAllByRole("button");
+    await user.click(entries[1]);
+    const past = await findRegion("지난 제출");
+    expect(callsOf("submission").map((call) => call.url.pathname)).toEqual([`/api/practice/submissions/${SUBMISSION_IDS[1]}`]);
+    expect(within(past).getByRole("heading", { name: VERDICT_LABEL.failed })).toBeVisible();
+    expect(past).toHaveTextContent("지난 출력 표지");
+  });
+
+  it("'이 제출을 편집기로'는 확인 뒤에만 쓰던 것을 그 제출의 파일로 바꾼다", async () => {
+    const detail = submissionDetail(SUBMISSION_IDS[1], "failed", SUBMITTED_FILES);
+    const { user } = renderWithHistory({ submission: [ok(detail)] });
+    await ownerReady();
+    typeInto(editor("solution.py"), "지금 쓰던 글\n");
+    await user.click((await within(await findRegion("제출 기록")).findAllByRole("button"))[1]);
+    const past = await findRegion("지난 제출");
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await user.click(within(past).getByRole("button", { name: TEXT.toEditor }));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(editor("solution.py").value).toBe("지금 쓰던 글\n");
+    confirm.mockReturnValue(true);
+    await user.click(within(past).getByRole("button", { name: TEXT.toEditor }));
+    await waitFor(() => expect(editor("solution.py").value).toBe(SUBMITTED_FILES[0].content));
+    expect(within(region("파일")).queryByRole("button", { name: "pkg/util.py" }), "묶음 전체가 그 제출의 것이 된다").toBeNull();
+  });
+
+  it("모범 답안: 그 경로로 불러 읽기 전용으로 보인다(편집할 곳이 없다)", async () => {
+    const { user, callsOf } = renderWithHistory({
+      solution: [ok({ path: PROBLEM_PATH, content_sha: CONTENT_SHA, files: [{ path: "solution.py", content: "def fork_count(n):\n    return 2 ** n  # 모범 답안 표지\n" }] })],
+    });
+    await user.click(await screen.findByRole("button", { name: TEXT.showSolution }));
+    const solution = await findRegion("모범 답안");
+    expect(callsOf("solution").map((call) => call.url.searchParams.get("path"))).toEqual([PROBLEM_PATH]);
+    expect(solution).toHaveTextContent("모범 답안 표지");
+    expect(within(solution).queryAllByRole("textbox").filter((box) => !(box as HTMLTextAreaElement).readOnly)).toEqual([]);
+    expect(editor("solution.py").value, "모범 답안이 쓰던 것을 덮었다").toBe(STARTER_CONTENT);
+  });
+
+  it("모범 답안이 409 no_submission 이면 '먼저 제출해야 한다'", async () => {
+    const { user } = renderWithHistory({ solution: [fail(409, "no_submission")] });
+    await user.click(await screen.findByRole("button", { name: TEXT.showSolution }));
+    await expectAlert(TEXT.noSubmission);
+    expect(screen.queryByRole("region", { name: "모범 답안" })).toBeNull();
+  });
+});
+
+// =====================================================================================================
+// 리뷰에서 채택한 지적의 재현(P4 리뷰 1차) — 2 · 3 · 4 · 5 · 6
+// =====================================================================================================
+const LATER_SUBMISSION_ID = "bbbbbbbb-0000-4000-8000-000000000009";
+const historyWith = (...submissions: ReturnType<typeof submissionSummary>[]) => ok({ problem_path: PROBLEM_PATH, submissions });
+const ownerOnly = () => fail(403, "owner_only");
+const queryRegion = (name: string) => screen.queryByRole("region", { name });
+/** 기록 영역이 다 불렸을 때까지(첫 부름의 답이 그려짐) */
+const historyLoaded = async () => {
+  const historyRegion = await findRegion("제출 기록");
+  await waitFor(() => expect(historyRegion).not.toHaveTextContent("기록을 불러오는 중…"));
+  return historyRegion;
+};
+
+describe("작업 화면 — 판정을 모르는 채로 끝난 제출은 기록을 다시 부른다", () => {
+  const UNKNOWN_CASES: ReadonlyArray<[string, () => Reply, string]> = [
+    ["504 runner_timeout", () => fail(504, "runner_timeout"), NOT_JUDGED_TEXT.runner_timeout],
+    ["fetch 의 거절(network_error)", () => new TypeError("Failed to fetch"), NOT_JUDGED_TEXT.network_error],
+    ["JSON 이 아닌 몸(unreadable_response)", () => new Response("<html>504 Gateway Time-out</html>", { status: 504 }), NOT_JUDGED_TEXT.unreadable_response],
+  ];
+
+  it.each(UNKNOWN_CASES)("%s 이면 알림과 함께 기록을 한 번 다시 불러 새 줄을 보인다", async (_label, reply, text) => {
+    const { user, callsOf } = renderWorkspace({
+      owner: [ownerYes()], problem: [ok(problemData())], submit: [reply()],
+      submissions: [emptyHistory(), historyWith(submissionSummary(LATER_SUBMISSION_ID, "failed", 1, 3, 2500))],
+    });
+    await historyLoaded();
+    expect(callsOf("submissions")).toHaveLength(1);
+    await user.click(button(TEXT.submit));
+    await expectAlert(text);
+    await waitFor(() => expect(callsOf("submissions"), "모름으로 끝났는데 기록을 다시 부르지 않았다").toHaveLength(2));
+    const rows = await within(region("제출 기록")).findAllByRole("button");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent("통과 1 / 3");
+    await settle();
+    expect(callsOf("submissions"), "한 번만 다시 부른다").toHaveLength(2);
+  });
+
+  const REJECTION_CASES: ReadonlyArray<[string, () => Reply, string]> = [
+    ["429 runner_busy", () => fail(429, "runner_busy"), NOT_JUDGED_TEXT.runner_busy],
+    ["429 runner_limit_reached", () => fail(429, "runner_limit_reached"), NOT_JUDGED_TEXT.runner_limit_reached],
+    ["503 runner_unavailable", () => fail(503, "runner_unavailable"), NOT_JUDGED_TEXT.runner_unavailable],
+    ["502 problem_broken", () => fail(502, "problem_broken"), NOT_JUDGED_TEXT.problem_broken],
+    ["422 invalid_submission", () => fail(422, "invalid_submission"), NOT_JUDGED_TEXT.invalid_submission],
+    ["422 language_not_supported", () => fail(422, "language_not_supported"), NOT_JUDGED_TEXT.language_not_supported],
+    ["503 backend_unreachable", () => fail(503, "backend_unreachable"), NOT_JUDGED_TEXT.backend_unreachable],
+    ["413 request_body_too_large(submit_failed)", () => fail(413, "request_body_too_large"), NOT_JUDGED_TEXT.submit_failed],
+  ];
+
+  it.each(REJECTION_CASES)("확실히 채점되지 않은 거절 %s 에서는 기록을 다시 부르지 않는다", async (_label, reply, text) => {
+    const { user, callsOf } = renderWorkspace({ owner: [ownerYes()], problem: [ok(problemData())], submit: [reply()], submissions: [emptyHistory()] });
+    await historyLoaded();
+    await user.click(button(TEXT.submit));
+    await expectAlert(text);
+    await settle();
+    expect(callsOf("submissions")).toHaveLength(1);
+  });
+});
+
+/** 방문자의 화면으로 돌아왔다 — 알림 · 편집과 단추 · 테스트 파일이 없다 */
+async function expectRevokedToVisitor() {
+  await expectAlert(TEXT.ownerRevoked);
+  for (const name of [TEXT.submit, TEXT.newFile, TEXT.rename, TEXT.remove, TEXT.revert, TEXT.showSolution]) {
+    expect(queryButton(name), name).toBeNull();
+  }
+  expect(editor("solution.py").readOnly).toBe(true);
+  expect(queryRegion("테스트 파일")).toBeNull();
+}
+
+describe("작업 화면 — 제출 말고 다른 주인의 길에서 온 owner_only 도 방문자의 화면으로", () => {
+  it("제출 기록(목록)이 403 owner_only 면", async () => {
+    renderWorkspace({ owner: [ownerYes()], problem: [ok(problemData())], submissions: [ownerOnly()] });
+    await ownerReady();
+    await expectRevokedToVisitor();
+  });
+
+  it("지난 제출 한 건이 403 owner_only 면", async () => {
+    const { user } = renderWorkspace({
+      owner: [ownerYes()], problem: [ok(problemData())], submissions: [historyWith(submissionSummary(LATER_SUBMISSION_ID, "failed", 1, 3))],
+      submission: [ownerOnly()],
+    });
+    await ownerReady();
+    await user.click((await within(await historyLoaded()).findAllByRole("button"))[0]);
+    await expectRevokedToVisitor();
+  });
+
+  it("모범 답안이 403 owner_only 면", async () => {
+    const { user } = renderOwner({ solution: [ownerOnly()] });
+    await user.click(await screen.findByRole("button", { name: TEXT.showSolution }));
+    await expectRevokedToVisitor();
+  });
+});
+
+describe("작업 화면 — 권한이 거둬지면 주인 전용의 영역 넷(모범 답안 · 지난 제출 · 제출 기록 · 채점 결과)을 함께 거둔다", () => {
+  const OWNER_ONLY_REGIONS = ["모범 답안", "지난 제출", "제출 기록", "채점 결과"];
+  const FIRST_ID = "aaaaaaaa-0000-4000-8000-000000000002";
+  const SECOND_ID = "aaaaaaaa-0000-4000-8000-000000000001";
+  const rows = () => historyWith(submissionSummary(FIRST_ID, "passed", 3, 3), submissionSummary(SECOND_ID, "failed", 1, 3));
+  const detail = () => ok(submissionDetail(FIRST_ID, "passed", [{ path: "solution.py", content: "지난 제출의 표지\n" }]));
+  const solution = () => ok({ path: PROBLEM_PATH, content_sha: CONTENT_SHA, files: [{ path: "solution.py", content: "모범 답안 표지\n" }] });
+  const WRITING = "쓰던 글 — 이 브라우저의 것\n";
+
+  type User = ReturnType<typeof userEvent.setup>;
+  async function openPast(user: User, index: number) {
+    await user.click((await within(await historyLoaded()).findAllByRole("button"))[index]);
+  }
+  async function openPastReady(user: User) {
+    await openPast(user, 0);
+    expect(await within(await findRegion("지난 제출")).findByText("지난 제출의 표지", { exact: false })).toBeVisible();
+  }
+  async function openSolution(user: User) {
+    await user.click(button(TEXT.showSolution));
+    expect(await findRegion("모범 답안")).toHaveTextContent("모범 답안 표지");
+  }
+
+  /** 영역 넷이 모두 사라졌다 — 쓰던 파일의 글은 읽기 전용으로 남는다 */
+  async function expectOwnerOnlyRegionsGone() {
+    await expectRevokedToVisitor();
+    for (const name of OWNER_ONLY_REGIONS) expect(queryRegion(name), `${name} 영역이 남았다`).toBeNull();
+    expect(document.body.textContent).not.toContain("모범 답안 표지");
+    expect(document.body.textContent).not.toContain("지난 제출의 표지");
+    expect(editor("solution.py").value, "쓰던 글은 읽기 전용으로 남는다").toBe(WRITING);
+  }
+
+  it("제출이 403 owner_only 일 때", async () => {
+    const { user, callsOf } = renderWorkspace({
+      owner: [ownerYes()], problem: [ok(problemData())], submissions: [rows(), rows()], submission: [detail()], solution: [solution()],
+      submit: [ok(verdictResult("failed")), ownerOnly()],
+    });
+    await ownerReady();
+    typeInto(editor("solution.py"), WRITING);
+    await openPastReady(user);
+    await openSolution(user);
+    await user.click(button(TEXT.submit));
+    await findRegion("채점 결과");
+    await waitFor(() => expect(callsOf("submissions")).toHaveLength(2));
+    for (const name of OWNER_ONLY_REGIONS) expect(region(name), name).toBeVisible();
+    await user.click(button(TEXT.submit));
+    await expectOwnerOnlyRegionsGone();
+  });
+
+  it("판정 뒤 다시 부른 제출 기록이 403 owner_only 일 때", async () => {
+    const { user } = renderWorkspace({
+      owner: [ownerYes()], problem: [ok(problemData())], submissions: [rows(), ownerOnly()], submission: [detail()], solution: [solution()],
+      submit: [ok(verdictResult("failed"))],
+    });
+    await ownerReady();
+    typeInto(editor("solution.py"), WRITING);
+    await openPastReady(user);
+    await openSolution(user);
+    await user.click(button(TEXT.submit));
+    await expectOwnerOnlyRegionsGone();
+  });
+
+  it("지난 제출 한 건이 403 owner_only 일 때", async () => {
+    const { user, callsOf } = renderWorkspace({
+      owner: [ownerYes()], problem: [ok(problemData())], submissions: [rows(), rows()], submission: [detail(), ownerOnly()], solution: [solution()],
+      submit: [ok(verdictResult("failed"))],
+    });
+    await ownerReady();
+    typeInto(editor("solution.py"), WRITING);
+    await openPastReady(user);
+    await openSolution(user);
+    await user.click(button(TEXT.submit));
+    await findRegion("채점 결과");
+    await waitFor(() => expect(callsOf("submissions")).toHaveLength(2));
+    await openPast(user, 1);
+    await expectOwnerOnlyRegionsGone();
+  });
+
+  it("모범 답안이 403 owner_only 일 때", async () => {
+    const { user, callsOf } = renderWorkspace({
+      owner: [ownerYes()], problem: [ok(problemData())], submissions: [rows(), rows()], submission: [detail()], solution: [solution(), ownerOnly()],
+      submit: [ok(verdictResult("failed"))],
+    });
+    await ownerReady();
+    typeInto(editor("solution.py"), WRITING);
+    await openPastReady(user);
+    await openSolution(user);
+    await user.click(button(TEXT.submit));
+    await findRegion("채점 결과");
+    await waitFor(() => expect(callsOf("submissions")).toHaveLength(2));
+    await user.click(button(TEXT.showSolution));
+    await expectOwnerOnlyRegionsGone();
+  });
+});
+
+describe("작업 화면 — 꼴을 다 갖춘 것만 결과다(깨진 성공 몸)", () => {
+  const BROKEN_RESULTS: ReadonlyArray<[string, unknown]> = [
+    ["status 만 있음(tests 등 없음)", { status: "failed" }],
+    ["tests 가 없음", { ...verdictResult("failed"), tests: undefined }],
+    ["tests 가 배열이 아님", { ...verdictResult("failed"), tests: "2 passed" }],
+    ["duration_ms 가 수가 아님", { ...verdictResult("failed"), duration_ms: "1234" }],
+    ["테스트 항목의 name 이 없음", { ...verdictResult("failed"), tests: [{ outcome: "passed", message: null, duration_seconds: 0.1 }] }],
+    ["테스트 항목이 null", { ...verdictResult("failed"), tests: [null] }],
+    ["overwritten_paths 가 없음", { ...verdictResult("failed"), overwritten_paths: undefined }],
+  ];
+
+  it.each(BROKEN_RESULTS)("제출의 200 성공 몸이 %s 이면 화면이 죽지 않고 '응답을 읽을 수 없다' — 앞선 결과는 그대로", async (_label, data) => {
+    const { user } = renderOwner({ submit: [ok(verdictResult("passed", { output: "앞선 출력 표지\n" })), ok(data)] });
+    await user.click(await ownerReady());
+    await findRegion("채점 결과");
+    await user.click(button(TEXT.submit));
+    await expectAlert(NOT_JUDGED_TEXT.unreadable_response);
+    const resultRegion = region("채점 결과");
+    expect(within(resultRegion).getByRole("heading", { name: VERDICT_LABEL.passed })).toBeVisible();
+    expect(resultRegion).toHaveTextContent("앞선 출력 표지");
+  });
+
+  const PAST_FAILED_TEXT = "지난 제출을 불러오지 못했습니다 — 잠시 뒤 다시 시도해 주세요.";
+  const pastFiles = [{ path: "solution.py", content: "x\n" }];
+  const BROKEN_DETAILS: ReadonlyArray<[string, unknown]> = [
+    ["tests 가 없음", { ...submissionDetail(LATER_SUBMISSION_ID, "failed", pastFiles), tests: undefined }],
+    ["files 가 없음", { ...submissionDetail(LATER_SUBMISSION_ID, "failed", pastFiles), files: undefined }],
+    ["테스트 항목의 name 이 없음", submissionDetail(LATER_SUBMISSION_ID, "failed", pastFiles, { tests: [{ outcome: "failed", message: null, duration_seconds: 0.1 }] as never })],
+    ["파일 항목의 content 가 없음", submissionDetail(LATER_SUBMISSION_ID, "failed", [{ path: "solution.py" }] as never)],
+    ["duration_ms 가 수가 아님", submissionDetail(LATER_SUBMISSION_ID, "failed", pastFiles, { duration_ms: "900" as never })],
+  ];
+
+  it.each(BROKEN_DETAILS)("지난 제출 한 건의 몸이 %s 이면 결과로 그리지 않고 '불러오지 못했다'", async (_label, data) => {
+    const { user } = renderWorkspace({
+      owner: [ownerYes()], problem: [ok(problemData())], submissions: [historyWith(submissionSummary(LATER_SUBMISSION_ID, "failed", 1, 3))],
+      submission: [ok(data)],
+    });
+    await ownerReady();
+    await user.click((await within(await historyLoaded()).findAllByRole("button"))[0]);
+    await expectAlert(PAST_FAILED_TEXT);
+    expect(within(region("지난 제출")).queryByRole("heading", { name: VERDICT_LABEL.failed })).toBeNull();
+  });
+
+  const HISTORY_FAILED_TEXT = "제출 기록을 불러오지 못했습니다.";
+  const BROKEN_LISTS: ReadonlyArray<[string, unknown]> = [
+    ["submissions 가 배열이 아님", { problem_path: PROBLEM_PATH, submissions: "none" }],
+    ["passed_count 가 수가 아님", { problem_path: PROBLEM_PATH, submissions: [{ ...submissionSummary(LATER_SUBMISSION_ID, "failed", 1, 3), passed_count: "1" }] }],
+    ["status 가 판정이 아님", { problem_path: PROBLEM_PATH, submissions: [{ ...submissionSummary(LATER_SUBMISSION_ID, "failed", 1, 3), status: "error" }] }],
+    ["항목이 null", { problem_path: PROBLEM_PATH, submissions: [null] }],
+  ];
+
+  it.each(BROKEN_LISTS)("제출 기록의 몸이 %s 이면 줄을 그리지 않고 '불러오지 못했다'", async (_label, data) => {
+    renderWorkspace({ owner: [ownerYes()], problem: [ok(problemData())], submissions: [ok(data)] });
+    await ownerReady();
+    const historyRegion = await historyLoaded();
+    expect(historyRegion).toHaveTextContent(HISTORY_FAILED_TEXT);
+    expect(within(historyRegion).queryAllByRole("button")).toEqual([]);
+  });
+});
+
+describe("작업 화면 — 늦춘 저장(250ms)을 떠날 때 · 제출할 때 · 문제가 바뀔 때 마저 한다", () => {
+  const SECOND_KEY = `practice.draft:${SECOND_PROBLEM_PATH}`;
+  const solutionContentOf = (key: string) =>
+    (JSON.parse(window.localStorage.getItem(key) ?? "null") as { files: PracticeFile[] } | null)?.files.find((entry) => entry.path === "solution.py")?.content;
+  const secondProblem = () => problemData({ path: SECOND_PROBLEM_PATH, title: "pipe 잇기", starter: [{ path: "pipe.py", content: "B 의 시작 코드\n" }] });
+
+  it("타이핑 직후 250ms 가 지나기 전에 화면을 떠나도(언마운트) 저장돼 있다", async () => {
+    const { view } = renderOwner();
+    await ownerReady();
+    typeInto(editor("solution.py"), "떠나기 직전의 글\n");
+    view.unmount();
+    expect(solutionContentOf(DRAFT_KEY), "늦춰 둔 저장을 떠날 때 마저 하지 않았다").toBe("떠나기 직전의 글\n");
+  });
+
+  it("타이핑 직후 바로 제출하면 제출 몸과 저장된 값이 방금의 글이다", async () => {
+    let storedWhenSubmitArrived: string | undefined;
+    const { callsOf } = renderOwner({
+      submit: [() => { storedWhenSubmitArrived = solutionContentOf(DRAFT_KEY); return ok(verdictResult("passed")); }],
+    });
+    await ownerReady();
+    typeInto(editor("solution.py"), "방금의 글\n");
+    fireEvent.click(button(TEXT.submit));
+    expect(solutionContentOf(DRAFT_KEY), "제출할 때 늦춰 둔 저장을 마저 하지 않았다").toBe("방금의 글\n");
+    await findRegion("채점 결과");
+    expect(storedWhenSubmitArrived).toBe("방금의 글\n");
+    expect(submitBodyOf(callsOf("submit")[0]).files.find((entry) => entry.path === "solution.py")?.content).toBe("방금의 글\n");
+  });
+
+  it("문제 A 에서 타이핑 직후 문제 B 로 바뀌면 A 의 열쇠에 A 의 글이 저장되고 B 의 열쇠는 건드리지 않는다", async () => {
+    const secondDraft = JSON.stringify({ version: 1, contentSha: CONTENT_SHA, files: [{ path: "pipe.py", content: "B 에 저장돼 있던 글\n" }] });
+    window.localStorage.setItem(SECOND_KEY, secondDraft);
+    const { view } = renderWorkspace({
+      owner: [ownerYes(), ownerYes()], problem: [ok(problemData()), ok(secondProblem())], submissions: [emptyHistory(), emptyHistory()],
+    });
+    await ownerReady();
+    typeInto(editor("solution.py"), "A 에서 쓴 글\n");
+    view.rerender(<PracticeWorkspace problemPath={SECOND_PROBLEM_PATH} />);
+    expect(solutionContentOf(DRAFT_KEY), "A 의 늦춰 둔 저장을 문제가 바뀔 때 마저 하지 않았다").toBe("A 에서 쓴 글\n");
+    expect(window.localStorage.getItem(SECOND_KEY)).toBe(secondDraft);
+
+    await waitFor(() => expect(editor("pipe.py").value).toBe("B 에 저장돼 있던 글\n"));
+    await ownerReady();
+    await new Promise((resolve) => setTimeout(resolve, 400));   // 늦춘 저장의 시간이 지나도
+    expect(window.localStorage.getItem(SECOND_KEY), "B 의 열쇠를 건드렸다").toBe(secondDraft);
+    expect(solutionContentOf(DRAFT_KEY)).toBe("A 에서 쓴 글\n");
+  });
+
+  it("A 에서 보낸 제출의 늦은 답은 B 의 화면에 그려지지 않는다(기록도 다시 부르지 않는다)", async () => {
+    const answer = deferred<Response>();
+    const { user, view, callsOf } = renderWorkspace({
+      owner: [ownerYes(), ownerYes()], problem: [ok(problemData()), ok(secondProblem())], submissions: [emptyHistory(), emptyHistory()],
+      submit: [() => answer.promise],
+    });
+    await user.click(await ownerReady());
+    await screen.findByText(TEXT.submitting);
+    view.rerender(<PracticeWorkspace problemPath={SECOND_PROBLEM_PATH} />);
+    await findEditor("pipe.py");
+    await ownerReady();
+    await waitFor(() => expect(callsOf("submissions")).toHaveLength(2));
+    answer.resolve(ok(verdictResult("passed", { problem_path: PROBLEM_PATH })));
+    await settle();
+    expect(queryRegion("채점 결과"), "A 의 답이 B 의 화면에 그려졌다").toBeNull();
+    expect(screen.queryByText(TEXT.submitting)).toBeNull();
+    expect(button(TEXT.submit)).toBeEnabled();
+    expect(callsOf("submissions")).toHaveLength(2);
+  });
+});
+
+describe("제출 기록 — 늦게 온 답", () => {
+  it("기록 요청 둘이 겹치면 늦게 보낸 요청의 답만 그린다 — 먼저 보낸 요청의 옛 목록이 뒤늦게 와도 새 줄이 그대로 보인다", async () => {
+    const firstHistory = deferred<Response>();
+    const { user, callsOf } = renderWorkspace({
+      owner: [ownerYes()], problem: [ok(problemData())], submit: [ok(verdictResult("passed"))],
+      submissions: [() => firstHistory.promise, historyWith(submissionSummary(LATER_SUBMISSION_ID, "passed", 3, 3, 2500))],
+    });
+    await user.click(await ownerReady());   // 첫 기록 요청은 아직 답하지 않았다
+    await findRegion("채점 결과");
+    await waitFor(() => expect(callsOf("submissions")).toHaveLength(2));
+    const rows = await within(region("제출 기록")).findAllByRole("button");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent("통과 3 / 3");
+
+    firstHistory.resolve(emptyHistory());     // 먼저 보낸 요청이 옛(빈) 목록으로 뒤늦게 답한다
+    await settle();
+    const rowsAfter = within(region("제출 기록")).queryAllByRole("button");
+    expect(rowsAfter, "먼저 보낸 기록 요청의 늦은 답이 새 목록을 덮었다").toHaveLength(1);
+    expect(rowsAfter[0]).toHaveTextContent("통과 3 / 3");
+  });
+
+  type User = ReturnType<typeof userEvent.setup>;
+  const REVOKE_CASES: ReadonlyArray<[string, () => PracticeRouteScript, (user: User, revokeHistory: (reply: Response) => void) => Promise<void>]> = [
+    [
+      "기록 목록",
+      () => ({}),
+      async (_user, revokeHistory) => { revokeHistory(ownerOnly()); },
+    ],
+    [
+      "지난 제출 한 건",
+      () => ({ submission: [ownerOnly()] }),
+      async (user, revokeHistory) => {
+        revokeHistory(historyWith(submissionSummary(LATER_SUBMISSION_ID, "failed", 1, 3)));
+        await user.click((await within(await historyLoaded()).findAllByRole("button"))[0]);
+      },
+    ],
+    [
+      "모범 답안",
+      () => ({ solution: [ownerOnly()] }),
+      async (user, revokeHistory) => {
+        revokeHistory(emptyHistory());
+        await historyLoaded();
+        await user.click(button(TEXT.showSolution));
+      },
+    ],
+  ];
+
+  it.each(REVOKE_CASES)("%s 에서 owner_only 를 받아 권한이 거둬진 뒤 이미 보낸 제출의 판정이 와도 기록을 다시 부르지 않는다", async (_label, moreRoutes, revoke) => {
+    const firstHistory = deferred<Response>();
+    const answer = deferred<Response>();
+    const { user, callsOf } = renderWorkspace({
+      owner: [ownerYes()], problem: [ok(problemData())], submissions: [() => firstHistory.promise],
+      submit: [() => answer.promise], ...moreRoutes(),
+    });
+    await user.click(await ownerReady());
+    await screen.findByText(TEXT.submitting);
+    await revoke(user, (reply) => firstHistory.resolve(reply));
+    await expectAlert(TEXT.ownerRevoked);
+    const historyCallsAfterRevoke = callsOf("submissions").length;
+    expect(historyCallsAfterRevoke).toBe(1);
+
+    answer.resolve(ok(verdictResult("passed")));
+    await settle();
+    await settle();
+    expect(callsOf("submissions"), "권한이 거둬진 뒤 판정이 왔다고 기록을 다시 불렀다").toHaveLength(historyCallsAfterRevoke);
+  });
+});

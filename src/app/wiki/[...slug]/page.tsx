@@ -9,6 +9,7 @@ import { documentsToLoad } from "@/features/wiki/lib/subjectDocuments";
 import { quizTopicOf } from "@/features/quiz/lib/csTopic";
 import CsTopicView from "@/features/quiz/ui/CsTopicView";
 import QuizPanel from "@/features/quiz/ui/QuizPanel";
+import PracticeList from "@/features/practice/ui/PracticeList";
 import OldRevisionView from "@/features/history/ui/OldRevisionView";
 import { loadDocAt, loadDocHistory, type DocRevision } from "@/features/history/lib/historyCache";
 
@@ -104,6 +105,7 @@ export default async function WikiPage({ params, searchParams }: WikiPageProps) 
       <CsTopicView title={node.name}
                    summary={summary ? { path: summary.path, markdown: summary.markdown } : null}
                    quiz={<QuizPanel topic={quizTopic} />}
+                   practice={<PracticeList topic={quizTopic} />}
                    chatDocPath={summary?.path ?? null} />
     );
     wide = true;

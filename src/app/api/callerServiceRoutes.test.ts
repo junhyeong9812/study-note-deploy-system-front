@@ -54,6 +54,8 @@ const ROUTES: RouteCase[] = [
   { label: "알림 사건 접수", module: "./ops/alert-events/route", method: "POST", url: "/api/ops/alert-events", body: "{\"kind\":\"edge_down\"}", upstream: ALERT_URL, secretHeader: "x-alert-secret" },
   { label: "알림 헬스", module: "./ops/alert-health/route", method: "GET", url: "/api/ops/alert-health", upstream: ALERT_URL },
   { label: "글의 변경 이력(트리 + 이력)", module: "./history/doc/route", method: "GET", url: `/api/history/doc?path=${encodeURIComponent(SUMMARY_PATH)}`, upstream: TEST_BACKEND_URL, calls: 2, reply: historyReply },
+  { label: "실습 문제(공용 중계)", module: "./practice/problem/route", method: "GET", url: "/api/practice/problem?path=cs/os/process/practice/01-fork", upstream: TEST_BACKEND_URL },
+  { label: "실습 제출(긴 기한의 중계)", module: "./practice/submissions/route", method: "POST", url: "/api/practice/submissions", body: "{\"path\":\"cs/os/process/practice/01-fork\",\"files\":[]}", upstream: TEST_BACKEND_URL },
 ];
 const SECRET = "secret-value-7q";
 const COOKIE = "study_visitor=abc; chat_session=123e4567-e89b-12d3-a456-426614174000";

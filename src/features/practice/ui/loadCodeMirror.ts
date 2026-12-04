@@ -1,0 +1,143 @@
+/** CodeMirror 6 를 부르는 한 곳 — 모듈은 모두 여기서 동적 import 한다. 그래서 CodeMirror 는 작업 화면이 편집기를 그릴 때만
+ *  받는 따로 된 덩이에 들고, 주제 화면 · 다른 화면의 묶음에는 들지 않는다. 돌려주는 꼴(`PracticeEditorKit`)은 `CodeEditor` 만 쓴다. */
+
+export interface PracticeEditorOptions {
+  value: string;
+  readOnly: boolean;
+  language: string;
+  /** 편집 칸의 접근성 이름 — 연 파일의 경로 */
+  label: string;
+  /** 편집 가능할 때 편집 칸을 설명하는 글의 id(키보드로 나가는 법) — 읽기 전용이면 잇지 않는다 */
+  describedBy: string;
+  /** 사람이 고친 글(이 위에서 `update` 로 바꾼 글은 알리지 않는다) */
+  onChange: (value: string) => void;
+}
+
+export interface PracticeEditor {
+  /** 받은 값에 맞춘다 — 이름(연 파일)이 바뀌면 되돌리기 이력도 새로, 같은 파일이면 글만 바꾼다 */
+  update(options: Omit<PracticeEditorOptions, "onChange" | "describedBy">): void;
+  destroy(): void;
+}
+
+export interface PracticeEditorKit {
+  createEditor(parent: HTMLElement, options: PracticeEditorOptions): PracticeEditor;
+}
+
+let loading: Promise<PracticeEditorKit> | null = null;
+
+/** 한 번만 받는다 — 거절되면(덩이를 받지 못함) 다음 부름에서 다시 받게 쥐지 않는다 */
+export function loadCodeMirror(): Promise<PracticeEditorKit> {
+  loading ??= buildKit().catch((error: unknown) => {
+    loading = null;
+    throw error;
+  });
+  return loading;
+}
+
+async function buildKit(): Promise<PracticeEditorKit> {
+  const [
+    { EditorState, Compartment, Annotation },
+    { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection },
+    { HighlightStyle, syntaxHighlighting, indentOnInput, bracketMatching, indentUnit },
+    { defaultKeymap, history, historyKeymap, indentWithTab },
+    { python },
+    { tags },
+  ] = await Promise.all([
+    import("@codemirror/state"), import("@codemirror/view"), import("@codemirror/language"),
+    import("@codemirror/commands"), import("@codemirror/lang-python"), import("@lezer/highlight"),
+  ]);
+
+  // 색은 CSS 변수로만 — 사이트의 밝은/어두운 테마(globals.css 의 변수 · CodeEditor.module.css 의 강조색)를 그대로 따른다
+  const theme = EditorView.theme({
+    "&": { height: "100%", color: "var(--fg)", backgroundColor: "var(--bg)", fontSize: "var(--text-sm)" },
+    "&.cm-focused": { outline: "2px solid var(--accent)", outlineOffset: "-2px" },
+    ".cm-scroller": { fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace", lineHeight: "1.55" },
+    ".cm-content": { caretColor: "var(--fg)" },
+    ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--fg)" },
+    "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection":
+      { backgroundColor: "color-mix(in srgb, var(--accent) 30%, transparent)" },
+    ".cm-gutters": { backgroundColor: "var(--code-bg)", color: "var(--muted)", borderRight: "1px solid var(--line)" },
+    ".cm-activeLine": { backgroundColor: "color-mix(in srgb, var(--accent-bg) 70%, transparent)" },
+    ".cm-activeLineGutter": { backgroundColor: "var(--accent-bg)" },
+    ".cm-matchingBracket": { backgroundColor: "var(--accent-bg)", outline: "1px solid var(--accent)" },
+  });
+  const highlight = HighlightStyle.define([
+    { tag: [tags.keyword, tags.controlKeyword, tags.operatorKeyword, tags.definitionKeyword, tags.moduleKeyword], color: "var(--code-keyword)" },
+    { tag: [tags.string, tags.special(tags.string)], color: "var(--code-string)" },
+    { tag: tags.comment, color: "var(--code-comment)", fontStyle: "italic" },
+    { tag: [tags.number, tags.bool, tags.null, tags.atom], color: "var(--code-number)" },
+    { tag: [tags.function(tags.definition(tags.variableName)), tags.function(tags.variableName)], color: "var(--code-function)" },
+    { tag: [tags.className, tags.definition(tags.className), tags.typeName], color: "var(--code-type)" },
+    { tag: [tags.self, tags.special(tags.variableName)], color: "var(--code-number)" },
+  ]);
+
+  return {
+    createEditor(parent, options) {
+      /** 이 위에서 넣은 글 — 사람이 고친 것으로 알리지 않는다 */
+      const fromProps = Annotation.define<boolean>();
+      const readOnlyCompartment = new Compartment();
+      /** 되돌리기 이력 — 밖에서 준 값으로 글이 바뀌면 빼었다 다시 넣어 이력을 거기서 끊는다 */
+      const historyCompartment = new Compartment();
+      // 읽기 전용과 함께 바뀌는 것 — 편집 가능할 때만 나가는 법의 글을 편집 칸에 잇는다
+      const readOnlyOf = (readOnly: boolean) => [
+        EditorState.readOnly.of(readOnly),
+        readOnly ? [] : EditorView.contentAttributes.of({ "aria-describedby": options.describedBy }),
+      ];
+      let current = { label: options.label, language: options.language, readOnly: options.readOnly };
+
+      const stateOf = (value: string, readOnly: boolean, label: string, language: string) => EditorState.create({
+        doc: value,
+        extensions: [
+          lineNumbers(), highlightActiveLineGutter(), highlightActiveLine(), drawSelection(),
+          historyCompartment.of(history()), indentOnInput(), bracketMatching(),
+          keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
+          // Python 은 네 칸 들여쓰기 — 단순화: 강조는 python 만, 다른 언어는 강조 없이 연다(언어를 더할 때 여기에 더한다)
+          language === "python" ? [python(), indentUnit.of("    ")] : [],
+          syntaxHighlighting(highlight), theme,
+          readOnlyCompartment.of(readOnlyOf(readOnly)), EditorView.contentAttributes.of({ "aria-label": label }),
+          EditorView.updateListener.of((update) => {
+            if (!update.docChanged || update.transactions.some((transaction) => transaction.annotation(fromProps))) return;
+            options.onChange(update.state.doc.toString());
+          }),
+        ],
+      });
+
+      const view = new EditorView({ parent, state: stateOf(options.value, options.readOnly, options.label, options.language) });
+      return {
+        update({ value, readOnly, label, language }) {
+          if (label !== current.label || language !== current.language) {
+            current = { label, language, readOnly };
+            view.setState(stateOf(value, readOnly, label, language));
+            // 다른 파일은 맨 위 · 맨 왼쪽부터 — setState 는 앞 파일의 스크롤 자리를 그대로 둔다
+            view.scrollDOM.scrollTo({ top: 0, left: 0 });
+            return;
+          }
+          if (readOnly !== current.readOnly) {
+            current = { ...current, readOnly };
+            view.dispatch({ effects: readOnlyCompartment.reconfigure(readOnlyOf(readOnly)) });
+          }
+          // 받은 글과 다르면 받은 글로 — 묶음이 받지 않은 편집(256KB 넘음 등)을 되돌리고, 되돌리기 · 다른 묶음으로 바뀐 글을 넣는다.
+          // 되돌리기 이력은 거기서 끊는다 — 앞의 사람의 편집이 밖의 값 속에 (전체든 조각이든) 되살아나지 않게.
+          // 이력만 빼었다 다시 넣으므로 읽기 전용 · 나가는 법의 글 · 알림 · 스크롤 · 포커스는 뷰에 그대로 남는다.
+          // 같은 값이면 아무것도 하지 않는다 — 사람이 칠 때마다 위가 같은 값을 다시 내려 준다.
+          // 같은 앞뒤는 두고 다른 가운데만 간다 — 커서 · 선택이 그 앞뒤를 따라 새 글 안의 제자리에 남는다
+          const text = view.state.doc.toString();
+          if (text !== value) {
+            const shorterLength = Math.min(text.length, value.length);
+            let sameStart = 0;
+            while (sameStart < shorterLength && text[sameStart] === value[sameStart]) sameStart++;
+            let sameEnd = 0;
+            while (sameEnd < shorterLength - sameStart && text[text.length - 1 - sameEnd] === value[value.length - 1 - sameEnd]) sameEnd++;
+            view.dispatch({
+              changes: { from: sameStart, to: text.length - sameEnd, insert: value.slice(sameStart, value.length - sameEnd) },
+              annotations: fromProps.of(true),
+              effects: historyCompartment.reconfigure([]),
+            });
+            view.dispatch({ effects: historyCompartment.reconfigure(history()) });
+          }
+        },
+        destroy() { view.destroy(); },
+      };
+    },
+  };
+}
