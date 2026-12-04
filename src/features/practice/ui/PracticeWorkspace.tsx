@@ -45,8 +45,6 @@ const DRAFT_NOTICE_TEXT: Record<DraftNotice, string> = {
 const SAVE_FAILED_TEXT = "임시 저장에 실패했습니다 — 쓰던 것은 이 화면에 남아 있지만 브라우저에 저장되지 않았습니다.";
 const SUBMITTING_TEXT = "채점 중…(길면 1분 반)";
 const OWNER_REVOKED_TEXT = "주인으로 확인되지 않아 읽기 전용으로 바꿨습니다.";
-/** 단순화: 운영에 채점 러너가 올라갈 때까지 늘 보이는 알림 — 러너의 상태를 묻지 않는다. 러너를 올리는 배포에서 이 상수와 그리는 줄을 함께 지운다 */
-const RUNNER_IN_PROGRESS_TEXT = "채점 러너 작업 중입니다 — 지금은 제출해도 채점되지 않습니다.";
 
 function browserStorage(): Storage | null {
   try { return window.localStorage; } catch { return null; }
@@ -481,7 +479,6 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
 
       <div className={styles.editor}>
       <section aria-label="편집기" className={styles.editorPanel}>
-        {isOwner && <p role="note" className={styles.notice}>{RUNNER_IN_PROGRESS_TEXT}</p>}
         {rejection && <p role="alert" className={styles.notice}>{rejection.text}</p>}
         {isOwner && draftNotice && <p role="alert" className={styles.notice}>{DRAFT_NOTICE_TEXT[draftNotice]}</p>}
         {isOwner && saveFailed && <p role="alert" className={styles.notice}>{SAVE_FAILED_TEXT}</p>}
