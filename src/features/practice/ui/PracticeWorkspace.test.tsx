@@ -1469,6 +1469,81 @@ describe("채점 결과 — 통과한 묶음은 접고, 빈 메시지 칸은 그
     expectExpanded(nextPast, "test_structure", HEADS[2]);
   });
 
+  // ---- 리뷰(P5 화면 · 실제 브라우저)의 반영: 묶음의 이름은 어떤 글자든 같은 규칙 ----
+  /** 자바스크립트 객체의 내장 이름 — 리뷰어의 재현(`review/p5-front/run/proto.cjs`)이 쓴 이름 그대로 */
+  const PROTOTYPE_NAMES = ["__proto__", "constructor", "toString", "hasOwnProperty", "valueOf"];
+
+  it("묶음의 이름이 Object.prototype 의 이름이어도 전부 통과면 접혀 있고(aria-expanded=\"false\" · 목록 없음) 누르면 그 묶음만 펴진다", async () => {
+    const tests = [...PROTOTYPE_NAMES, "test_ok"].map((file) => testOf(`${file}::test_a`, "passed"));
+    const { user, resultRegion } = await submitAndReadResult(tests, "passed");
+    const heads = [...PROTOTYPE_NAMES, "test_ok"].map((file) => `${file} — 통과 1 / 1`);
+    expect(within(resultRegion).getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual(heads);
+    for (const file of [...PROTOTYPE_NAMES, "test_ok"]) expectCollapsed(resultRegion, file, `${file} — 통과 1 / 1`);
+    expect(within(resultRegion).queryAllByRole("listitem", { hidden: true }), "접혔는데 줄이 문서에 있다").toEqual([]);
+
+    await user.click(toggleOf(resultRegion, "toString — 통과 1 / 1"));
+    expectExpanded(resultRegion, "toString", "toString — 통과 1 / 1");
+    for (const file of ["__proto__", "constructor", "hasOwnProperty", "valueOf", "test_ok"]) expectCollapsed(resultRegion, file, `${file} — 통과 1 / 1`);
+    await user.click(toggleOf(resultRegion, "__proto__ — 통과 1 / 1"));
+    expectExpanded(resultRegion, "__proto__", "__proto__ — 통과 1 / 1");
+    await user.click(toggleOf(resultRegion, "__proto__ — 통과 1 / 1"));
+    expectCollapsed(resultRegion, "__proto__", "__proto__ — 통과 1 / 1");
+  });
+
+  it.each(PROTOTYPE_NAMES)("묶음 %s 에 통과가 아닌 것이 하나 있으면 처음부터 펼친다(aria-expanded=\"true\")", async (file) => {
+    const { resultRegion } = await submitAndReadResult([
+      testOf(`${file}::test_a`, "passed"),
+      testOf(`${file}::test_b`, "failed", "내장 이름 묶음의 실패 표지"),
+      testOf("test_ok::test_c", "passed"),
+    ]);
+    expectExpanded(resultRegion, file, `${file} — 통과 1 / 2`);
+    expect(groupItemsOf(resultRegion, file)[1]).toHaveTextContent("내장 이름 묶음의 실패 표지");
+    expectCollapsed(resultRegion, "test_ok", "test_ok — 통과 1 / 1");
+  });
+
+  it("이상한 꼴의 이름(같은 이름 둘 · :: 만 · :: 로 시작 · 빈 이름 · a:::b · 줄바꿈 · 3,000자)에서도 한 건도 빠지지 않는다 — key 경고도 없다", async () => {
+    const consoleError = vi.spyOn(console, "error");
+    const longGrouped = `long::${"x".repeat(3000)}`;
+    const longLoose = "y".repeat(3000);
+    const tests = [
+      testOf("dup::same", "passed"),
+      testOf("dup::same", "failed", "같은 이름 둘째 표지"),
+      testOf("::", "passed"),
+      testOf("::starts_with_separator", "passed"),
+      testOf("", "failed", "빈 이름 표지"),
+      testOf("a:::b", "passed"),
+      testOf("multi\nline::test_x", "passed"),
+      testOf("nl::first line\nsecond line", "passed"),
+      testOf(longGrouped, "passed"),
+      testOf(longLoose, "passed"),
+    ];
+    const { user, resultRegion } = await submitAndReadResult(tests);
+
+    // 묶음: dup(2) · a(1 — 처음 :: 앞) · multi\nline(1) · nl(1) · long(1) / 묶지 않음: "::" · "::starts…" · "" · y×3000
+    const heads = within(resultRegion).getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent ?? "");
+    expect(heads).toEqual(["dup — 통과 1 / 2", "a — 통과 1 / 1", "multi\nline — 통과 1 / 1", "nl — 통과 1 / 1", "long — 통과 1 / 1"]);
+    const loose = groupItemsOf(resultRegion, "테스트마다");
+    expect(loose, "묶지 않은 줄").toHaveLength(4);
+    expect(loose[2]).toHaveTextContent("빈 이름 표지");
+    expect(loose[3].textContent).toContain(longLoose);
+    const headTotal = heads.map((head) => Number(/\/ (\d+)$/.exec(head)?.[1])).reduce((sum, count) => sum + count, 0);
+    expect(headTotal + loose.length, "접힌 채로 머리의 m 합 + 묶지 않은 줄").toBe(tests.length);
+
+    for (const toggle of within(resultRegion).getAllByRole("button", { expanded: false })) await user.click(toggle);
+    const drawn = within(resultRegion).getAllByRole("listitem");
+    expect(drawn, "모두 펼친 뒤 받은 테스트와 그린 줄의 수가 다르다").toHaveLength(tests.length);
+    const dupItems = groupItemsOf(resultRegion, "dup");
+    expect(dupItems, "같은 이름 둘이 두 줄로 그려지지 않았다").toHaveLength(2);
+    expect(dupItems[0]).toHaveTextContent("통과");
+    expect(dupItems[1]).toHaveTextContent("같은 이름 둘째 표지");
+    expect(groupItemsOf(resultRegion, "a")[0]).toHaveTextContent("a:::b");
+    expect(drawn.filter((item) => (item.textContent ?? "").includes(longGrouped))).toHaveLength(1);
+    expect(drawn.filter((item) => (item.textContent ?? "").includes("second line"))).toHaveLength(1);
+
+    const keyWarnings = consoleError.mock.calls.map((call) => call.map(String).join(" ")).filter((text) => /key/i.test(text));
+    expect(keyWarnings, "React 의 key 경고 — 줄이 겹치거나 사라질 수 있다").toEqual([]);
+  });
+
   /** 메시지가 없음 · 빈 글자 · 공백뿐 — 줄에 빈 칸을 그리지 않는다 */
   const EMPTY_MESSAGES: ReadonlyArray<[string, string | null]> = [["null", null], ["빈 글자", ""], ["공백뿐", "  \n\t "]];
 
