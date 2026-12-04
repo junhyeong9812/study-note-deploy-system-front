@@ -1117,18 +1117,3 @@ describe("제출 기록 — 늦게 온 답", () => {
     expect(callsOf("submissions"), "권한이 거둬진 뒤 판정이 왔다고 기록을 다시 불렀다").toHaveLength(historyCallsAfterRevoke);
   });
 });
-
-describe("러너 작업 중 알림 — 러너를 올릴 때까지", () => {
-  const TEXT = "채점 러너 작업 중입니다 — 지금은 제출해도 채점되지 않습니다.";
-
-  it("주인의 작업 화면에 보인다", async () => {
-    renderOwner();
-    expect(await screen.findByText(TEXT)).toBeInTheDocument();
-  });
-
-  it("방문자에게는 보이지 않는다", async () => {
-    renderVisitor();
-    await screen.findByRole("heading", { level: 1 });
-    expect(screen.queryByText(TEXT)).not.toBeInTheDocument();
-  });
-});
