@@ -63,8 +63,9 @@ function TestList({ label, tests }: { label: string; tests: readonly NumberedTes
  *  묶음은 처음에 전부 통과면 접고 하나라도 통과가 아니면 편다. 사람이 누른 펼침은 그 결과(응답 객체 하나)의 것이라
  *  받은 결과가 바뀌면 버린다 — submission_id 는 같거나 둘 다 null 일 수 있어 결과 객체 자체로 가른다 */
 function ResultBody({ result, Heading }: { result: SubmissionResultData; Heading: "h2" | "h3" }) {
-  const [chosen, setChosen] = useState<{ result: SubmissionResultData; expanded: Record<string, boolean> }>({ result, expanded: {} });
-  const chosenExpanded = chosen.result === result ? chosen.expanded : {};
+  // 펼침 기록의 열쇠는 러너가 준 파일 이름이라 Map 으로 든다 — 그냥 객체면 `__proto__` · `constructor` 같은 이름이 내장 속성에 걸린다
+  const [chosen, setChosen] = useState<{ result: SubmissionResultData; expanded: ReadonlyMap<string, boolean> }>({ result, expanded: new Map() });
+  const chosenExpanded = chosen.result === result ? chosen.expanded : new Map<string, boolean>();
   const passedCount = result.tests.filter(isPassed).length;
   const { groups, ungrouped } = groupByTestFile(result.tests);
   const GroupHeading = Heading === "h2" ? "h3" : "h4";
@@ -79,8 +80,8 @@ function ResultBody({ result, Heading }: { result: SubmissionResultData; Heading
       {groups.map(([file, tests]) => {
         const groupPassedCount = tests.filter(({ test }) => isPassed(test)).length;
         const allPassed = groupPassedCount === tests.length;
-        const expanded = chosenExpanded[file] ?? !allPassed;
-        const toggle = () => setChosen({ result, expanded: { ...chosenExpanded, [file]: !expanded } });
+        const expanded = chosenExpanded.get(file) ?? !allPassed;
+        const toggle = () => setChosen({ result, expanded: new Map(chosenExpanded).set(file, !expanded) });
         return (
           <div key={file} className={styles.testGroup}>
             <GroupHeading className={styles.testGroupTitle} data-passed={allPassed ? "true" : undefined}>
