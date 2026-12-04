@@ -1267,3 +1267,203 @@ describe("채점 결과 — 테스트 파일별로 묶는다", () => {
     expect(document.body.textContent).not.toContain("test_structure");
   });
 });
+
+// =====================================================================================================
+// P5(명세 ⑭ §25) — 모범 답안과 나란히 보기(TESTING-practice.md 7 · 8절 "모범 답안과 나란히")
+// =====================================================================================================
+describe("모범 답안과 나란히 보기", () => {
+  const SIDE = "모범 답안과 나란히";
+  const MINE = "내 파일";
+  const THEIRS = "모범 답안 파일";
+  const TOGGLE = "나란히 보기";
+  const MODEL_SOLUTION = "def fork_count(n):\n    return 2 ** n  # 모범 답안 표지\n";
+  const solutionWith = (files: PracticeFile[]) => ok({ path: PROBLEM_PATH, content_sha: CONTENT_SHA, files });
+  /** 시작 코드(solution.py · pkg/util.py)와 견줄 모범 답안 — 대문자로 시작하는 경로 · 폴더 안의 경로 · 같은 것 · 다른 것 */
+  const MODEL_FILES: PracticeFile[] = [
+    { path: "solution.py", content: MODEL_SOLUTION },
+    { path: "pkg/util.py", content: "HELPER = 1  # 도우미\n" },
+    { path: "domain/order.py", content: "class Order:  # 도메인 표지\n    pass\n" },
+    { path: "README.md", content: "# 읽어 보기 표지\n" },
+  ];
+
+  type User = ReturnType<typeof userEvent.setup>;
+  async function openSideBySide(user: User) {
+    await user.click(await screen.findByRole("button", { name: TEXT.showSolution }));
+    const solution = await findRegion("모범 답안");
+    const toggle = within(solution).getByRole("button", { name: TOGGLE });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    return findRegion(SIDE);
+  }
+
+  /** 경로마다의 단추를 차례대로 본다(이름 = `<경로> — <표시>`) */
+  function expectRows(names: string[]) {
+    const rows = within(region(SIDE)).getAllByRole("button");
+    expect(rows.map(nameOf), "경로의 줄").toHaveLength(names.length);
+    names.forEach((name, index) => expect(rows[index]).toHaveAccessibleName(name));
+  }
+  const sideRow = (name: string) => within(region(SIDE)).getByRole("button", { name });
+
+  it("모범 답안 영역의 '나란히 보기'를 켜면 나란히 보기가 더해지고(읽기 전용 목록은 그대로) 다시 누르면 접힌다", async () => {
+    const { user } = renderOwner({ solution: [solutionWith(MODEL_FILES)] });
+    await openSideBySide(user);
+    const solution = region("모범 답안");
+    expect(within(solution).getByRole("region", { name: SIDE })).toBeVisible();
+    expect(solution).toHaveTextContent("읽어 보기 표지");
+    const toggle = within(solution).getByRole("button", { name: TOGGLE });
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(queryRegion(SIDE)).toBeNull();
+    expect(region("모범 답안"), "지금의 읽기 전용 보기는 남는다").toHaveTextContent("도메인 표지");
+  });
+
+  it("두 쪽의 파일 경로를 합쳐 파일 트리의 차례로 — 경로마다 글자의 표시(내 것에만 · 모범 답안에만 · 같음 · 다름) · 테스트 파일은 들지 않는다", async () => {
+    const { user } = renderOwner({ solution: [solutionWith(MODEL_FILES)] });
+    await ownerReady();
+    vi.spyOn(window, "prompt").mockReturnValue("notes.py");
+    await user.click(button(TEXT.newFile));
+    await openSideBySide(user);
+    expectRows([
+      "README.md — 모범 답안에만",
+      "domain/order.py — 모범 답안에만",
+      "notes.py — 내 것에만",
+      "pkg/util.py — 같음",
+      "solution.py — 다름",
+    ]);
+    const rowNames = within(region(SIDE)).getAllByRole("button").map(nameOf).join(" | ");
+    for (const test of TESTS) expect(rowNames).not.toContain(test.path);
+  });
+
+  it("같음은 글자 그대로 같을 때만 — 끝 줄바꿈 하나만 달라도 다름", async () => {
+    const { user } = renderOwner({
+      solution: [solutionWith([{ path: "solution.py", content: STARTER_CONTENT }, { path: "pkg/util.py", content: "HELPER = 1  # 도우미" }])],
+    });
+    await openSideBySide(user);
+    expectRows(["pkg/util.py — 다름", "solution.py — 같음"]);
+  });
+
+  it("처음에는 첫 경로를 고른 채 두 칸에 나란히 — 경로를 고르면 그 경로의 두 내용, 없는 쪽은 '없음'", async () => {
+    const { user } = renderOwner({ solution: [solutionWith(MODEL_FILES)] });
+    await ownerReady();
+    vi.spyOn(window, "prompt").mockReturnValue("notes.py");
+    await user.click(button(TEXT.newFile));
+    typeInto(editor("notes.py"), "내 메모 표지\n");
+    await openSideBySide(user);
+
+    expect(sideRow("README.md — 모범 답안에만")).toHaveAttribute("aria-pressed", "true");
+    expect(region(MINE)).toHaveTextContent("없음");
+    expect(region(THEIRS)).toHaveTextContent("읽어 보기 표지");
+    expect(region(THEIRS)).not.toHaveTextContent("없음");
+
+    await user.click(sideRow("notes.py — 내 것에만"));
+    expect(sideRow("notes.py — 내 것에만")).toHaveAttribute("aria-pressed", "true");
+    expect(sideRow("README.md — 모범 답안에만")).toHaveAttribute("aria-pressed", "false");
+    expect(region(MINE)).toHaveTextContent("내 메모 표지");
+    expect(region(MINE)).not.toHaveTextContent("없음");
+    expect(region(THEIRS)).toHaveTextContent("없음");
+
+    await user.click(sideRow("solution.py — 다름"));
+    expect(region(MINE)).toHaveTextContent("# 시작 코드");
+    expect(region(MINE)).not.toHaveTextContent("모범 답안 표지");
+    expect(region(THEIRS)).toHaveTextContent("모범 답안 표지");
+    expect(region(THEIRS)).not.toHaveTextContent("# 시작 코드");
+  });
+
+  it("왼쪽은 지난 제출이 아니라 쓰던 묶음 — 편집기에서 고치면(타이핑 · 지우기) 왼쪽과 표시가 따라 바뀐다", async () => {
+    const pastId = "dddddddd-0000-4000-8000-000000000001";
+    const { user } = renderWorkspace({
+      owner: [ownerYes()], problem: [ok(problemData())], submissions: [historyWith(submissionSummary(pastId, "failed", 1, 2))],
+      submission: [ok(submissionDetail(pastId, "failed", [{ path: "solution.py", content: "지난 제출의 글 표지\n" }]))],
+      solution: [solutionWith(MODEL_FILES)],
+    });
+    await ownerReady();
+    await user.click((await within(await historyLoaded()).findAllByRole("button"))[0]);
+    await within(await findRegion("지난 제출")).findByText("지난 제출의 글 표지", { exact: false });
+    await openSideBySide(user);
+
+    await user.click(sideRow("solution.py — 다름"));
+    expect(region(MINE)).toHaveTextContent("# 시작 코드");
+    expect(region(MINE), "왼쪽이 지난 제출이다").not.toHaveTextContent("지난 제출의 글 표지");
+
+    typeInto(editor("solution.py"), MODEL_SOLUTION);
+    await waitFor(() => expect(sideRow("solution.py — 같음")).toHaveAttribute("aria-pressed", "true"));
+    expect(region(MINE)).toHaveTextContent("모범 답안 표지");
+
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    await user.click(within(region("파일")).getByRole("button", { name: "pkg/util.py" }));
+    await user.click(button(TEXT.remove));
+    await waitFor(() => expect(sideRow("pkg/util.py — 모범 답안에만")).toBeVisible());
+  });
+
+  it("읽기 전용 — 편집할 곳이 없고, 켜고 고르는 것이 쓰던 묶음 · 임시 저장 · 편집기에 연 파일을 바꾸지 않는다", async () => {
+    const { user } = renderOwner({ solution: [solutionWith(MODEL_FILES)] });
+    await ownerReady();
+    typeInto(editor("solution.py"), "쓰던 글\n");
+    await waitFor(() => expect(storedDraft()?.files.find((entry) => entry.path === "solution.py")?.content).toBe("쓰던 글\n"), { timeout: 2000 });
+    const storedBefore = window.localStorage.getItem(DRAFT_KEY);
+    const filesBefore = fileButtonNames();
+
+    const side = await openSideBySide(user);
+    for (const row of within(side).getAllByRole("button")) await user.click(row);
+    expect(within(side).queryAllByRole("textbox")).toEqual([]);
+    expect(side.querySelector("[contenteditable='true'], textarea, input")).toBeNull();
+
+    await new Promise((resolve) => setTimeout(resolve, 400));   // 늦춘 저장의 시간이 지나도
+    expect(window.localStorage.getItem(DRAFT_KEY), "임시 저장이 바뀌었다").toBe(storedBefore);
+    expect(fileButtonNames(), "쓰던 묶음이 바뀌었다").toEqual(filesBefore);
+    expect(editor("solution.py").value).toBe("쓰던 글\n");
+    expect(screen.queryByRole("textbox", { name: "README.md" }), "고른 경로가 편집기에 열렸다").toBeNull();
+  });
+
+  it("두 쪽의 파일 내용은 글자로만 — HTML 이 있어도 요소로 그리지 않는다", async () => {
+    const hostile = "<img src=x onerror=\"window.__hacked=5\">\n<script>window.__hacked=6</script>\n# 제목인 척\n";
+    const { user } = renderOwner({ solution: [solutionWith([{ path: "solution.py", content: `모범 ${hostile}` }])] });
+    await ownerReady();
+    typeInto(editor("solution.py"), `내 것 ${hostile}`);
+    const side = await openSideBySide(user);
+    await user.click(sideRow("solution.py — 다름"));
+    expect(side.querySelector("img, script, a, iframe")).toBeNull();
+    expect(within(side).queryByRole("heading", { name: "제목인 척" })).toBeNull();
+    expect(region(MINE).textContent).toContain("<img src=x onerror=\"window.__hacked=5\">");
+    expect(region(THEIRS).textContent).toContain("<script>window.__hacked=6</script>");
+    expect((window as unknown as { __hacked?: number }).__hacked).toBeUndefined();
+  });
+
+  it.each(["implementation", "design"])("문제의 갈래(kind: %s)와 상관없이 같은 화면", async (kind) => {
+    const { user } = renderOwner({ solution: [solutionWith(MODEL_FILES)] }, problemData({ kind }));
+    await openSideBySide(user);
+    expectRows([
+      "README.md — 모범 답안에만",
+      "domain/order.py — 모범 답안에만",
+      "pkg/util.py — 같음",
+      "solution.py — 다름",
+    ]);
+  });
+
+  it("owner_only 로 거둬지면 나란히 보기도 모범 답안과 함께 사라진다", async () => {
+    const { user } = renderOwner({ solution: [solutionWith(MODEL_FILES)], submit: [ownerOnly()] });
+    await openSideBySide(user);
+    await user.click(button(TEXT.submit));
+    await expectRevokedToVisitor();
+    expect(queryRegion(SIDE)).toBeNull();
+    expect(queryButton(TOGGLE)).toBeNull();
+    expect(document.body.textContent).not.toContain("읽어 보기 표지");
+  });
+
+  it("모범 답안이 409 no_submission 이면 나란히 보기의 단추도 없다", async () => {
+    const { user } = renderOwner({ solution: [fail(409, "no_submission")] });
+    await user.click(await screen.findByRole("button", { name: TEXT.showSolution }));
+    await expectAlert(TEXT.noSubmission);
+    expect(queryButton(TOGGLE)).toBeNull();
+    expect(queryRegion(SIDE)).toBeNull();
+  });
+
+  it("방문자에게는 나란히 보기가 없다", async () => {
+    renderVisitor();
+    await findEditor("solution.py");
+    await settle();
+    expect(queryButton(TOGGLE)).toBeNull();
+    expect(queryRegion(SIDE)).toBeNull();
+  });
+});
