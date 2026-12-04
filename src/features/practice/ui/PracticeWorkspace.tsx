@@ -17,7 +17,7 @@ import {
 } from "@/features/practice/lib/practiceContract";
 import CodeEditor from "./CodeEditor";
 import {
-  PastSubmission, SolutionView, SubmissionHistory, SubmissionResult, type HistoryLoad, type PastLoad, type SolutionLoad,
+  PastSubmission, SideBySide, SolutionView, SubmissionHistory, SubmissionResult, type HistoryLoad, type PastLoad, type SolutionLoad,
 } from "./SubmissionViews";
 import styles from "./PracticeWorkspace.module.css";
 
@@ -150,6 +150,8 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
   /** 마지막으로 연 지난 제출의 번호 — 빨리 여러 건을 누르면 마지막 것의 답만 그린다 */
   const pastRequestRef = useRef<string | null>(null);
   const [solution, setSolution] = useState<SolutionLoad | null>(null);
+  /** 모범 답안과 나란히 보기가 켜졌다 — 모범 답안을 새로 부르거나 닫으면 끈다(새 모범 답안은 꺼진 채로 시작) */
+  const [sideBySide, setSideBySide] = useState(false);
   /** 제출 말고 다른 주인의 길(기록 목록 · 지난 제출 한 건 · 모범 답안)이 `owner_only` 로 거절했다 */
   const [readRevoked, setReadRevoked] = useState(false);
   /** 기록을 부르는 문제 경로 — 판정 뒤 다시 부를 때 쓴다 */
@@ -223,6 +225,7 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
     setHistory({ kind: "loading" });
     setPast(null);
     setSolution(null);
+    setSideBySide(false);
     setReadRevoked(false);
     readRevokedRef.current = false;
     browserPracticeApi.loadProblem(problemPath).then(
@@ -404,6 +407,7 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
     const flow = flowRef.current;
     if (flow === null) return;
     setSolution({ kind: "loading" });
+    setSideBySide(false);
     browserPracticeApi.loadSolution(readyProblem.path).then(
       (response) => {
         if (flowRef.current !== flow) return;
@@ -416,7 +420,10 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
 
   const isSelected = (kind: NonNullable<Selection>["kind"], path: string) => selection?.kind === kind && selection.path === path;
 
+  const closeSolution = () => { setSolution(null); setSideBySide(false); };
+
   return (
+    <>
     <div className={styles.workspace}>
       <WorkspaceHead problemPath={problemPath} title={readyProblem.title} />
 
@@ -513,10 +520,16 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
       {isOwner && (past !== null || solution !== null) && (
         <div className={styles.reviews}>
           {past !== null && <PastSubmission past={past} onToEditor={pastToEditor} onClose={closePast} />}
-          {solution !== null && <SolutionView solution={solution} workingFiles={files} onClose={() => setSolution(null)} />}
+          {solution !== null && (
+            <SolutionView solution={solution} sideBySide={sideBySide} onToggleSideBySide={() => setSideBySide(!sideBySide)} onClose={closeSolution} />
+          )}
         </div>
       )}
     </div>
+
+    {/* 나란히 보기 — 세 칸의 높이(넓은 화면의 한 화면)를 건드리지 않게 작업 화면의 grid 밖, 맨 아래에 전체 폭으로. 왼쪽 = 지금 쓰던 묶음 */}
+    {isOwner && sideBySide && solution?.kind === "ready" && <SideBySide mine={files} theirs={solution.files} />}
+    </>
   );
 }
 

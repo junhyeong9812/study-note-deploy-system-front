@@ -1,7 +1,7 @@
 /** 작업 화면의 제출 쪽 그림 — 채점 결과 · 제출 기록 · 지난 제출 · 모범 답안(계약: `TESTING-practice.md` 7 · 8절).
  *  상태와 부르기는 `PracticeWorkspace` 가 들고, 여기는 받은 것을 그리기만 한다.
  *  러너 · backend 에서 온 글(테스트 이름 · 메시지 · 출력 · 까닭 · 경로 · 파일 내용)은 모두 React 의 글자로만 그린다(HTML · 마크다운으로 해석하지 않는다). */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PracticeFile, SubmissionDetailData, SubmissionResultData, SubmissionSummary, TestResult, Verdict } from "@/features/practice/lib/practiceContract";
 import styles from "./PracticeWorkspace.module.css";
 
@@ -191,11 +191,10 @@ export function PastSubmission({ past, onToEditor, onClose }: {
 export type SolutionLoad = { kind: "loading" } | { kind: "ready"; files: PracticeFile[] } | { kind: "no_submission" } | { kind: "failed" };
 
 /** 모범 답안 — 읽기 전용의 글자. 쓰던 묶음은 바꾸지 않는다. 409 no_submission 과 못 불러옴은 알림만(영역 없음).
- *  "나란히 보기"를 켜면 지금 쓰던 묶음(`workingFiles` — 테스트 파일 · 지난 제출이 아니다)과 경로마다 견주는 칸이 목록 위에 더해진다 */
-export function SolutionView({ solution, workingFiles, onClose }: {
-  solution: SolutionLoad; workingFiles: readonly PracticeFile[]; onClose: () => void;
+ *  머리의 "나란히 보기"는 켜고 끄기만 한다 — 켜짐은 화면이 들고, 나란히 보기(`SideBySide`)는 화면의 맨 아래에 따로 선다 */
+export function SolutionView({ solution, sideBySide, onToggleSideBySide, onClose }: {
+  solution: SolutionLoad; sideBySide: boolean; onToggleSideBySide: () => void; onClose: () => void;
 }) {
-  const [sideBySide, setSideBySide] = useState(false);
   if (solution.kind === "no_submission") return <p role="alert" className={styles.notice}>먼저 제출해야 모범 답안을 볼 수 있습니다.</p>;
   if (solution.kind === "failed") return <p role="alert" className={styles.notice}>모범 답안을 불러오지 못했습니다 — 잠시 뒤 다시 시도해 주세요.</p>;
   if (solution.kind === "loading") return <p role="status" className={styles.quiet}>모범 답안을 불러오는 중…</p>;
@@ -203,10 +202,9 @@ export function SolutionView({ solution, workingFiles, onClose }: {
     <section aria-label="모범 답안" className={styles.review}>
       <div className={styles.reviewHead}>
         <h2 className={styles.panelTitle}>모범 답안 <span className={styles.quiet}>(읽기 전용)</span></h2>
-        <button type="button" className={styles.action} aria-pressed={sideBySide} onClick={() => setSideBySide(!sideBySide)}>나란히 보기</button>
+        <button type="button" className={styles.action} aria-pressed={sideBySide} onClick={onToggleSideBySide}>나란히 보기</button>
         <button type="button" className={styles.action} onClick={onClose}>닫기</button>
       </div>
-      {sideBySide && <SideBySide mine={workingFiles} theirs={solution.files} />}
       <FileTexts files={solution.files} />
     </section>
   );
@@ -222,9 +220,12 @@ function comparisonOf(mine: PracticeFile | undefined, theirs: PracticeFile | und
 }
 
 /** 모범 답안과 나란히 — 두 쪽의 파일 경로를 합쳐(폴더 줄 없이) 파일 트리와 같은 차례로 두고, 고른 경로의 두 내용을 글자로 나란히.
- *  읽기 전용 — 고르는 것은 이 칸 안의 상태일 뿐 묶음 · 임시 저장 · 편집기를 건드리지 않는다. 줄 단위 diff 는 없다 */
-function SideBySide({ mine, theirs }: { mine: readonly PracticeFile[]; theirs: readonly PracticeFile[] }) {
+ *  읽기 전용 — 고르는 것은 이 칸 안의 상태일 뿐 묶음 · 임시 저장 · 편집기를 건드리지 않는다. 줄 단위 diff 는 없다.
+ *  화면의 맨 아래에 서므로, 켜질 때 이 영역이 보이게 한 번 스크롤한다(`scrollIntoView` 가 없는 환경 — jsdom — 에서는 건너뛴다) */
+export function SideBySide({ mine, theirs }: { mine: readonly PracticeFile[]; theirs: readonly PracticeFile[] }) {
   const [chosenPath, setChosenPath] = useState<string | null>(null);
+  const regionRef = useRef<HTMLElement>(null);
+  useEffect(() => { regionRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" }); }, []);
   // 기본 sort 는 UTF-16 단위의 비교 — 파일 트리의 `<` 비교와 같은 차례(대문자가 소문자 앞)
   const paths = [...new Set([...mine.map((file) => file.path), ...theirs.map((file) => file.path)])].sort();
   // 고른 경로가 묶음에서 사라지면(지우기 · 이름 바꾸기) 첫 경로로
@@ -234,7 +235,8 @@ function SideBySide({ mine, theirs }: { mine: readonly PracticeFile[]; theirs: r
   const selectedMine = selectedPath === null ? undefined : mineOf(selectedPath);
   const selectedTheirs = selectedPath === null ? undefined : theirsOf(selectedPath);
   return (
-    <section aria-label="모범 답안과 나란히" className={styles.sideBySide}>
+    <section ref={regionRef} aria-label="모범 답안과 나란히" className={styles.sideBySide}>
+      <h2 className={`${styles.panelTitle} ${styles.sideTitle}`}>모범 답안과 나란히</h2>
       <ul className={`${styles.entries} ${styles.sidePaths}`}>
         {paths.map((path) => {
           const comparison = comparisonOf(mineOf(path), theirsOf(path));
@@ -249,10 +251,8 @@ function SideBySide({ mine, theirs }: { mine: readonly PracticeFile[]; theirs: r
           );
         })}
       </ul>
-      <div className={styles.sidePanes}>
-        <SidePane label="내 파일" title="내 파일" file={selectedMine} />
-        <SidePane label="모범 답안 파일" title="모범 답안" file={selectedTheirs} />
-      </div>
+      <SidePane label="내 파일" title="내 파일" file={selectedMine} />
+      <SidePane label="모범 답안 파일" title="모범 답안" file={selectedTheirs} />
     </section>
   );
 }
