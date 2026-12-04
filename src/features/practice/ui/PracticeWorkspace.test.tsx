@@ -1556,13 +1556,87 @@ describe("모범 답안과 나란히 보기", () => {
     const { user } = renderOwner({ solution: [solutionWith(MODEL_FILES)] });
     await openSideBySide(user);
     const solution = region("모범 답안");
-    expect(within(solution).getByRole("region", { name: SIDE })).toBeVisible();
+    expect(region(SIDE)).toBeVisible();
     expect(solution).toHaveTextContent("읽어 보기 표지");
     const toggle = within(solution).getByRole("button", { name: TOGGLE });
     await user.click(toggle);
     expect(toggle).toHaveAttribute("aria-pressed", "false");
     expect(queryRegion(SIDE)).toBeNull();
     expect(region("모범 답안"), "지금의 읽기 전용 보기는 남는다").toHaveTextContent("도메인 표지");
+  });
+
+  it("나란히 보기는 모범 답안 영역 밖, 작업 화면의 맨 아래 — 다른 영역이 모두 문서 차례로 그 앞에 온다", async () => {
+    const pastId = "eeeeeeee-0000-4000-8000-000000000001";
+    const { user } = renderWorkspace({
+      owner: [ownerYes()], problem: [ok(problemData())], submit: [ok(verdictResult("failed"))],
+      submissions: [historyWith(submissionSummary(pastId, "failed", 1, 2)), historyWith(submissionSummary(pastId, "failed", 1, 2))],
+      submission: [ok(submissionDetail(pastId, "failed", [{ path: "solution.py", content: "지난 제출 표지\n" }]))],
+      solution: [solutionWith(MODEL_FILES)],
+    });
+    await user.click(await ownerReady());
+    await findRegion("채점 결과");
+    await user.click((await within(await historyLoaded()).findAllByRole("button"))[0]);
+    await findRegion("지난 제출");
+    const side = await openSideBySide(user);
+
+    expect(region("모범 답안").contains(side), "나란히 보기가 모범 답안 영역 안에 있다").toBe(false);
+    const others = screen.getAllByRole("region").filter((element) => element !== side && !side.contains(element));
+    expect(others.map((element) => element.getAttribute("aria-label"))).toEqual(
+      expect.arrayContaining(["문제", "파일", "테스트 파일", "제출 기록", "편집기", "채점 결과", "지난 제출", "모범 답안"]),
+    );
+    for (const other of others) {
+      const position = other.compareDocumentPosition(side);
+      expect(position & Node.DOCUMENT_POSITION_FOLLOWING, `${other.getAttribute("aria-label")} 영역이 나란히 보기 뒤에 있다`).toBeTruthy();
+      expect(position & Node.DOCUMENT_POSITION_CONTAINED_BY, `${other.getAttribute("aria-label")} 영역이 나란히 보기를 품는다`).toBeFalsy();
+    }
+  });
+
+  describe("켜면 그 영역이 보이게 스크롤한다", () => {
+    const original = Object.getOwnPropertyDescriptor(Element.prototype, "scrollIntoView");
+    afterEach(() => {
+      if (original) Object.defineProperty(Element.prototype, "scrollIntoView", original);
+      else delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    });
+
+    it("scrollIntoView 가 있으면 나란히 보기 영역에 부른다", async () => {
+      const scrollIntoView = vi.fn();
+      Object.defineProperty(Element.prototype, "scrollIntoView", { value: scrollIntoView, configurable: true, writable: true });
+      const { user } = renderOwner({ solution: [solutionWith(MODEL_FILES)] });
+      const side = await openSideBySide(user);
+      await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
+      expect(scrollIntoView.mock.contexts, "나란히 보기 영역에 부르지 않았다").toContain(side);
+    });
+
+    it("scrollIntoView 가 없는 환경에서도 깨지지 않고 영역이 선다", async () => {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+      const consoleError = vi.spyOn(console, "error");
+      const { user } = renderOwner({ solution: [solutionWith(MODEL_FILES)] });
+      expect(await openSideBySide(user)).toBeVisible();
+      expect(consoleError).not.toHaveBeenCalled();
+    });
+  });
+
+  it("모범 답안의 '닫기'를 누르면 나란히 보기도 사라지고, 다시 열면 꺼진 상태로 시작한다", async () => {
+    const { user } = renderOwner({ solution: [solutionWith(MODEL_FILES), solutionWith(MODEL_FILES)] });
+    await openSideBySide(user);
+    await user.click(within(region("모범 답안")).getByRole("button", { name: "닫기" }));
+    expect(queryRegion("모범 답안")).toBeNull();
+    expect(queryRegion(SIDE), "모범 답안을 닫았는데 나란히 보기가 남았다").toBeNull();
+
+    await user.click(button(TEXT.showSolution));
+    const solution = await findRegion("모범 답안");
+    expect(within(solution).getByRole("button", { name: TOGGLE })).toHaveAttribute("aria-pressed", "false");
+    expect(queryRegion(SIDE)).toBeNull();
+  });
+
+  it("열린 채 '모범 답안 보기'를 다시 눌러 새로 불러와도 꺼진 상태로 시작한다", async () => {
+    const { user, callsOf } = renderOwner({ solution: [solutionWith(MODEL_FILES), solutionWith(MODEL_FILES)] });
+    await openSideBySide(user);
+    await user.click(button(TEXT.showSolution));
+    await waitFor(() => expect(callsOf("solution")).toHaveLength(2));
+    const solution = await findRegion("모범 답안");
+    await waitFor(() => expect(within(solution).getByRole("button", { name: TOGGLE })).toHaveAttribute("aria-pressed", "false"));
+    expect(queryRegion(SIDE), "새로 불러왔는데 켜짐이 남았다").toBeNull();
   });
 
   it("두 쪽의 파일 경로를 합쳐 파일 트리의 차례로 — 경로마다 글자의 표시(내 것에만 · 모범 답안에만 · 같음 · 다름) · 테스트 파일은 들지 않는다", async () => {
