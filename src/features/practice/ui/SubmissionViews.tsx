@@ -1,6 +1,7 @@
 /** 작업 화면의 제출 쪽 그림 — 채점 결과 · 제출 기록 · 지난 제출 · 모범 답안(계약: `TESTING-practice.md` 7 · 8절).
  *  상태와 부르기는 `PracticeWorkspace` 가 들고, 여기는 받은 것을 그리기만 한다.
  *  러너 · backend 에서 온 글(테스트 이름 · 메시지 · 출력 · 까닭 · 경로 · 파일 내용)은 모두 React 의 글자로만 그린다(HTML · 마크다운으로 해석하지 않는다). */
+import { useState } from "react";
 import type { PracticeFile, SubmissionDetailData, SubmissionResultData, SubmissionSummary, TestResult, Verdict } from "@/features/practice/lib/practiceContract";
 import styles from "./PracticeWorkspace.module.css";
 
@@ -51,15 +52,19 @@ function TestList({ label, tests }: { label: string; tests: readonly NumberedTes
             {isPassed(test) ? "통과" : "실패"}
           </span>{" "}
           <code className={styles.testName}>{test.name}</code>
-          {test.message !== null && <pre className={styles.message}>{test.message}</pre>}
+          {test.message !== null && test.message.trim() !== "" && <pre className={styles.message}>{test.message}</pre>}
         </li>
       ))}
     </ul>
   );
 }
 
-/** 판정 하나의 몸 — 방금의 결과와 지난 제출이 같이 쓴다 */
+/** 판정 하나의 몸 — 방금의 결과와 지난 제출이 같이 쓴다.
+ *  묶음은 처음에 전부 통과면 접고 하나라도 통과가 아니면 편다. 사람이 누른 펼침은 그 결과(응답 객체 하나)의 것이라
+ *  받은 결과가 바뀌면 버린다 — submission_id 는 같거나 둘 다 null 일 수 있어 결과 객체 자체로 가른다 */
 function ResultBody({ result, Heading }: { result: SubmissionResultData; Heading: "h2" | "h3" }) {
+  const [chosen, setChosen] = useState<{ result: SubmissionResultData; expanded: Record<string, boolean> }>({ result, expanded: {} });
+  const chosenExpanded = chosen.result === result ? chosen.expanded : {};
   const passedCount = result.tests.filter(isPassed).length;
   const { groups, ungrouped } = groupByTestFile(result.tests);
   const GroupHeading = Heading === "h2" ? "h3" : "h4";
@@ -73,12 +78,17 @@ function ResultBody({ result, Heading }: { result: SubmissionResultData; Heading
       {result.reason !== null && <p className={styles.resultLine}>까닭: {result.reason}</p>}
       {groups.map(([file, tests]) => {
         const groupPassedCount = tests.filter(({ test }) => isPassed(test)).length;
+        const allPassed = groupPassedCount === tests.length;
+        const expanded = chosenExpanded[file] ?? !allPassed;
+        const toggle = () => setChosen({ result, expanded: { ...chosenExpanded, [file]: !expanded } });
         return (
           <div key={file} className={styles.testGroup}>
-            <GroupHeading className={styles.testGroupTitle} data-passed={groupPassedCount === tests.length ? "true" : undefined}>
-              {`${file} — 통과 ${groupPassedCount} / ${tests.length}`}
+            <GroupHeading className={styles.testGroupTitle} data-passed={allPassed ? "true" : undefined}>
+              <button type="button" className={styles.testGroupToggle} aria-expanded={expanded} onClick={toggle}>
+                {`${file} — 통과 ${groupPassedCount} / ${tests.length}`}
+              </button>
             </GroupHeading>
-            <TestList label={file} tests={tests} />
+            {expanded && <TestList label={file} tests={tests} />}
           </div>
         );
       })}

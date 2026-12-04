@@ -93,6 +93,19 @@
 .testGroup + .testGroup, .testGroup + .testList { margin-top: var(--space-2); }
 .testGroupTitle { font-size: var(--text-xs); font-weight: 700; overflow-wrap: anywhere; }
 .testGroupTitle[data-passed="true"] { color: var(--accent); }
+/* 머리의 접고 펴는 단추 — 머리의 글자 모양 그대로 · 머리의 폭을 다 쓴다. 초점의 테두리는 이 화면의 다른 단추처럼 브라우저의 것을 둔다.
+   펼침 표시는 css 로 그린 세모(글자가 아니라 접근성 이름에 들지 않는다) — 접힘 ▸ · 펼침 ▾ */
+.testGroupToggle {
+  display: flex; align-items: center; gap: var(--space-1); width: 100%; text-align: left;
+  border: none; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; cursor: pointer;
+  padding: 2px var(--space-1); overflow-wrap: anywhere;
+}
+.testGroupToggle:hover { background: var(--code-bg); }
+.testGroupToggle::before {
+  content: ""; flex: none; width: 0; height: 0;
+  border-left: 0.4em solid currentColor; border-top: 0.3em solid transparent; border-bottom: 0.3em solid transparent;
+}
+.testGroupToggle[aria-expanded="true"]::before { transform: rotate(90deg); }
 .outcome { display: inline-block; min-width: 2.5em; font-weight: 700; font-size: var(--text-xs); }
 .outcome[data-passed="true"] { color: var(--accent); }
 .testName { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--text-xs); }
