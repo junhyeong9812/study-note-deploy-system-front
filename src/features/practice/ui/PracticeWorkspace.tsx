@@ -513,7 +513,7 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
       {isOwner && (past !== null || solution !== null) && (
         <div className={styles.reviews}>
           {past !== null && <PastSubmission past={past} onToEditor={pastToEditor} onClose={closePast} />}
-          {solution !== null && <SolutionView solution={solution} onClose={() => setSolution(null)} />}
+          {solution !== null && <SolutionView solution={solution} workingFiles={files} onClose={() => setSolution(null)} />}
         </div>
       )}
     </div>

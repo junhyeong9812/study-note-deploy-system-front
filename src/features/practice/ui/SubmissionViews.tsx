@@ -190,8 +190,12 @@ export function PastSubmission({ past, onToEditor, onClose }: {
 
 export type SolutionLoad = { kind: "loading" } | { kind: "ready"; files: PracticeFile[] } | { kind: "no_submission" } | { kind: "failed" };
 
-/** 모범 답안 — 읽기 전용의 글자. 쓰던 묶음은 바꾸지 않는다. 409 no_submission 과 못 불러옴은 알림만(영역 없음) */
-export function SolutionView({ solution, onClose }: { solution: SolutionLoad; onClose: () => void }) {
+/** 모범 답안 — 읽기 전용의 글자. 쓰던 묶음은 바꾸지 않는다. 409 no_submission 과 못 불러옴은 알림만(영역 없음).
+ *  "나란히 보기"를 켜면 지금 쓰던 묶음(`workingFiles` — 테스트 파일 · 지난 제출이 아니다)과 경로마다 견주는 칸이 목록 위에 더해진다 */
+export function SolutionView({ solution, workingFiles, onClose }: {
+  solution: SolutionLoad; workingFiles: readonly PracticeFile[]; onClose: () => void;
+}) {
+  const [sideBySide, setSideBySide] = useState(false);
   if (solution.kind === "no_submission") return <p role="alert" className={styles.notice}>먼저 제출해야 모범 답안을 볼 수 있습니다.</p>;
   if (solution.kind === "failed") return <p role="alert" className={styles.notice}>모범 답안을 불러오지 못했습니다 — 잠시 뒤 다시 시도해 주세요.</p>;
   if (solution.kind === "loading") return <p role="status" className={styles.quiet}>모범 답안을 불러오는 중…</p>;
@@ -199,9 +203,68 @@ export function SolutionView({ solution, onClose }: { solution: SolutionLoad; on
     <section aria-label="모범 답안" className={styles.review}>
       <div className={styles.reviewHead}>
         <h2 className={styles.panelTitle}>모범 답안 <span className={styles.quiet}>(읽기 전용)</span></h2>
+        <button type="button" className={styles.action} aria-pressed={sideBySide} onClick={() => setSideBySide(!sideBySide)}>나란히 보기</button>
         <button type="button" className={styles.action} onClick={onClose}>닫기</button>
       </div>
+      {sideBySide && <SideBySide mine={workingFiles} theirs={solution.files} />}
       <FileTexts files={solution.files} />
+    </section>
+  );
+}
+
+type Comparison = "내 것에만" | "모범 답안에만" | "같음" | "다름";
+
+/** 경로 하나의 견줌 — 글자 그대로 같을 때만 같음(끝 줄바꿈 하나도 다름) */
+function comparisonOf(mine: PracticeFile | undefined, theirs: PracticeFile | undefined): Comparison {
+  if (theirs === undefined) return "내 것에만";
+  if (mine === undefined) return "모범 답안에만";
+  return mine.content === theirs.content ? "같음" : "다름";
+}
+
+/** 모범 답안과 나란히 — 두 쪽의 파일 경로를 합쳐(폴더 줄 없이) 파일 트리와 같은 차례로 두고, 고른 경로의 두 내용을 글자로 나란히.
+ *  읽기 전용 — 고르는 것은 이 칸 안의 상태일 뿐 묶음 · 임시 저장 · 편집기를 건드리지 않는다. 줄 단위 diff 는 없다 */
+function SideBySide({ mine, theirs }: { mine: readonly PracticeFile[]; theirs: readonly PracticeFile[] }) {
+  const [chosenPath, setChosenPath] = useState<string | null>(null);
+  // 기본 sort 는 UTF-16 단위의 비교 — 파일 트리의 `<` 비교와 같은 차례(대문자가 소문자 앞)
+  const paths = [...new Set([...mine.map((file) => file.path), ...theirs.map((file) => file.path)])].sort();
+  // 고른 경로가 묶음에서 사라지면(지우기 · 이름 바꾸기) 첫 경로로
+  const selectedPath = chosenPath !== null && paths.includes(chosenPath) ? chosenPath : paths[0] ?? null;
+  const mineOf = (path: string) => mine.find((file) => file.path === path);
+  const theirsOf = (path: string) => theirs.find((file) => file.path === path);
+  const selectedMine = selectedPath === null ? undefined : mineOf(selectedPath);
+  const selectedTheirs = selectedPath === null ? undefined : theirsOf(selectedPath);
+  return (
+    <section aria-label="모범 답안과 나란히" className={styles.sideBySide}>
+      <ul className={`${styles.entries} ${styles.sidePaths}`}>
+        {paths.map((path) => {
+          const comparison = comparisonOf(mineOf(path), theirsOf(path));
+          return (
+            <li key={path}>
+              <button type="button" className={`${styles.entry} ${styles.sideEntry}`} aria-label={`${path} — ${comparison}`}
+                      aria-pressed={path === selectedPath} onClick={() => setChosenPath(path)}>
+                <span>{path}</span>
+                <span className={styles.sideComparison} data-same={comparison === "같음" ? "true" : undefined}>{comparison}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <div className={styles.sidePanes}>
+        <SidePane label="내 파일" title="내 파일" file={selectedMine} />
+        <SidePane label="모범 답안 파일" title="모범 답안" file={selectedTheirs} />
+      </div>
+    </section>
+  );
+}
+
+/** 나란히의 한 칸 — 고른 경로의 내용을 글자로만, 그쪽에 없으면 "없음" */
+function SidePane({ label, title, file }: { label: string; title: string; file: PracticeFile | undefined }) {
+  return (
+    <section aria-label={label} className={styles.sidePane}>
+      <h3 className={styles.fileTextPath}>{title}</h3>
+      {file === undefined
+        ? <p className={styles.quiet}>없음</p>
+        : <pre className={`${styles.output} ${styles.sideContent}`}>{file.content}</pre>}
     </section>
   );
 }
