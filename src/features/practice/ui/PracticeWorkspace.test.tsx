@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { BackendCall } from "@/shared/api/fakeBackend.testing";
-import type { PracticeFile, SubmissionBody, Verdict } from "@/features/practice/lib/practiceContract";
+import type { PracticeFile, SubmissionBody, TestResult, Verdict } from "@/features/practice/lib/practiceContract";
 import {
   CHANGED_SHA, CONTENT_SHA, PROBLEM_PATH, SECOND_PROBLEM_PATH, STARTER, STARTER_CONTENT, TESTS, TEST_CONTENT, TOPIC, deferred, fail, ok, ownerNo, ownerYes,
   practiceRoutes, problemData, submissionDetail, submissionSummary, verdictResult, type PracticeRouteScript, type Reply,
@@ -506,7 +506,8 @@ describe("작업 화면 — 제출", () => {
     const resultRegion = await findRegion("채점 결과");
     expect(within(resultRegion).getByRole("heading", { name: VERDICT_LABEL.failed })).toBeVisible();
     expect(resultRegion).toHaveTextContent("통과 1 / 3");
-    const testItems = within(within(resultRegion).getByRole("list", { name: "테스트마다" })).getAllByRole("listitem");
+    // P5(§25): 이름이 `test_solution.py::…` 라 그 파일의 묶음(list 이름 = 파일)에 든다
+    const testItems = within(within(resultRegion).getByRole("list", { name: "test_solution.py" })).getAllByRole("listitem");
     expect(testItems).toHaveLength(3);
     expect(testItems[0]).toHaveTextContent("test_solution.py::test_zero");
     expect(testItems[0]).toHaveTextContent("통과");
@@ -1115,5 +1116,154 @@ describe("제출 기록 — 늦게 온 답", () => {
     await settle();
     await settle();
     expect(callsOf("submissions"), "권한이 거둬진 뒤 판정이 왔다고 기록을 다시 불렀다").toHaveLength(historyCallsAfterRevoke);
+  });
+});
+
+// =====================================================================================================
+// P5(명세 ⑭ §25) — 채점 결과를 테스트 파일별로 묶는다(TESTING-practice.md 7 · 8절 "테스트 파일별 묶음")
+// =====================================================================================================
+describe("채점 결과 — 테스트 파일별로 묶는다", () => {
+  const passedTest = (name: string): TestResult => ({ name, outcome: "passed", message: null, duration_seconds: 0.01 });
+  const failedTest = (name: string, message: string): TestResult => ({ name, outcome: "failed", message, duration_seconds: 0.01 });
+
+  /** 러너가 실제로 주는 꼴(p5 스모크의 judge 응답) — 구조와 동작의 파일이 섞여 온다 */
+  const DESIGN_TESTS: TestResult[] = [
+    passedTest("test_behavior::test_order_earns_one_percent_points"),
+    failedTest("test_structure::test_layer_package_has_code[domain]", "domain 패키지에 코드가 없다 — 구조 표지"),
+    failedTest("test_behavior::test_each_order_gets_its_own_id", "assert 1 == 2 — 동작 표지"),
+    passedTest("test_structure::test_layer_dependency_direction[domain]"),
+    passedTest("test_structure::test_layer_dependency_direction[api]"),
+  ];
+
+  /** 묶음의 list 하나의 줄 */
+  const groupItems = (container: HTMLElement, file: string) =>
+    within(within(container).getByRole("list", { name: file })).getAllByRole("listitem");
+
+  /** 묶음의 머리를 차례대로 본다 */
+  function expectGroupHeadings(container: HTMLElement, level: number, names: string[]) {
+    const headings = within(container).queryAllByRole("heading", { level });
+    expect(headings, `h${level} 머리의 수`).toHaveLength(names.length);
+    names.forEach((name, index) => expect(headings[index]).toHaveAccessibleName(name));
+  }
+
+  async function submitAndReadResult(tests: TestResult[], problem = problemData()) {
+    const { user } = renderOwner({ submit: [ok(verdictResult("failed", { tests }))] }, problem);
+    await user.click(await ownerReady());
+    return findRegion("채점 결과");
+  }
+
+  it("방금의 결과: 파일마다 머리(파일 이름 · 그 파일의 통과 수/전체) — 묶음은 처음 나온 차례, 묶음 안은 받은 차례", async () => {
+    const resultRegion = await submitAndReadResult(DESIGN_TESTS);
+    expectGroupHeadings(resultRegion, 3, ["test_behavior — 통과 1 / 2", "test_structure — 통과 2 / 3"]);
+
+    const behavior = groupItems(resultRegion, "test_behavior");
+    expect(behavior).toHaveLength(2);
+    expect(behavior[0]).toHaveTextContent("test_behavior::test_order_earns_one_percent_points");
+    expect(behavior[0]).toHaveTextContent("통과");
+    expect(behavior[1]).toHaveTextContent("test_behavior::test_each_order_gets_its_own_id");
+    expect(behavior[1]).toHaveTextContent("실패");
+    expect(behavior[1]).toHaveTextContent("assert 1 == 2 — 동작 표지");
+
+    const structure = groupItems(resultRegion, "test_structure");
+    expect(structure.map((item) => item.textContent)).toEqual([
+      expect.stringContaining("test_structure::test_layer_package_has_code[domain]"),
+      expect.stringContaining("test_structure::test_layer_dependency_direction[domain]"),
+      expect.stringContaining("test_structure::test_layer_dependency_direction[api]"),
+    ]);
+    expect(structure[0]).toHaveTextContent("domain 패키지에 코드가 없다 — 구조 표지");
+
+    // 전체의 수는 그대로(묶음의 수와 다른 값으로 — 머리의 글자가 이것을 대신하지 않게)
+    expect(resultRegion).toHaveTextContent("통과 3 / 5");
+    expect(within(resultRegion).queryByRole("list", { name: "테스트마다" }), "모두 묶였는데 묶지 않은 목록이 섰다").toBeNull();
+  });
+
+  it("지난 제출을 연 결과도 같은 규칙 — 머리는 판정의 제목(h3)보다 한 단 아래(h4)", async () => {
+    const pastId = "cccccccc-0000-4000-8000-000000000001";
+    const { user } = renderWorkspace({
+      owner: [ownerYes()], problem: [ok(problemData())], submissions: [historyWith(submissionSummary(pastId, "failed", 3, 5))],
+      submission: [ok(submissionDetail(pastId, "failed", [{ path: "solution.py", content: "x\n" }], { tests: DESIGN_TESTS }))],
+    });
+    await ownerReady();
+    await user.click((await within(await historyLoaded()).findAllByRole("button"))[0]);
+    const past = await findRegion("지난 제출");
+    await within(past).findByRole("heading", { name: VERDICT_LABEL.failed });
+    expectGroupHeadings(past, 4, ["test_behavior — 통과 1 / 2", "test_structure — 통과 2 / 3"]);
+    expect(groupItems(past, "test_behavior")).toHaveLength(2);
+    expect(groupItems(past, "test_structure")).toHaveLength(3);
+    expect(past).toHaveTextContent("통과 3 / 5");
+  });
+
+  it.each(["implementation", "design"])("문제의 갈래(kind: %s)와 상관없이 같은 묶음", async (kind) => {
+    const resultRegion = await submitAndReadResult(DESIGN_TESTS, problemData({ kind }));
+    expectGroupHeadings(resultRegion, 3, ["test_behavior — 통과 1 / 2", "test_structure — 통과 2 / 3"]);
+  });
+
+  it("앞부분은 처음 나온 :: 앞 — 받은 글자 그대로(.py 를 떼거나 붙이지 않는다)", async () => {
+    const resultRegion = await submitAndReadResult([
+      passedTest("test_api::TestOrder::test_create"),
+      failedTest("test_solution.py::test_many", "assert 0 == 8"),
+      passedTest("test_api::TestOrder::test_cancel"),
+    ]);
+    expectGroupHeadings(resultRegion, 3, ["test_api — 통과 2 / 2", "test_solution.py — 통과 0 / 1"]);
+    expect(groupItems(resultRegion, "test_api").map((item) => item.textContent)).toEqual([
+      expect.stringContaining("test_api::TestOrder::test_create"),
+      expect.stringContaining("test_api::TestOrder::test_cancel"),
+    ]);
+  });
+
+  it(":: 이 없는 이름(또는 :: 앞이 빈 이름)은 묶지 않고 '테스트마다'에 한 줄씩 — 섞여 있으면 둘 다, 한 건도 빠지지 않는다", async () => {
+    const tests = [
+      passedTest("test_behavior::test_a"),
+      failedTest("loose_test_without_separator", "느슨한 줄의 표지"),
+      passedTest("test_structure::test_b"),
+      passedTest("::starts_with_separator"),
+      failedTest("test_behavior::test_c", "assert c"),
+    ];
+    const resultRegion = await submitAndReadResult(tests);
+    expectGroupHeadings(resultRegion, 3, ["test_behavior — 통과 1 / 2", "test_structure — 통과 1 / 1"]);
+
+    const loose = groupItems(resultRegion, "테스트마다");
+    expect(loose.map((item) => item.textContent)).toEqual([
+      expect.stringContaining("loose_test_without_separator"),
+      expect.stringContaining("::starts_with_separator"),
+    ]);
+    expect(loose[0]).toHaveTextContent("실패");
+    expect(loose[0]).toHaveTextContent("느슨한 줄의 표지");
+
+    // 받은 수 = 그린 줄의 수 — 이름마다 정확히 한 줄
+    const drawn = [...groupItems(resultRegion, "test_behavior"), ...groupItems(resultRegion, "test_structure"), ...loose];
+    expect(drawn, "받은 테스트와 그린 줄의 수가 다르다").toHaveLength(tests.length);
+    for (const test of tests) {
+      expect(drawn.filter((item) => (item.textContent ?? "").includes(test.name)), test.name).toHaveLength(1);
+    }
+    expect(resultRegion).toHaveTextContent("통과 3 / 5");
+  });
+
+  it("하나도 묶이지 않으면 지금과 같은 꼴 — 머리 없이 '테스트마다'에 받은 차례로", async () => {
+    const resultRegion = await submitAndReadResult([passedTest("first_loose"), failedTest("second_loose", "둘째 표지")]);
+    expectGroupHeadings(resultRegion, 3, []);
+    expect(groupItems(resultRegion, "테스트마다").map((item) => item.textContent)).toEqual([
+      expect.stringContaining("first_loose"),
+      expect.stringContaining("second_loose"),
+    ]);
+  });
+
+  it("묶음의 머리(러너가 준 파일 이름)도 글자로만 — HTML 이 있어도 요소로 그리지 않는다", async () => {
+    const hostileFile = "<img src=x onerror=\"window.__hacked=4\">";
+    const resultRegion = await submitAndReadResult([passedTest(`${hostileFile}::test_a`)]);
+    expectGroupHeadings(resultRegion, 3, [`${hostileFile} — 통과 1 / 1`]);
+    expect(resultRegion.querySelector("img, script, a")).toBeNull();
+    expect((window as unknown as { __hacked?: number }).__hacked).toBeUndefined();
+  });
+
+  it("owner_only 로 거둬지면 묶음도 채점 결과와 함께 사라진다", async () => {
+    const { user } = renderOwner({ submit: [ok(verdictResult("failed", { tests: DESIGN_TESTS })), ownerOnly()] });
+    await user.click(await ownerReady());
+    const resultRegion = await findRegion("채점 결과");
+    expectGroupHeadings(resultRegion, 3, ["test_behavior — 통과 1 / 2", "test_structure — 통과 2 / 3"]);
+    await user.click(button(TEXT.submit));
+    await expectRevokedToVisitor();
+    expect(queryRegion("채점 결과")).toBeNull();
+    expect(document.body.textContent).not.toContain("test_structure");
   });
 });
