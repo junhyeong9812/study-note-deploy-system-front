@@ -33,7 +33,7 @@ export function problemData(overrides: Partial<ProblemData> = {}, owner = true):
   return { ...base, ...(owner ? { tests: TESTS } : {}), ...overrides };
 }
 
-/** 언어마다의 시작 코드와 테스트(P7) — 러너의 Node 규칙에 맞는 이름: 테스트는 `*.test.mjs` · `*.test.ts`, 풀이는 테스트 무늬가 아닌 이름 */
+/** 언어마다의 시작 코드와 테스트(P7) — JS · TS 는 러너의 Node 규칙에 맞는 이름: 테스트는 `*.test.mjs` · `*.test.ts`, 풀이는 테스트 무늬가 아닌 이름 */
 export const LANGUAGE_FILES = {
   javascript: {
     starter: [{ path: "solution.mjs", content: "export function add(left, right) {\n  return 0;  // 시작 코드\n}\n" }],
@@ -42,6 +42,15 @@ export const LANGUAGE_FILES = {
   typescript: {
     starter: [{ path: "solution.ts", content: "export function add(left: number, right: number): number {\n  return 0;  // 시작 코드\n}\n" }],
     tests: [{ path: "solution.test.ts", content: "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { add } from \"./solution.ts\";\n\ntest(\"adds\", () => assert.equal(add(1, 2), 3));  // 테스트 표지\n" }],
+  },
+  /** P7-2b — 러너의 JVM 규칙에 맞는 이름: 테스트 클래스는 `*Test`, 풀이는 무늬(`Test*` · `*Test` · `*Tests`)가 아닌 이름 */
+  java: {
+    starter: [{ path: "lru/LruCache.java", content: "package lru;\n\npublic class LruCache {\n    public int capacity() {\n        return 0;  // 시작 코드\n    }\n}\n" }],
+    tests: [{ path: "lru/LruCacheTest.java", content: "package lru;\n\nimport org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\n\nclass LruCacheTest {\n    @Test\n    void capacityIsThree() {\n        assertEquals(3, new LruCache().capacity());  // 테스트 표지\n    }\n}\n" }],
+  },
+  kotlin: {
+    starter: [{ path: "lru/LruCache.kt", content: "package lru\n\nclass LruCache {\n    fun capacity(): Int {\n        return 0  // 시작 코드\n    }\n}\n" }],
+    tests: [{ path: "lru/LruCacheTest.kt", content: "package lru\n\nimport kotlin.test.Test\nimport kotlin.test.assertEquals\n\nclass LruCacheTest {\n    @Test\n    fun `capacity is three`() {\n        assertEquals(3, LruCache().capacity())  // 테스트 표지\n    }\n}\n" }],
   },
 } satisfies Record<string, { starter: PracticeFile[]; tests: PracticeFile[] }>;
 

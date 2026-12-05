@@ -425,3 +425,86 @@ describe("편집기(실제 CodeMirror) — 문제의 언어에 맞춘 강조와 
     await expectTokenHighlighted(container, editorView, "interface", tags.keyword, "keyword");
   });
 });
+
+// =====================================================================================================
+// P7-2b — Java · Kotlin 문제(TESTING-practice.md 8절 "편집기" — 언어)
+// java → Java 강조(`@codemirror/lang-java` 의 `java()`) · 네 칸 / kotlin → CodeMirror 에 공식 Kotlin 묶음이 없어 Java 문법으로 대신 칠한다
+// (단순화 — `fun` · `val` · `when` 같은 Kotlin 만의 낱말은 keyword 로 칠해지지 않는다) · 네 칸. 겹치는 키워드 · 주석 · 글자열 · 수는 칠해진다.
+// =====================================================================================================
+const JAVA_TEXT = "public class LruCache {\n    private int capacity = 3;\n    // 가장 오래된 것\n    public String name() {\n        if (capacity > 0) return \"lru\";\n        return null;\n    }\n}\n";
+/** Kotlin 의 꼴 — Java 문법에는 맞지 않는 곳(`fun` · `val` · 세미콜론 없음)이 있어도 겹치는 낱말 · 주석 · 글자열 · 수는 칠해져야 한다 */
+const KOTLIN_TEXT = "class LruCache(private val capacity: Int) {\n    // 가장 오래된 것\n    fun name(): String {\n        if (capacity > 0) return \"lru\"\n        val limit = 42\n        return \"none\"\n    }\n}\n";
+
+describe("편집기(실제 CodeMirror) — Java · Kotlin 문제의 강조와 들여쓰기", () => {
+  it("java 는 Java 강조 — public · class · if · return 이 keyword 의 색, int 가 typeName 의 색, 글자열 · 주석 · 수도 · 들여쓰기 네 칸", async () => {
+    const { container } = renderEditor({ label: "lru/LruCache.java", value: JAVA_TEXT, readOnly: false, onChange: () => {}, language: "java" });
+    const editorView = await editorViewOf(container);
+    expect(languageNameOf(editorView), "java 문제의 편집기가 Java 문법으로 열리지 않았다").toBe("java");
+    expect(indentOf(editorView), "java 의 들여쓰기는 네 칸").toBe("    ");
+    await expectTokenHighlighted(container, editorView, "public", tags.keyword, "keyword");
+    await expectTokenHighlighted(container, editorView, "class", tags.keyword, "keyword");
+    await expectTokenHighlighted(container, editorView, "if", tags.keyword, "keyword");
+    await expectTokenHighlighted(container, editorView, "return", tags.keyword, "keyword");
+    await expectTokenHighlighted(container, editorView, "int", tags.typeName, "typeName");
+    await expectTokenHighlighted(container, editorView, "\"lru\"", tags.string, "string");
+    await expectTokenHighlighted(container, editorView, "// 가장 오래된 것", tags.comment, "comment");
+    await expectTokenHighlighted(container, editorView, "3", tags.number, "number");
+  });
+
+  it("kotlin 은 Java 문법으로 대신 칠한다 — 겹치는 키워드(class · if · return) · 글자열 · 주석 · 수가 칠해지고 들여쓰기 네 칸 · 오류 · 알림 없음", async () => {
+    const consoleError = vi.spyOn(console, "error");
+    const onChange = vi.fn();
+    const { container } = renderEditor({ label: "lru/LruCache.kt", value: KOTLIN_TEXT, readOnly: false, onChange, language: "kotlin" });
+    const editorView = await editorViewOf(container);
+    expect(languageNameOf(editorView), "kotlin 문제의 편집기가 Java 문법(대신 칠하기)으로 열리지 않았다").toBe("java");
+    expect(indentOf(editorView), "kotlin 의 들여쓰기는 네 칸").toBe("    ");
+    await expectTokenHighlighted(container, editorView, "class", tags.keyword, "keyword");
+    await expectTokenHighlighted(container, editorView, "if", tags.keyword, "keyword");
+    await expectTokenHighlighted(container, editorView, "return", tags.keyword, "keyword");
+    await expectTokenHighlighted(container, editorView, "\"lru\"", tags.string, "string");
+    await expectTokenHighlighted(container, editorView, "\"none\"", tags.string, "string");
+    await expectTokenHighlighted(container, editorView, "// 가장 오래된 것", tags.comment, "comment");
+    await expectTokenHighlighted(container, editorView, "42", tags.number, "number");
+    // Java 문법에 맞지 않는 글이어도 글은 그대로 보이고 편집된다
+    expect(screen.getByRole("textbox", { name: "lru/LruCache.kt" })).toHaveTextContent("fun name(): String");
+    expect(screen.queryByRole("alert")).toBeNull();
+    typeAtEnd(editorView, "// 끝\n");
+    expect(onChange).toHaveBeenLastCalledWith(`${KOTLIN_TEXT}// 끝\n`);
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
+
+  it("언어가 바뀌면 강조와 들여쓰기도 바뀐다 — python → java → typescript → kotlin → javascript", async () => {
+    const { container, rerender } = renderEditor({ label: "solution.py", value: PYTHON_TEXT, readOnly: false, onChange: () => {}, language: "python" });
+    const editorView = await editorViewOf(container);
+    expect(languageNameOf(editorView)).toBe("python");
+
+    rerender({ label: "lru/LruCache.java", value: JAVA_TEXT, language: "java" });
+    expect(languageNameOf(editorView), "python 에서 java 문제로 옮겼는데 Java 문법이 아니다").toBe("java");
+    expect(indentOf(editorView)).toBe("    ");
+    await expectTokenHighlighted(container, editorView, "public", tags.keyword, "keyword");
+
+    rerender({ label: "solution.ts", value: TYPESCRIPT_TEXT, language: "typescript" });
+    expect(languageNameOf(editorView), "java 에서 typescript 문제로 옮겼는데 TS 문법이 아니다").toBe("typescript");
+    expect(indentOf(editorView), "typescript 로 옮겼는데 들여쓰기가 두 칸이 아니다").toBe("  ");
+
+    rerender({ label: "lru/LruCache.kt", value: KOTLIN_TEXT, language: "kotlin" });
+    expect(languageNameOf(editorView), "typescript 에서 kotlin 문제로 옮겼는데 Java 문법(대신 칠하기)이 아니다").toBe("java");
+    expect(indentOf(editorView), "kotlin 으로 옮겼는데 들여쓰기가 네 칸이 아니다").toBe("    ");
+    await expectTokenHighlighted(container, editorView, "\"none\"", tags.string, "string");
+
+    rerender({ label: "solution.mjs", value: JAVASCRIPT_TEXT, language: "javascript" });
+    expect(languageNameOf(editorView), "kotlin 에서 javascript 문제로 옮겼는데 JS 문법이 아니다").toBe("javascript");
+    expect(indentOf(editorView)).toBe("  ");
+  });
+
+  it("파일 이름이 같아도 언어만 바뀌면 강조가 바뀐다 — javascript → java", async () => {
+    const { container, rerender } = renderEditor({ label: "Main", value: JAVA_TEXT, readOnly: false, onChange: () => {}, language: "javascript" });
+    const editorView = await editorViewOf(container);
+    expect(languageNameOf(editorView)).toBe("javascript");
+    rerender({ language: "java" });
+    expect(languageNameOf(editorView), "같은 이름의 파일에서 언어만 바뀌었는데 Java 문법이 아니다").toBe("java");
+    expect(indentOf(editorView)).toBe("    ");
+    await expectTokenHighlighted(container, editorView, "int", tags.typeName, "typeName");
+  });
+});
