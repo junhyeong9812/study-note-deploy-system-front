@@ -1,6 +1,6 @@
 # 분할 창 안의 질문 · 채팅 — front 의 테스트 (T2)
 
-정본: 명세 `docs/cross-cutting/plans/2026-12-06/pane-quiz-chat-layout/requirement-spec.md`(study-note) 0절 · 2절의 front 줄. cs 주제 페이지(T3)는 이 문서의 범위가 아니다.
+정본: 명세 `docs/cross-cutting/plans/2026-12-06/pane-quiz-chat-layout/requirement-spec.md`(study-note) 0절 · 2절의 front 줄. cs 주제 페이지(T3)는 아래 "cs 주제 페이지 (T3)" 절.
 
 ## 지키는 계약
 - 창이 하나일 때(링크를 열지 않음)는 지금과 같다 — 창 안에 탭 · 퀴즈 · 채팅이 없다.
@@ -19,6 +19,25 @@
 | `src/features/wiki/ui/PaneReaderQuizChat.test.tsx` | 탭의 자리 · 질문 탭의 단추와 퀴즈 요청 · 채팅 탭의 요청 본문 · 창 셋 | 빨강(창 하나 · 오류 둘은 초록) |
 | `src/features/wiki/ui/PaneReaderLayoutChat.test.tsx` | 분할 중의 오른쪽 채팅 열 · 닫으면 돌아옴 | 빨강(창 하나일 때 하나는 초록) |
 | `src/features/chat/ui/ChatPanelCompanion.test.tsx` | 함께 보는 글이 없는 채팅의 본문은 지금과 같다 | 초록(지금 동작의 잠금) |
+
+## cs 주제 페이지 (T3)
+
+### 지키는 계약
+- 링크를 열지 않으면 지금과 같다(기존 `CsTopicView.test.tsx` · `page.test.tsx` 가 그대로 통과 · 채팅은 `LayoutShell` 에 넘기지 않는다).
+- 정리 글 안의 내부 링크(`/wiki/…` 로 풀리는 것)를 그냥 누르면 click 의 기본 동작(쪽 이동)을 막고 `/api/doc?path=<경로>.md` 로 글을 부른다. 답의 `data.path` 가 실제 글.
+- 오른쪽 칸 자리의 B 창 = 머리 줄(실제 글의 경로에서 `.md` 를 뗀 글자 · 닫기 단추 "닫기 (ESC)") → 글 → `role="tablist"`("질문과 채팅"). 정리 글은 그대로 보이고 창은 정리 영역 밖이다.
+- Ctrl · Meta · Shift 를 누른 채 누르면 기본 동작(창을 열지 않음). 외부 링크 · `#` 앵커는 지금처럼.
+- 창이 열린 동안 오른쪽 칸의 원래 내용(영역 "퀴즈" · 실습 · "문서에게 질문")은 접근성 트리에 없다. 원래 칸은 숨겨 살려 둔다 — 닫은 뒤 원래 퀴즈에 쓰던 답이 그대로이고 `/api/quiz/questions?topic=<이 페이지의 주제>` 를 다시 부르지 않는다.
+- 질문 탭: `group` "퀴즈를 풀 글" 의 단추는 이 페이지의 주제(정리 글의 부모 폴더) → B 차례, 처음 눌린 쪽은 B(퀴즈가 안 되는 글이면 이 페이지의 주제 하나). 질문 탭은 늘 있다.
+- 채팅 탭: `POST /api/chat` 의 본문 = `{ doc_path: B 의 실제 글, companion_doc_path: 이 페이지의 정리 글, question }`.
+- 닫기: ✕ · Esc → 창이 DOM 에서 사라지고(숨김으로 남기지 않는다) 원래 칸이 돌아온다. 창 안의 글의 링크는 그 창의 글을 바꾼다 — 창 · 닫기 단추 · 탭 목록은 늘 하나.
+- 불러오는 중 "불러오는 중…" · 실패 "문서를 열 수 없습니다 (<코드>)." + "다시 시도"(글을 다시 부른다) · "페이지에서 열기"(`/wiki/<경로>`) — 그때는 탭이 없다.
+- 창이 열린 동안 "정리 가리고 풀기" 단추는 `disabled`, 닫으면 다시 누를 수 있다.
+
+### 테스트
+| 파일 | 지키는 것 | 기능 전 |
+|---|---|---|
+| `src/features/quiz/ui/CsTopicViewPane.test.tsx` | 위 계약 전부 — `CsTopicView` 를 지금의 props(`summary={{ path, markdown }}` · `quiz={<QuizPanel topic=… />}` · `practice` 는 이름 붙은 영역)로 그려 역할 · 이름 · 글자 · 보낸 요청 · click 의 `defaultPrevented` 만 본다 | 빨강 14 · 초록 3(링크를 열지 않음 · 보조 키 · 외부와 앵커 — 지금 동작의 잠금) |
 
 ## 돌리는 법
 `npx vitest run`(또는 `docker build --target test .`).
