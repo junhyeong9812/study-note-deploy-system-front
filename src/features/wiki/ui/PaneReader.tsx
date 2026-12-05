@@ -62,14 +62,18 @@ export default function PaneReader({ initialPath, initialMarkdown }: {
   const panes = visiblePanes(stack);
 
   // 챗은 LayoutShell 소유 — 오른쪽(top) pane 문서와 분할 여부만 보고 (design.md §6)
-  // 스택은 요청 경로를 키로 쥐고, 그리는 · 알리는 경로는 실제 글 — 불러오는 동안은 실제 글을 몰라 알리지 않는다
+  // 스택은 요청 경로를 키로 쥐고, 그리는 · 알리는 경로는 실제 글 — 불러오는 동안은 실제 글을 몰라 직전 글을 그대로 둔다(분할은 바로)
   const actualPath = (path: string) => docs[path]?.path ?? path;
   const topRequest = panes[panes.length - 1] ?? null;
   const topLoading = topRequest !== null && docs[topRequest]?.loading === true;
   const topDoc = topRequest === null ? null : actualPath(topRequest);
   const reportPane = layout?.reportPane;
   const stackSplit = stack.length > 1;   // 분할 = 스택 기준(좁은 화면에서 1개만 보여도 분할)
-  useEffect(() => { if (!topLoading) reportPane?.(topDoc, stackSplit); }, [reportPane, topDoc, stackSplit, topLoading]);
+  const reportedDoc = useRef<string | null>(null);
+  useEffect(() => {
+    if (!topLoading) reportedDoc.current = topDoc;
+    reportPane?.(reportedDoc.current, stackSplit);
+  }, [reportPane, topDoc, stackSplit, topLoading]);
   useEffect(() => () => { reportPane?.(null, false); }, [reportPane]);
 
   return (

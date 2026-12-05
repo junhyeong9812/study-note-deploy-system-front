@@ -266,3 +266,14 @@ describe("문서 중계 — 다시 찾는 길의 모든 backend 호출에 머리
     }
   });
 });
+
+describe("문서 중계 — not_found 가 아닌 404 는 다시 찾지 않는다", () => {
+  it("backend 가 404 인데 코드가 not_found 가 아니면 트리를 부르지 않고 그 답을 그대로 넘긴다", async () => {
+    const { calls } = storeBackend({ doc: () => backendRejection(404, "visitor_unknown") });
+    const { status, body } = await relay("cs/distributed/15-saga.md");
+    expect(status).toBe(404);
+    expect(body).toEqual({ success: false, error: { code: "visitor_unknown" } });
+    expect(treeCalls(calls)).toHaveLength(0);
+    expect(calls).toHaveLength(1);
+  });
+});

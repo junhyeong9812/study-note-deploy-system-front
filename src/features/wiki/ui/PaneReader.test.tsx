@@ -113,3 +113,24 @@ describe("PaneReader — 창은 실제 글의 경로로 그린다", () => {
     await waitFor(() => expect(reportPane).toHaveBeenLastCalledWith("cs/distributed/16-outbox/2-summary.md", true));
   });
 });
+
+describe("PaneReader — 불러오는 동안 채팅에 알리는 것", () => {
+  it("불러오는 동안은 직전 글을 그대로 두고 분할만 바로 알린다 — 도착 뒤에 실제 글을 알린다", async () => {
+    let releaseTopic: () => void = () => {};
+    const topicArrived = new Promise<void>((resolve) => { releaseTopic = resolve; });
+    fakeFrontRoutes(async (call: BackendCall) => {
+      if (call.url.searchParams.get("path") !== TOPIC_REQUEST) return backendRejection(404, "unexpected_path");
+      await topicArrived;
+      return backendResponse(200, docEnvelope(SUMMARY_DOC, SUMMARY_MARKDOWN));
+    });
+    const { reportPane } = renderReader();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("link", { name: "사가 주제" }));
+    await waitFor(() => expect(reportPane).toHaveBeenLastCalledWith(STARTING_DOC, true));
+    expect(screen.getByText("불러오는 중…")).toBeInTheDocument();
+    releaseTopic();
+    await screen.findByRole("heading", { name: "사가 정리" });
+    await waitFor(() => expect(reportPane).toHaveBeenLastCalledWith(SUMMARY_DOC, true));
+    expect(reportPane).not.toHaveBeenCalledWith(TOPIC_REQUEST, expect.anything());
+  });
+});
