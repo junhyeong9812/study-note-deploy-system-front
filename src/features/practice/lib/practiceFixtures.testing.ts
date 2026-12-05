@@ -33,6 +33,25 @@ export function problemData(overrides: Partial<ProblemData> = {}, owner = true):
   return { ...base, ...(owner ? { tests: TESTS } : {}), ...overrides };
 }
 
+/** 언어마다의 시작 코드와 테스트(P7) — 러너의 Node 규칙에 맞는 이름: 테스트는 `*.test.mjs` · `*.test.ts`, 풀이는 테스트 무늬가 아닌 이름 */
+export const LANGUAGE_FILES = {
+  javascript: {
+    starter: [{ path: "solution.mjs", content: "export function add(left, right) {\n  return 0;  // 시작 코드\n}\n" }],
+    tests: [{ path: "solution.test.mjs", content: "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { add } from \"./solution.mjs\";\n\ntest(\"adds\", () => assert.equal(add(1, 2), 3));  // 테스트 표지\n" }],
+  },
+  typescript: {
+    starter: [{ path: "solution.ts", content: "export function add(left: number, right: number): number {\n  return 0;  // 시작 코드\n}\n" }],
+    tests: [{ path: "solution.test.ts", content: "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { add } from \"./solution.ts\";\n\ntest(\"adds\", () => assert.equal(add(1, 2), 3));  // 테스트 표지\n" }],
+  },
+} satisfies Record<string, { starter: PracticeFile[]; tests: PracticeFile[] }>;
+
+/** 그 언어의 문제 — 시작 코드 · 테스트도 그 언어의 것(`owner` 가 거짓이면 tests 칸이 없다) */
+export function problemInLanguage(language: keyof typeof LANGUAGE_FILES, overrides: Partial<ProblemData> = {}, owner = true): ProblemData {
+  const { starter, tests } = LANGUAGE_FILES[language];
+  const problem = problemData({ language, starter, ...overrides }, owner);
+  return owner ? { ...problem, tests: overrides.tests ?? tests } : problem;
+}
+
 export function problemSummary(path: string, title: string): ProblemSummary {
   return { path, title, language: "python", kind: "implementation", time_limit_seconds: 10 };
 }
