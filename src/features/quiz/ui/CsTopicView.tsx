@@ -37,22 +37,57 @@ export default function CsTopicView({ title, summary, quiz, chatDocPath, practic
   // B 창 — 요청 경로(없으면 닫힘). 글은 요청 경로를 키로 쥐고, 그리는 경로는 실제 글(답의 data.path)
   const [paneRequest, setPaneRequest] = useState<string | null>(null);
   const { docs, fetchDoc, ensureDoc } = usePaneDocs();
+  const paneRef = useRef<HTMLElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  // 창을 연 정리 글의 링크 — 닫으면 포커스를 돌려준다. 창 안의 링크로 글을 바꿔도 그대로 쥔다.
+  // 요소 대신 정리 글 안의 몇 번째 링크인지를 쥔다 — ClientMarkdown 은 다시 그릴 때마다 링크 요소를 새로 만든다
+  const summaryRef = useRef<HTMLElement>(null);
+  const clickedSummaryLinkIndexRef = useRef(-1);
+  const openerLinkIndexRef = useRef(-1);
   const openPane = useCallback((path: string) => {
     ensureDoc(path);
     setPaneRequest(path);
   }, [ensureDoc]);
+  const openPaneFromSummary = useCallback((path: string) => {
+    openerLinkIndexRef.current = clickedSummaryLinkIndexRef.current;
+    openPane(path);
+  }, [openPane]);
   const closePane = useCallback(() => setPaneRequest(null), []);
   const paneOpen = paneRequest !== null;
   const paneDoc = paneRequest === null ? undefined : docs[paneRequest];
   const panePath = paneDoc?.path ?? paneRequest ?? "";
 
-  // ESC = B 창 닫기 — 좁은 화면 드로어가 열려 있으면 드로어가 우선(LayoutShell이 닫음 · PaneReader 와 같은 규칙)
+  // 창이 열리거나 글이 바뀌면 — 창의 머리가 화면 안(머리띠 아래 ~ 화면 높이의 60%)이 아니면 창으로 스크롤하고(한 열 · 낮은 화면에서는 화면 밖에 열린다),
+  // 포커스를 닫기 단추로 옮긴다(스크롤은 위에서 정했으니 따라가지 않는다).
+  // 창이 닫히면 연 링크로 포커스를 돌려준다 — 그린 뒤에(그 사이 링크 요소가 새로 만들어진다) · 링크가 없으면 아무것도 하지 않는다
+  useEffect(() => {
+    if (paneRequest === null) {
+      if (openerLinkIndexRef.current < 0) return;
+      summaryRef.current?.querySelectorAll("a")[openerLinkIndexRef.current]?.focus();
+      openerLinkIndexRef.current = -1;
+      return;
+    }
+    const pane = paneRef.current;
+    if (!pane) return;
+    const headerHeight = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--header-h")) || 0;
+    const top = pane.getBoundingClientRect().top;
+    if (top < headerHeight || top > window.innerHeight * 0.6) pane.scrollIntoView?.({ block: "start" });   // scrollIntoView 가 없는 환경(jsdom)은 건너뛴다
+    closeButtonRef.current?.focus({ preventScroll: true });
+  }, [paneRequest]);
+
+  // 가져온 글이 정리 글 자신이면 창을 닫는다 — 같은 글을 옆에 또 열지 않는다(채팅 칸이 둘이 되지 않게)
+  const summaryPath = summary?.path;
+  useEffect(() => {
+    if (paneDoc?.path !== undefined && paneDoc.path === summaryPath) closePane();
+  }, [paneDoc?.path, summaryPath, closePane]);
+
+  // ESC = B 창 닫기 — 좁은 화면 드로어가 열려 있으면 드로어가 우선(LayoutShell이 닫음 · PaneReader 와 같은 규칙) · 한글 조합 중이면 닫지 않는다
   const layout = useLayout();
   const drawerOpenRef = useRef(false);
   useEffect(() => { drawerOpenRef.current = layout?.drawerOpen ?? false; });
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !drawerOpenRef.current) closePane();
+      if (event.key === "Escape" && !event.isComposing && !drawerOpenRef.current) closePane();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -74,9 +109,14 @@ export default function CsTopicView({ title, summary, quiz, chatDocPath, practic
           <span aria-hidden="true">{summaryOpen ? "▾ " : "▸ "}</span>정리 가리고 풀기
         </button>
       </div>
-      <section id={summaryId} aria-label="정리" className={styles.summary} hidden={!summaryOpen}>
+      {/* 누른 링크를 먼저 잡아 둔다(capture) — 그 링크가 창을 열면 닫을 때 포커스를 돌려준다 */}
+      <section id={summaryId} aria-label="정리" className={styles.summary} hidden={!summaryOpen}
+               ref={summaryRef} onClickCapture={(event) => {
+                 const link = (event.target as Element).closest("a");
+                 clickedSummaryLinkIndexRef.current = link ? Array.from(event.currentTarget.querySelectorAll("a")).indexOf(link) : -1;
+               }}>
         {summary
-          ? <ClientMarkdown markdown={summary.markdown || "*아직 작성 전*"} docPath={summary.path} onOpenDoc={openPane} />
+          ? <ClientMarkdown markdown={summary.markdown || "*아직 작성 전*"} docPath={summary.path} onOpenDoc={openPaneFromSummary} />
           : <p className={styles.empty}>아직 작성 전 — push하면 이곳에 나타난다.</p>}
       </section>
       {/* 창이 열린 동안 원래 칸은 숨길 뿐 — 같은 퀴즈 · 채팅이 살아 있어 닫으면 쓰던 그대로 돌아온다 */}
@@ -90,8 +130,8 @@ export default function CsTopicView({ title, summary, quiz, chatDocPath, practic
         </section>
       </div>
       {summary && paneRequest !== null && (
-        <section className={styles.pane}>
-          <PaneDocHead path={panePath} onClose={closePane} />
+        <section ref={paneRef} className={styles.pane}>
+          <PaneDocHead path={panePath} onClose={closePane} closeButtonRef={closeButtonRef} />
           <div className={styles.paneBody}>
             <PaneDocBody doc={paneDoc} path={panePath} onRetry={() => fetchDoc(paneRequest)} onOpenDoc={openPane} />
           </div>

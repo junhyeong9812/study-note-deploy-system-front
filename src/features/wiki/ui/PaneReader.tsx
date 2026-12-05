@@ -24,12 +24,12 @@ export default function PaneReader({ initialPath, initialMarkdown }: {
 
   const close = useCallback(() => setStack((current) => closeTop(current)), []);
 
-  // ESC = 오른쪽(top) pane 닫기 — 좁은 화면 드로어가 열려 있으면 드로어가 우선(LayoutShell이 닫음)
+  // ESC = 오른쪽(top) pane 닫기 — 좁은 화면 드로어가 열려 있으면 드로어가 우선(LayoutShell이 닫음) · 한글 조합 중이면 닫지 않는다
   const drawerOpenRef = useRef(false);
   useEffect(() => { drawerOpenRef.current = layout?.drawerOpen ?? false; });
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !drawerOpenRef.current) close();
+      if (event.key === "Escape" && !event.isComposing && !drawerOpenRef.current) close();   // 한글 조합 중의 Esc 는 조합을 끝낼 뿐
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

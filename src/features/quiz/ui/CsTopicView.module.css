@@ -47,6 +47,7 @@
   position: sticky; top: calc(var(--header-h) + var(--space-4));
   height: calc(100vh - var(--header-h) - 2 * var(--space-4));
   display: flex; flex-direction: column;
+  scroll-margin-top: calc(var(--header-h) + var(--space-4));   /* 창으로 스크롤할 때 머리띠 아래에 선다 */
 }
 .paneBody { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .paneTabs { flex: 0 0 45%; min-height: 16rem; margin-top: var(--space-4); }

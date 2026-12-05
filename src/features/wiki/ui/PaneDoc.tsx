@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, type Ref } from "react";
 import ClientMarkdown from "@/features/wiki/ui/ClientMarkdown";
 import styles from "./PaneDoc.module.css";
 
@@ -35,13 +35,13 @@ export function usePaneDocs(initial?: { path: string; markdown: string }) {
   return { docs, fetchDoc, ensureDoc };
 }
 
-/** 창의 머리 줄 — 실제 글의 경로(.md 를 뗀 글자) · 닫기 단추(onClose 가 있을 때) */
-export function PaneDocHead({ path, onClose }: { path: string; onClose?: () => void }) {
+/** 창의 머리 줄 — 실제 글의 경로(.md 를 뗀 글자) · 닫기 단추(onClose 가 있을 때 — closeButtonRef 로 포커스를 줄 수 있다) */
+export function PaneDocHead({ path, onClose, closeButtonRef }: { path: string; onClose?: () => void; closeButtonRef?: Ref<HTMLButtonElement> }) {
   return (
     <div className={styles.head}>
       <span className={styles.path}>{path.replace(/\.md$/, "")}</span>
       {onClose && (
-        <button onClick={onClose} className={styles.close} aria-label="닫기 (ESC)" title="닫기 (ESC)">
+        <button ref={closeButtonRef} onClick={onClose} className={styles.close} aria-label="닫기 (ESC)" title="닫기 (ESC)">
           ✕
         </button>
       )}
