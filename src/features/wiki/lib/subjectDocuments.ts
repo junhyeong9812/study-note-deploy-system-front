@@ -13,3 +13,18 @@ export function documentsToLoad(node: TreeNode): TreeDocRef[] {
     CHAPTER_KINDS.includes(doc.doc_kind) || doc.doc_kind === "readme" ||
     (!isChapter && contentDocs.length <= 1));   // 폴백(빈/단일 실패)만 전량(소량)
 }
+
+/** 주제 · 폴더의 대표 글 하나 — 미리보기 창이 `/wiki/<노드>` 링크로 열 글(페이지가 보이는 것과 같은 차례). 없으면 null.
+ * 폴더 → README · cs 주제와 묶음 주제 → 정리 글 · 그 밖의 주제 → 내용 글이 하나면 그 글, 아니면 README. 정답 글은 고르지 않는다. */
+export function representativeDocument(node: TreeNode): TreeDocRef | null {
+  let chosen: TreeDocRef | undefined;
+  if (!node.is_subject) {
+    chosen = node.docs.find((doc) => doc.path.endsWith("README.md"));
+  } else if (isCsTopic(node) || node.docs.some((doc) => CHAPTER_KINDS.includes(doc.doc_kind))) {
+    chosen = node.docs.find((doc) => doc.doc_kind === "summary");
+  } else {
+    const contentDocs = node.docs.filter((doc) => doc.doc_kind !== "readme" && doc.doc_kind !== "index");
+    chosen = contentDocs.length === 1 ? contentDocs[0] : node.docs.find((doc) => doc.doc_kind === "readme");
+  }
+  return chosen !== undefined && chosen.doc_kind !== "answer" ? chosen : null;
+}
