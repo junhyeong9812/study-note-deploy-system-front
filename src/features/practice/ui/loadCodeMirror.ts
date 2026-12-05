@@ -42,11 +42,12 @@ async function buildKit(): Promise<PracticeEditorKit> {
     { defaultKeymap, history, historyKeymap, indentWithTab },
     { python },
     { javascript },
+    { java },
     { tags },
   ] = await Promise.all([
     import("@codemirror/state"), import("@codemirror/view"), import("@codemirror/language"),
     import("@codemirror/commands"), import("@codemirror/lang-python"), import("@codemirror/lang-javascript"),
-    import("@lezer/highlight"),
+    import("@codemirror/lang-java"), import("@lezer/highlight"),
   ]);
 
   // 색은 CSS 변수로만 — 사이트의 밝은/어두운 테마(globals.css 의 변수 · CodeEditor.module.css 의 강조색)를 그대로 따른다
@@ -73,12 +74,15 @@ async function buildKit(): Promise<PracticeEditorKit> {
     { tag: [tags.self, tags.special(tags.variableName)], color: "var(--code-number)" },
   ]);
 
-  /** 문제의 언어에 맞춘 강조와 들여쓰기 — Python 은 네 칸, JavaScript · TypeScript 는 두 칸.
-   *  단순화: 강조는 python · javascript · typescript 만, 다른 언어는 강조 없이 연다(언어를 더할 때 여기에 더한다) */
+  /** 문제의 언어에 맞춘 강조와 들여쓰기 — Python · Java · Kotlin 은 네 칸, JavaScript · TypeScript 는 두 칸.
+   *  단순화: 강조는 python · javascript · typescript · java · kotlin 만, 다른 언어는 강조 없이 연다(언어를 더할 때 여기에 더한다).
+   *  단순화: kotlin 은 CodeMirror 에 공식 Kotlin 묶음이 없어 Java 문법으로 대신 칠한다 — 겹치는 키워드 · 주석 · 글자열 · 수는 칠해지지만
+   *  `fun` · `val` · `when` 은 keyword 로 칠해지지 않고 `fun` · `val` 에 타입의 색이 붙기도 한다. 공식 Kotlin 묶음이 생기면 다시 본다 */
   const languageOf = (language: string) => {
     if (language === "python") return [python(), indentUnit.of("    ")];
     if (language === "javascript") return [javascript(), indentUnit.of("  ")];
     if (language === "typescript") return [javascript({ typescript: true }), indentUnit.of("  ")];
+    if (language === "java" || language === "kotlin") return [java(), indentUnit.of("    ")];
     return [];
   };
 

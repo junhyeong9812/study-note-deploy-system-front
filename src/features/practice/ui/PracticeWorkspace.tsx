@@ -46,11 +46,14 @@ const SAVE_FAILED_TEXT = "임시 저장에 실패했습니다 — 쓰던 것은 
 const SUBMITTING_TEXT = "채점 중…(길면 1분 반)";
 const OWNER_REVOKED_TEXT = "주인으로 확인되지 않아 읽기 전용으로 바꿨습니다.";
 
-/** 새 파일 물음의 예 — 문제의 언어를 따른다. JS · TS 의 예는 러너의 Node 거절 규칙(`*.test.*` · `test.*` · 폴더 `test` 등)에 걸리지 않는 이름 */
+/** 새 파일 물음의 예 — 문제의 언어를 따른다. JS · TS 의 예는 러너의 Node 거절 규칙(`*.test.*` · `test.*` · 폴더 `test` 등)에,
+ *  Java · Kotlin 의 예는 러너의 JVM 거절 규칙(확장자를 뗀 이름이 `Test` 로 시작하거나 `Test` · `Tests` 로 끝남 등)에 걸리지 않는 이름 */
 function newFileExampleOf(language: string): string {
   if (language === "python") return "pkg/helper.py";
   if (language === "javascript") return "lib/helper.mjs";
   if (language === "typescript") return "lib/helper.ts";
+  if (language === "java") return "lru/Helper.java";
+  if (language === "kotlin") return "lru/Helper.kt";
   return "lib/helper";
 }
 

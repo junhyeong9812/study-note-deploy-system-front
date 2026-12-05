@@ -14,8 +14,8 @@ export const VERDICT_LABEL: Record<Verdict, string> = {
 /** 판정의 까닭 — 러너의 낱말(러너 README "응답" 표의 `reason`)을 문장으로. 러너의 낱말은 화면에 내지 않는다.
  *  러너가 준 글자로 찾으므로 Map 으로 든다 — 그냥 객체면 `constructor` · `__proto__` 같은 낱말이 내장 속성에 걸린다 */
 const REASON_TEXT: ReadonlyMap<string, string> = new Map([
-  ["build_failed", "빌드 단계(TypeScript 의 타입 검사)가 실패해 테스트를 돌리지 못했습니다 — 출력에서 컴파일러의 글을 확인해 주세요."],
-  ["tool_failed", "테스트는 모두 통과했지만 테스트 도구가 오류로 끝나 통과로 치지 않았습니다 — 출력에서 오류를 확인해 주세요(감싼 describe · after 훅의 실패 등)."],
+  ["build_failed", "빌드 단계(컴파일 · 타입 검사)가 실패해 테스트를 돌리지 못했습니다 — 출력에서 컴파일러의 글을 확인해 주세요."],
+  ["tool_failed", "테스트는 모두 통과했지만 테스트 도구가 오류로 끝나 통과로 치지 않았습니다 — 출력에서 오류를 확인해 주세요."],
   ["no_result", "테스트의 결과를 받지 못했습니다 — 테스트가 끝까지 돌지 않았거나 결과 파일이 깨졌습니다."],
   ["no_tests", "돈 테스트가 하나도 없습니다."],
   ["duplicate_tests", "같은 이름의 테스트 결과가 두 번 나왔습니다."],
