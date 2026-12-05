@@ -15,3 +15,13 @@ export function isCsTopic(node: TreeNode): boolean {
 export function quizTopicOf(node: TreeNode): string | null {
   return isCsTopic(node) ? node.path : null;
 }
+
+/** 퀴즈의 주제 값을 글의 경로만으로 — 경로가 `cs/` 또는 `playground/` 로 시작하고 질문 · 정리 글(`1-question.md` · `2-summary.md`)이면 부모 폴더의 경로, 아니면 null.
+ *  트리 없이 고르는 분할 창이 쓴다 — 퀴즈가 실제로 있는지는 backend 의 답(`quiz_available`)이 정한다. */
+export function quizTopicOfDocPath(docPath: string): string | null {
+  const slash = docPath.lastIndexOf("/");
+  const fileName = docPath.slice(slash + 1);
+  if (slash < 0 || (fileName !== "1-question.md" && fileName !== "2-summary.md")) return null;
+  if (!QUIZ_TOP_FOLDERS.some((folder) => docPath.startsWith(folder))) return null;
+  return docPath.slice(0, slash);
+}

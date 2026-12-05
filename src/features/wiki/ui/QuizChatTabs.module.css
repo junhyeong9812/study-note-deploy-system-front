@@ -1,0 +1,26 @@
+/* 창 안의 질문 · 채팅 탭 — 틀 · 탭 · 칸. 자리의 크기(높이 · 여백)는 그리는 쪽(PaneReader · CsTopicView)의 className 이 정한다 */
+.tabs {
+  display: flex; flex-direction: column;
+  border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg); overflow: hidden;
+}
+/* 탭 — 글 보기의 탭(Tabs.tsx)과 같은 모양 */
+.tabList { display: flex; gap: var(--space-1); padding: 0 var(--space-2); border-bottom: 1px solid var(--line); }
+.tab {
+  padding: var(--space-2) var(--space-4); border: none; border-bottom: 2px solid transparent;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: transparent; color: var(--muted); cursor: pointer; font-size: var(--text-sm);
+}
+.tab[aria-selected="true"] { background: var(--accent-bg); color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.quizPanel {
+  flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-4);
+  display: flex; flex-direction: column; gap: var(--space-3);
+}
+.chatPanel { flex: 1; min-height: 0; overflow: hidden; }
+.quizPanel[hidden], .chatPanel[hidden] { display: none; }   /* 고르지 않은 탭 — 위의 display 가 hidden 을 덮지 않게 */
+.quizChoices { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.quizChoice {
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--bg); color: var(--fg); cursor: pointer;
+  padding: var(--space-1) var(--space-3); font-size: var(--text-sm); line-height: 1.4;
+}
+.quizChoice[aria-pressed="true"] { background: var(--accent-bg); border-color: var(--accent); }

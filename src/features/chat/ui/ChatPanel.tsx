@@ -45,8 +45,11 @@ function escalateMessage(body: { success?: unknown; data?: { answer?: unknown; t
 
 /** 우측 채팅 패널 — 현재 문서에 대해 묻는다. 스트림 타자 렌더 + 에스컬레이션 수동 트리거(주인에게만).
  *  주인 여부는 그려진 뒤 front 의 `/api/owner` 로 묻는다(판정은 backend) — 답을 받기 전 · 실패하면 주인이 아니다. 브라우저에 쥐어 두지 않는다.
- *  fillContainer: 높이를 부모 칸이 정한다(cs 주제 화면의 질문 칸) — 없으면 지금처럼 화면 높이에 붙는다(오른쪽 aside · 드로어 · 하단 시트). */
-export default function ChatPanel({ docPath, fillContainer = false }: { docPath: string; fillContainer?: boolean }) {
+ *  fillContainer: 높이를 부모 칸이 정한다(cs 주제 화면의 질문 칸) — 없으면 지금처럼 화면 높이에 붙는다(오른쪽 aside · 드로어 · 하단 시트).
+ *  companionDocPath: 함께 보는 글(분할 창의 왼쪽 글) — 있으면 질문 · 넘김의 본문에 `companion_doc_path` 로 싣고, 없으면 그 칸을 싣지 않는다. 기록은 docPath 에 붙는다. */
+export default function ChatPanel({ docPath, companionDocPath, fillContainer = false }: {
+  docPath: string; companionDocPath?: string; fillContainer?: boolean;
+}) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -56,6 +59,8 @@ export default function ChatPanel({ docPath, fillContainer = false }: { docPath:
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const streamAbortRef = useRef<AbortController | null>(null);
+  const requestBody = (question: string) => JSON.stringify(
+    companionDocPath ? { doc_path: docPath, companion_doc_path: companionDocPath, question } : { doc_path: docPath, question });
 
   useEffect(() => {                                    // 페이지(doc)별 이력 로드
     const historyAbort = new AbortController();
@@ -112,7 +117,7 @@ export default function ChatPanel({ docPath, fillContainer = false }: { docPath:
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-        body: JSON.stringify({ doc_path: docPath, question }),
+        body: requestBody(question),
         signal: streamAbort.signal,
       });
       if (!response.ok || !response.body) throw new Error(String(response.status));
@@ -149,7 +154,7 @@ export default function ChatPanel({ docPath, fillContainer = false }: { docPath:
         const response = await fetch("/api/chat/escalate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ doc_path: docPath, question: lastQuestion }),
+          body: requestBody(lastQuestion),
         });
         body = await response.json().catch(() => null);   // 봉투가 아니면 그 밖의 실패로
       } catch { /* 닿지 못함 — 그 밖의 실패로 */ }
@@ -180,6 +185,12 @@ export default function ChatPanel({ docPath, fillContainer = false }: { docPath:
                       overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {docPath}
         </div>
+        {companionDocPath && (
+          <div style={{ fontWeight: 400, fontSize: "0.72rem", color: "var(--muted)",
+                        overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            함께 보는 글: {companionDocPath.replace(/\.md$/, "")}
+          </div>
+        )}
       </div>
       <div ref={scrollRef} style={{ flex: 1, overflowY: "auto", padding: "0.8rem 1rem",
                                     display: "flex", flexDirection: "column", gap: "0.6rem" }}>
