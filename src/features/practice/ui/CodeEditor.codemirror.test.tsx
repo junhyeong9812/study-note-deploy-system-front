@@ -3,7 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { EditorView } from "@codemirror/view";
-import { isolateHistory, redo, undo } from "@codemirror/commands";
+import { insertNewlineAndIndent, isolateHistory, redo, undo } from "@codemirror/commands";
 import { highlightingFor, indentUnit, language as languageFacet } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
 import CodeEditor from "./CodeEditor";
@@ -423,5 +423,228 @@ describe("편집기(실제 CodeMirror) — 문제의 언어에 맞춘 강조와 
     rerender({ language: "typescript" });
     expect(languageNameOf(editorView), "같은 이름의 파일에서 언어만 바뀌었는데 TS 문법이 아니다").toBe("typescript");
     await expectTokenHighlighted(container, editorView, "interface", tags.keyword, "keyword");
+  });
+});
+
+// =====================================================================================================
+// P7-2b — Java · Kotlin 문제(TESTING-practice.md 8절 "편집기" — 언어)
+// java → Java 강조(`@codemirror/lang-java` 의 `java()`) · 네 칸 / kotlin → Kotlin 문법(`@codemirror/legacy-modes/mode/clike` 의 `kotlin` 을
+// `StreamLanguage.define` 으로 — 언어 이름 `kotlin`) · 네 칸. Kotlin 만의 낱말(fun · val · var · when · object · is · in)이 keyword 의 색 ·
+// raw string(`"""`)이 그 뒤로 번지지 않는다 · 백틱 이름은 같은 줄의 닫는 백틱까지 한 덩이(그 안의 ' · " · 낱말이 글자열 · 키워드를 열지 않는다).
+// =====================================================================================================
+const JAVA_TEXT = "public class LruCache {\n    private int capacity = 3;\n    // 가장 오래된 것\n    public String name() {\n        if (capacity > 0) return \"lru\";\n        return null;\n    }\n}\n";
+/** Kotlin 만의 낱말 · 글자열 템플릿 · 주석 · 수 */
+const KOTLIN_TEXT = [
+  "object Registry {",
+  "    fun describe(x: Any?): String = when (x) {",
+  "        is Int -> if (x in 1..10) \"small\" else \"big\"",
+  "        else -> \"other $x ${x.hashCode() + 1}\"",
+  "    }",
+  "    var count = 42 // 가장 오래된 것",
+  "}",
+  "",
+].join("\n");
+
+/** 편집 칸의 `lineNumber` 번째 줄(1부터)에서 강조 class 가 붙은 가장 안쪽 요소들의 글 — 그 갈래(tag)의 class 가 붙은 것만 */
+function highlightedTextsOnLine(container: HTMLElement, editorView: EditorView, lineNumber: number, tag: Parameters<typeof highlightingFor>[1][number]): string[] {
+  const expectedClasses = (highlightingFor(editorView.state, [tag]) ?? "").split(" ").filter((name) => name !== "");
+  if (expectedClasses.length === 0) throw new Error("편집기의 강조 규칙에 그 갈래의 색이 없다");
+  const line = container.querySelectorAll(".cm-content .cm-line")[lineNumber - 1];
+  if (line === undefined) throw new Error(`${lineNumber} 번째 줄이 그려지지 않았다`);
+  return [line, ...line.querySelectorAll("*")]
+    .filter((element) => element !== line && element.children.length === 0)
+    .filter((element) => element.className.split(" ").some((name) => expectedClasses.includes(name)))
+    .map((element) => element.textContent ?? "");
+}
+
+/** 그 줄의 낱말들이 그 갈래로 칠해졌는지 — 강조가 붙을 때까지 기다린다 */
+async function expectLineHighlights(container: HTMLElement, editorView: EditorView, lineNumber: number, tag: Parameters<typeof highlightingFor>[1][number], kind: string, expected: string[]) {
+  await waitFor(() => {
+    expect(highlightedTextsOnLine(container, editorView, lineNumber, tag), `${lineNumber} 번째 줄의 ${kind} 의 색이 붙은 낱말`).toEqual(expected);
+  });
+}
+
+describe("편집기(실제 CodeMirror) — Java 문제의 강조와 들여쓰기", () => {
+  it("java 는 Java 강조 — public · class · if · return 이 keyword 의 색, int 가 typeName 의 색, 글자열 · 주석 · 수도 · 들여쓰기 네 칸", async () => {
+    const { container } = renderEditor({ label: "lru/LruCache.java", value: JAVA_TEXT, readOnly: false, onChange: () => {}, language: "java" });
+    const editorView = await editorViewOf(container);
+    expect(languageNameOf(editorView), "java 문제의 편집기가 Java 문법으로 열리지 않았다").toBe("java");
+    expect(indentOf(editorView), "java 의 들여쓰기는 네 칸").toBe("    ");
+    await expectTokenHighlighted(container, editorView, "public", tags.keyword, "keyword");
+    await expectTokenHighlighted(container, editorView, "class", tags.keyword, "keyword");
+    await expectTokenHighlighted(container, editorView, "if", tags.keyword, "keyword");
+    await expectTokenHighlighted(container, editorView, "return", tags.keyword, "keyword");
+    await expectTokenHighlighted(container, editorView, "int", tags.typeName, "typeName");
+    await expectTokenHighlighted(container, editorView, "\"lru\"", tags.string, "string");
+    await expectTokenHighlighted(container, editorView, "// 가장 오래된 것", tags.comment, "comment");
+    await expectTokenHighlighted(container, editorView, "3", tags.number, "number");
+  });
+});
+
+describe("편집기(실제 CodeMirror) — Kotlin 문제는 Kotlin 문법으로 칠한다", () => {
+  it("kotlin 은 Kotlin 문법(언어 이름 kotlin) · 네 칸 — Kotlin 만의 낱말 fun · val · var · when · object · is · in 이 keyword 의 색", async () => {
+    const consoleError = vi.spyOn(console, "error");
+    const onChange = vi.fn();
+    const { container } = renderEditor({ label: "lru/Registry.kt", value: KOTLIN_TEXT, readOnly: false, onChange, language: "kotlin" });
+    const editorView = await editorViewOf(container);
+    expect(languageNameOf(editorView), "kotlin 문제의 편집기가 Kotlin 문법으로 열리지 않았다").toBe("kotlin");
+    expect(indentOf(editorView), "kotlin 의 들여쓰기는 네 칸").toBe("    ");
+    await expectLineHighlights(container, editorView, 1, tags.keyword, "keyword", ["object"]);
+    await expectLineHighlights(container, editorView, 2, tags.keyword, "keyword", ["fun", "when"]);
+    await expectLineHighlights(container, editorView, 3, tags.keyword, "keyword", ["is", "if", "in", "else"]);
+    await expectLineHighlights(container, editorView, 6, tags.keyword, "keyword", ["var"]);
+    // 글자열 템플릿은 한 덩이의 글자열 · 주석 · 수
+    await expectLineHighlights(container, editorView, 4, tags.string, "string", ["\"other $x ${x.hashCode() + 1}\""]);
+    await expectLineHighlights(container, editorView, 3, tags.string, "string", ["\"small\"", "\"big\""]);
+    await expectLineHighlights(container, editorView, 6, tags.comment, "comment", ["// 가장 오래된 것"]);
+    await expectLineHighlights(container, editorView, 6, tags.number, "number", ["42"]);
+    // 편집은 그대로 · 오류 · 알림 없음
+    expect(screen.queryByRole("alert")).toBeNull();
+    typeAtEnd(editorView, "val tail = 1\n");
+    expect(onChange).toHaveBeenLastCalledWith(`${KOTLIN_TEXT}val tail = 1\n`);
+    await expectLineHighlights(container, editorView, 8, tags.keyword, "keyword", ["val"]);
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
+
+  it("raw string(\"\"\")이 번지지 않는다 — 줄 끝에서 닫히는 한 줄 raw string 다음 줄 · 여러 줄 raw string 의 닫는 \"\"\" 뒤가 코드의 색(리뷰 표본 kt-raw)", async () => {
+    const rawText = [
+      "val s1 = \"\"\"abc\"\"\"",              // 1
+      "val a1 = 1 // 첫째 뒤",                  // 2
+      "val s2 = \"\"\"{\"a\": 1}\"\"\"",        // 3 — Java 문법은 끝의 """ 를 텍스트 블록의 여는 표시로 읽어 번졌다
+      "val a2 = 2 // 둘째 뒤",                  // 4
+      "val s4 = \"\"\"He said \"hi\"\"\"\"",    // 5 — 닫는 """ 앞에 " 하나 더
+      "val a4 = 4 // 넷째 뒤",                  // 6
+      "val s7 = \"\"\"",                        // 7 — 여러 줄
+      "    {\"name\": \"lru\"}",                // 8
+      "\"\"\".trimIndent()",                    // 9
+      "val a7 = 7 // 일곱째 뒤",                // 10
+      "",
+    ].join("\n");
+    const { container } = renderEditor({ label: "lru/Raw.kt", value: rawText, readOnly: false, onChange: () => {}, language: "kotlin" });
+    const editorView = await editorViewOf(container);
+    await expectLineHighlights(container, editorView, 3, tags.string, "string", ["\"\"\"{\"a\": 1}\"\"\""]);
+    await expectLineHighlights(container, editorView, 5, tags.string, "string", ["\"\"\"He said \"hi\"\"\"\""]);
+    for (const [lineNumber, number, comment] of [[2, "1", "// 첫째 뒤"], [4, "2", "// 둘째 뒤"], [6, "4", "// 넷째 뒤"], [10, "7", "// 일곱째 뒤"]] as const) {
+      await expectLineHighlights(container, editorView, lineNumber, tags.string, "string", []);
+      await expectLineHighlights(container, editorView, lineNumber, tags.keyword, "keyword", ["val"]);
+      await expectLineHighlights(container, editorView, lineNumber, tags.number, "number", [number]);
+      await expectLineHighlights(container, editorView, lineNumber, tags.comment, "comment", [comment]);
+    }
+    // 여러 줄 raw string 은 안쪽이 글자열 · 닫는 """ 뒤(.trimIndent())는 글자열이 아니다
+    await expectLineHighlights(container, editorView, 8, tags.string, "string", ["{\"name\": \"lru\"}"]);
+    await expectLineHighlights(container, editorView, 9, tags.string, "string", ["\"\"\""]);
+  });
+
+  it("백틱 이름은 같은 줄의 닫는 백틱까지 한 덩이 — 그 안의 ' · \" · 낱말이 글자열 · 키워드를 열지 않고, 다음 줄의 코드 · 주석이 제 색이다(리뷰 표본 kt-tricky)", async () => {
+    const tickText = [
+      "class LruCacheTest {",                                                   // 1
+      "    @Test",                                                              // 2
+      "    fun `it's empty when new`() {",                                      // 3 — ' 가 문자 리터럴을 열어 파일 끝까지 번졌다(감싸지 않은 legacy kotlin)
+      "        val after = 1 // 따옴표 뒤",                                      // 4
+      "    }",                                                                  // 5
+      "    @Test",                                                              // 6
+      "    fun `returns \"none\" for a miss`() = assertEquals(\"none\", lookup())", // 7
+      "    val tail = \"end\" // 끝",                                            // 8
+      "}",                                                                      // 9
+      "",
+    ].join("\n");
+    const { container } = renderEditor({ label: "lru/LruCacheTest.kt", value: tickText, readOnly: false, onChange: () => {}, language: "kotlin" });
+    const editorView = await editorViewOf(container);
+    // 이름 안의 ' · when 이 글자열 · keyword 로 칠해지지 않는다 — keyword 는 fun 하나
+    await expectLineHighlights(container, editorView, 3, tags.keyword, "keyword", ["fun"]);
+    await expectLineHighlights(container, editorView, 3, tags.string, "string", []);
+    // 다음 줄은 제 색
+    await expectLineHighlights(container, editorView, 4, tags.keyword, "keyword", ["val"]);
+    await expectLineHighlights(container, editorView, 4, tags.number, "number", ["1"]);
+    await expectLineHighlights(container, editorView, 4, tags.comment, "comment", ["// 따옴표 뒤"]);
+    // 이름 안의 "none" · for 는 글자열 · keyword 가 아니다 — 글자열은 assertEquals 의 인자 하나
+    await expectLineHighlights(container, editorView, 7, tags.keyword, "keyword", ["fun"]);
+    await expectLineHighlights(container, editorView, 7, tags.string, "string", ["\"none\""]);
+    await expectLineHighlights(container, editorView, 8, tags.keyword, "keyword", ["val"]);
+    await expectLineHighlights(container, editorView, 8, tags.string, "string", ["\"end\""]);
+    await expectLineHighlights(container, editorView, 8, tags.comment, "comment", ["// 끝"]);
+    // 이름의 글은 그대로 보인다
+    expect(screen.getByRole("textbox", { name: "lru/LruCacheTest.kt" })).toHaveTextContent("fun `it's empty when new`() {");
+  });
+
+  it("닫는 백틱이 없는 줄(타이핑 중)은 그 줄 끝에서 끝난다 — 다음 줄로 번지지 않는다", async () => {
+    const typingText = "    fun `it's still typing\n    val next = 2 // 다음 줄\n";
+    const { container } = renderEditor({ label: "lru/Typing.kt", value: typingText, readOnly: false, onChange: () => {}, language: "kotlin" });
+    const editorView = await editorViewOf(container);
+    await expectLineHighlights(container, editorView, 1, tags.string, "string", []);
+    await expectLineHighlights(container, editorView, 2, tags.keyword, "keyword", ["val"]);
+    await expectLineHighlights(container, editorView, 2, tags.number, "number", ["2"]);
+    await expectLineHighlights(container, editorView, 2, tags.comment, "comment", ["// 다음 줄"]);
+  });
+
+  it("글자열 · 주석 안의 백틱은 이름이 아니다 — 여러 줄 raw string · 블록 주석의 줄이 백틱으로 시작해도 그 줄은 글자열 · 주석의 색", async () => {
+    const insideText = [
+      "val s = \"\"\"",     // 1
+      "`it's` inside",      // 2 — raw string 안
+      "\"\"\"",             // 3
+      "/*",                 // 4
+      "`don't` here",       // 5 — 블록 주석 안
+      "*/",                 // 6
+      "val z = 3 // 뒤",    // 7
+      "",
+    ].join("\n");
+    const { container } = renderEditor({ label: "lru/Inside.kt", value: insideText, readOnly: false, onChange: () => {}, language: "kotlin" });
+    const editorView = await editorViewOf(container);
+    await expectLineHighlights(container, editorView, 2, tags.string, "string", ["`it's` inside"]);
+    await expectLineHighlights(container, editorView, 5, tags.comment, "comment", ["`don't` here"]);
+    await expectLineHighlights(container, editorView, 7, tags.keyword, "keyword", ["val"]);
+    await expectLineHighlights(container, editorView, 7, tags.comment, "comment", ["// 뒤"]);
+  });
+
+  it("Enter 의 들여쓰기는 네 칸 단위 — { 뒤 네 칸 · 안쪽의 { 뒤 여덟 칸", async () => {
+    const { container } = renderEditor({ label: "lru/Indent.kt", value: "fun main() {", readOnly: false, onChange: () => {}, language: "kotlin" });
+    const editorView = await editorViewOf(container);
+    editorView.dispatch({ selection: { anchor: editorView.state.doc.length } });
+    insertNewlineAndIndent(editorView);
+    expect(textOf(editorView), "{ 뒤 Enter 의 들여쓰기가 네 칸이 아니다").toBe("fun main() {\n    ");
+
+    editorView.dispatch({ changes: { from: editorView.state.doc.length, insert: "if (ready) {" }, selection: { anchor: editorView.state.doc.length + "if (ready) {".length } });
+    insertNewlineAndIndent(editorView);
+    expect(textOf(editorView), "안쪽의 { 뒤 Enter 의 들여쓰기가 여덟 칸이 아니다").toBe("fun main() {\n    if (ready) {\n        ");
+  });
+});
+
+describe("편집기(실제 CodeMirror) — 언어가 바뀌면 강조와 들여쓰기도 바뀐다(Java · Kotlin 포함)", () => {
+  it("python → java → typescript → kotlin → javascript", async () => {
+    const { container, rerender } = renderEditor({ label: "solution.py", value: PYTHON_TEXT, readOnly: false, onChange: () => {}, language: "python" });
+    const editorView = await editorViewOf(container);
+    expect(languageNameOf(editorView)).toBe("python");
+
+    rerender({ label: "lru/LruCache.java", value: JAVA_TEXT, language: "java" });
+    expect(languageNameOf(editorView), "python 에서 java 문제로 옮겼는데 Java 문법이 아니다").toBe("java");
+    expect(indentOf(editorView)).toBe("    ");
+    await expectTokenHighlighted(container, editorView, "public", tags.keyword, "keyword");
+
+    rerender({ label: "solution.ts", value: TYPESCRIPT_TEXT, language: "typescript" });
+    expect(languageNameOf(editorView), "java 에서 typescript 문제로 옮겼는데 TS 문법이 아니다").toBe("typescript");
+    expect(indentOf(editorView), "typescript 로 옮겼는데 들여쓰기가 두 칸이 아니다").toBe("  ");
+
+    rerender({ label: "lru/Registry.kt", value: KOTLIN_TEXT, language: "kotlin" });
+    expect(languageNameOf(editorView), "typescript 에서 kotlin 문제로 옮겼는데 Kotlin 문법이 아니다").toBe("kotlin");
+    expect(indentOf(editorView), "kotlin 으로 옮겼는데 들여쓰기가 네 칸이 아니다").toBe("    ");
+    await expectLineHighlights(container, editorView, 2, tags.keyword, "keyword", ["fun", "when"]);
+
+    rerender({ label: "solution.mjs", value: JAVASCRIPT_TEXT, language: "javascript" });
+    expect(languageNameOf(editorView), "kotlin 에서 javascript 문제로 옮겼는데 JS 문법이 아니다").toBe("javascript");
+    expect(indentOf(editorView)).toBe("  ");
+  });
+
+  it("파일 이름이 같아도 언어만 바뀌면 강조가 바뀐다 — javascript → java → kotlin", async () => {
+    const { container, rerender } = renderEditor({ label: "Main", value: JAVA_TEXT, readOnly: false, onChange: () => {}, language: "javascript" });
+    const editorView = await editorViewOf(container);
+    expect(languageNameOf(editorView)).toBe("javascript");
+    rerender({ language: "java" });
+    expect(languageNameOf(editorView), "같은 이름의 파일에서 언어만 바뀌었는데 Java 문법이 아니다").toBe("java");
+    expect(indentOf(editorView)).toBe("    ");
+    await expectTokenHighlighted(container, editorView, "int", tags.typeName, "typeName");
+    rerender({ value: KOTLIN_TEXT, language: "kotlin" });
+    expect(languageNameOf(editorView), "같은 이름의 파일에서 java 에서 kotlin 으로 바뀌었는데 Kotlin 문법이 아니다").toBe("kotlin");
+    await expectLineHighlights(container, editorView, 6, tags.keyword, "keyword", ["var"]);
   });
 });

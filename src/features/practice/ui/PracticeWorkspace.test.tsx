@@ -1869,10 +1869,11 @@ describe("모범 답안과 나란히 보기", () => {
 // P7 — JavaScript · TypeScript 문제(TESTING-practice.md 7절 "판정의 까닭" · 8절 "파일" 의 새 파일 물음)
 // =====================================================================================================
 
-/** 러너의 판정 까닭(러너 README "응답" 표의 `reason` 낱말 전부)마다의 글 — 화면은 `까닭: <글>` 로 그리고 낱말은 내지 않는다 */
+/** 러너의 판정 까닭(러너 README "응답" 표의 `reason` 낱말 전부)마다의 글 — 화면은 `까닭: <글>` 로 그리고 낱말은 내지 않는다.
+ *  P7-2b: 문구는 문제의 언어에 묶이지 않는다(결과를 그리는 곳은 문제의 언어를 모른다 — Python · Node · JVM 어디서 와도 맞는 한 문장) */
 const REASON_TEXT = {
-  build_failed: "빌드 단계(TypeScript 의 타입 검사)가 실패해 테스트를 돌리지 못했습니다 — 출력에서 컴파일러의 글을 확인해 주세요.",
-  tool_failed: "테스트는 모두 통과했지만 테스트 도구가 오류로 끝나 통과로 치지 않았습니다 — 출력에서 오류를 확인해 주세요(감싼 describe · after 훅의 실패 등).",
+  build_failed: "빌드 단계(컴파일 · 타입 검사)가 실패해 테스트를 돌리지 못했습니다 — 출력에서 컴파일러의 글을 확인해 주세요.",
+  tool_failed: "테스트는 모두 통과했지만 테스트 도구가 오류로 끝나 통과로 치지 않았습니다 — 출력에서 오류를 확인해 주세요.",
   no_result: "테스트의 결과를 받지 못했습니다 — 테스트가 끝까지 돌지 않았거나 결과 파일이 깨졌습니다.",
   no_tests: "돈 테스트가 하나도 없습니다.",
   duplicate_tests: "같은 이름의 테스트 결과가 두 번 나왔습니다.",
@@ -1969,18 +1970,116 @@ describe("판정의 까닭 — 러너의 낱말을 문장으로", () => {
     expect(resultRegion.textContent).toContain("error TS2322: Type 'string' is not assignable to type 'number'.");
     expect(resultRegion.textContent).not.toContain("build_failed");
   });
+
+  // ---- P7-2b — Java · Kotlin 의 까닭: 같은 문구(언어마다 다른 문장을 두지 않는다) ----
+
+  /** 한 언어 · 한 도구에만 맞는 말 — 까닭의 문구에 들면 다른 언어의 문제에서 틀린 말이 된다 */
+  const LANGUAGE_BOUND_WORDS = ["TypeScript", "타입 검사만", "describe", "after 훅", "pytest", "node", "javac", "kotlinc", "JUnit"];
+
+  it.each(RUNNER_REASONS)("까닭 %s 의 문구에는 한 언어 · 도구에만 맞는 말이 없다", async (reason) => {
+    const resultRegion = await submittedResultWith(reason);
+    const reasonLine = within(resultRegion).getByText(/^까닭: /);
+    for (const word of LANGUAGE_BOUND_WORDS) {
+      expect(reasonLine.textContent, `까닭 ${reason} 의 문구에 "${word}" 가 들었다 — 문제의 언어에 묶인 말`).not.toContain(word);
+    }
+  });
+
+  /** Kotlin 의 컴파일 실패(README: `incomplete` + `build_failed` · 결과 파일 없음 · `output` 에 kotlinc 의 글) */
+  const KOTLIN_COMPILER_OUTPUT = "lru/LruCache.kt:5:16: error: return type mismatch: expected 'Int', actual 'String'.\n";
+  const JAVA_COMPILER_OUTPUT = "lru/LruCache.java:5: error: incompatible types: String cannot be converted to int\n        return \"0\";\n               ^\n1 error\n";
+
+  it.each([
+    ["java", JAVA_COMPILER_OUTPUT, "error: incompatible types: String cannot be converted to int"],
+    ["kotlin", KOTLIN_COMPILER_OUTPUT, "error: return type mismatch: expected 'Int', actual 'String'."],
+  ] as const)("%s 의 build_failed — 같은 문구와 컴파일러의 글(테스트 0개)", async (language, output, compilerLine) => {
+    const { user } = renderOwner({ submit: [ok(verdictResult("incomplete", { reason: "build_failed", tests: [], output, runtime: "runc" }))] }, problemInLanguage(language));
+    await user.click(await ownerReady());
+    const resultRegion = await findRegion("채점 결과");
+    expect(within(resultRegion).getByRole("heading", { level: 2, name: VERDICT_LABEL.incomplete })).toBeVisible();
+    expect(resultRegion).toHaveTextContent(`까닭: ${REASON_TEXT.build_failed}`);
+    expect(resultRegion.textContent).toContain(compilerLine);
+    expect(resultRegion.textContent).not.toContain("TypeScript");
+    expect(resultRegion.textContent).not.toContain("build_failed");
+    expect(resultRegion).not.toHaveTextContent("통과 0 / 0");
+  });
+
+  it.each(["java", "kotlin"] as const)("%s 의 tool_failed — 테스트는 모두 통과로 왔어도 '끝까지 돌지 않았다'와 같은 문구(describe · after 훅의 말이 없다)", async (language) => {
+    const tests: TestResult[] = [
+      { name: "lru.LruCacheTest::capacityIsThree()", outcome: "passed", message: null, duration_seconds: 0.01 },
+      { name: "lru.LruCacheTest::Eviction::evictsOldest()", outcome: "passed", message: null, duration_seconds: 0.01 },
+    ];
+    const { user } = renderOwner({ submit: [ok(verdictResult("incomplete", { reason: "tool_failed", tests, output: "JUnit 런처가 0 이 아닌 코드로 끝났다\n" }))] }, problemInLanguage(language));
+    await user.click(await ownerReady());
+    const resultRegion = await findRegion("채점 결과");
+    expect(within(resultRegion).getByRole("heading", { level: 2, name: VERDICT_LABEL.incomplete })).toBeVisible();
+    expect(within(resultRegion).queryByRole("heading", { level: 2, name: VERDICT_LABEL.passed })).toBeNull();
+    expect(resultRegion).toHaveTextContent("통과 2 / 2");
+    expect(resultRegion).toHaveTextContent(`까닭: ${REASON_TEXT.tool_failed}`);
+    expect(resultRegion.textContent).not.toContain("describe");
+    expect(resultRegion.textContent).not.toContain("after 훅");
+  });
+});
+
+describe("채점 결과 — JVM(Java · Kotlin)의 테스트 이름도 처음 :: 앞으로 묶는다", () => {
+  const passedTest = (name: string): TestResult => ({ name, outcome: "passed", message: null, duration_seconds: 0.01 });
+  const failedTest = (name: string, message: string): TestResult => ({ name, outcome: "failed", message, duration_seconds: 0.01 });
+
+  /** 러너 README 의 꼴: `<최상위 테스트 클래스의 온전한 이름>::<중첩 클래스들>::<테스트 이름>` — 매개변수의 타입 · `[번호]` · Kotlin 의 공백 든 이름 그대로 */
+  const JVM_TESTS: TestResult[] = [
+    passedTest("lru.LruCacheTest::Eviction::evictsOldest()"),
+    failedTest("lru.LruCacheTest::valued(int)[1]", "expected: <1> but was: <0> — 매개변수 표지"),
+    failedTest("lru.LruCacheTest::GetIsNotARead::get moves the key to most recent()", "expected: <[b, a]> but was: <[a, b]> — Kotlin 표지"),
+    passedTest("lru.HelperTest::works()"),
+    passedTest("lru.LruCacheTest::valued(int)[2]"),
+  ];
+
+  it.each(["java", "kotlin"] as const)("%s 문제: 묶음의 제목은 클래스의 온전한 이름(lru.LruCacheTest) · 줄의 글에 중첩 클래스와 메서드가 그대로 보인다", async (language) => {
+    const { user } = renderOwner({ submit: [ok(verdictResult("failed", { tests: JVM_TESTS }))] }, problemInLanguage(language));
+    await user.click(await ownerReady());
+    const resultRegion = await findRegion("채점 결과");
+
+    const headings = within(resultRegion).queryAllByRole("heading", { level: 3 });
+    expect(headings.map((heading) => heading.textContent)).toEqual(["lru.LruCacheTest — 통과 2 / 4", "lru.HelperTest — 통과 1 / 1"]);
+
+    const lruItems = within(within(resultRegion).getByRole("list", { name: "lru.LruCacheTest" })).getAllByRole("listitem");
+    expect(lruItems.map((item) => item.textContent)).toEqual([
+      expect.stringContaining("lru.LruCacheTest::Eviction::evictsOldest()"),
+      expect.stringContaining("lru.LruCacheTest::valued(int)[1]"),
+      expect.stringContaining("lru.LruCacheTest::GetIsNotARead::get moves the key to most recent()"),
+      expect.stringContaining("lru.LruCacheTest::valued(int)[2]"),
+    ]);
+    expect(lruItems[1]).toHaveTextContent("expected: <1> but was: <0> — 매개변수 표지");
+    expect(lruItems[2]).toHaveTextContent("expected: <[b, a]> but was: <[a, b]> — Kotlin 표지");
+
+    // 전부 통과한 클래스는 접혀 있다 — 펼치면 그 줄이 있다
+    const helperToggle = within(resultRegion).getByRole("button", { name: "lru.HelperTest — 통과 1 / 1" });
+    expect(helperToggle).toHaveAttribute("aria-expanded", "false");
+    expect(within(resultRegion).queryByRole("list", { name: "lru.HelperTest" })).toBeNull();
+    fireEvent.click(helperToggle);
+    expect(within(within(resultRegion).getByRole("list", { name: "lru.HelperTest" })).getAllByRole("listitem").map((item) => item.textContent))
+      .toEqual([expect.stringContaining("lru.HelperTest::works()")]);
+
+    // 묶음이 클래스 이름을 쪼개지 않았다(점 · 괄호 · 중첩 이름으로 묶음이 생기지 않는다) · 묶지 않은 줄이 없다
+    expect(within(resultRegion).queryByRole("list", { name: "lru" })).toBeNull();
+    expect(within(resultRegion).queryByRole("list", { name: "테스트마다" })).toBeNull();
+    expect(resultRegion).toHaveTextContent("통과 3 / 5");
+  });
 });
 
 describe("새 파일의 물음 — 문제의 언어에 맞는 경로를 예로 든다", () => {
+  /** java · kotlin 의 예는 러너의 JVM 거절 규칙(확장자를 뗀 이름이 `Test` 로 시작하거나 `Test` · `Tests` 로 끝나는 `.java` · `.kt`)에 걸리지 않는 이름 */
   const NEW_FILE_EXAMPLES = [
     ["python", "pkg/helper.py"],
     ["javascript", "lib/helper.mjs"],
     ["typescript", "lib/helper.ts"],
+    ["java", "lru/Helper.java"],
+    ["kotlin", "lru/Helper.kt"],
     ["go", "lib/helper"],
   ] as const;
 
   const problemOf = (language: string) =>
-    language === "javascript" || language === "typescript" ? problemInLanguage(language) : problemData({ language });
+    language === "javascript" || language === "typescript" || language === "java" || language === "kotlin"
+      ? problemInLanguage(language) : problemData({ language });
 
   it.each(NEW_FILE_EXAMPLES)("%s 문제의 새 파일 물음은 '새 파일의 경로(예: %s)'", async (language, example) => {
     const { user } = renderOwner({}, problemOf(language));
@@ -1994,7 +2093,9 @@ describe("새 파일의 물음 — 문제의 언어에 맞는 경로를 예로 �
   it.each([
     ["javascript", "solution.mjs"],
     ["typescript", "solution.ts"],
-  ])("%s 문제의 편집기는 그 언어로 연다(CodeEditor 의 language)", async (language, file) => {
+    ["java", "lru/LruCache.java"],
+    ["kotlin", "lru/LruCache.kt"],
+  ] as const)("%s 문제의 편집기는 그 언어로 연다(CodeEditor 의 language)", async (language, file) => {
     renderOwner({}, problemInLanguage(language));
     await ownerReady();
     expect(editor(file)).toHaveAttribute("data-language", language);
@@ -2016,5 +2117,25 @@ describe("새 파일의 물음 — 문제의 언어에 맞는 경로를 예로 �
     const prompt = vi.spyOn(window, "prompt").mockReturnValue(null);
     await user.click(button(TEXT.newFile));
     expect(prompt).toHaveBeenCalledWith("새 파일의 경로(예: lib/helper.ts)", "");
+  });
+
+  it("java 문제에서 kotlin 문제로 옮기면 편집기의 언어와 새 파일의 예가 따라 바뀐다(lru/Helper.java → lru/Helper.kt)", async () => {
+    const { user, view } = renderWorkspace({
+      owner: [ownerYes(), ownerYes()],
+      problem: [ok(problemInLanguage("java")), ok(problemInLanguage("kotlin", { path: SECOND_PROBLEM_PATH, title: "LRU(Kotlin)" }))],
+      submissions: [emptyHistory(), emptyHistory()],
+    });
+    await ownerReady();
+    expect(editor("lru/LruCache.java")).toHaveAttribute("data-language", "java");
+    const prompt = vi.spyOn(window, "prompt").mockReturnValue(null);
+    await user.click(button(TEXT.newFile));
+    expect(prompt).toHaveBeenLastCalledWith("새 파일의 경로(예: lru/Helper.java)", "");
+
+    view.rerender(<PracticeWorkspace problemPath={SECOND_PROBLEM_PATH} />);
+    await findEditor("lru/LruCache.kt");
+    await ownerReady();
+    expect(editor("lru/LruCache.kt")).toHaveAttribute("data-language", "kotlin");
+    await user.click(button(TEXT.newFile));
+    expect(prompt).toHaveBeenLastCalledWith("새 파일의 경로(예: lru/Helper.kt)", "");
   });
 });
