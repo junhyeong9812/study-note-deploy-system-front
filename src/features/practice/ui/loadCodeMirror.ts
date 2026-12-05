@@ -1,5 +1,6 @@
 /** CodeMirror 6 를 부르는 한 곳 — 모듈은 모두 여기서 동적 import 한다. 그래서 CodeMirror 는 작업 화면이 편집기를 그릴 때만
  *  받는 따로 된 덩이에 들고, 주제 화면 · 다른 화면의 묶음에는 들지 않는다. 돌려주는 꼴(`PracticeEditorKit`)은 `CodeEditor` 만 쓴다. */
+import type { StreamParser, StringStream } from "@codemirror/language";
 
 export interface PracticeEditorOptions {
   value: string;
@@ -38,17 +39,40 @@ async function buildKit(): Promise<PracticeEditorKit> {
   const [
     { EditorState, Compartment, Annotation },
     { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection },
-    { HighlightStyle, syntaxHighlighting, indentOnInput, bracketMatching, indentUnit },
+    { HighlightStyle, syntaxHighlighting, indentOnInput, bracketMatching, indentUnit, StreamLanguage },
     { defaultKeymap, history, historyKeymap, indentWithTab },
     { python },
     { javascript },
     { java },
+    { kotlin },
     { tags },
   ] = await Promise.all([
     import("@codemirror/state"), import("@codemirror/view"), import("@codemirror/language"),
     import("@codemirror/commands"), import("@codemirror/lang-python"), import("@codemirror/lang-javascript"),
-    import("@codemirror/lang-java"), import("@lezer/highlight"),
+    // legacy-modes 는 mode/clike 만 — 다른 언어의 문법이 덩이에 들지 않게
+    import("@codemirror/lang-java"), import("@codemirror/legacy-modes/mode/clike"), import("@lezer/highlight"),
   ]);
+
+  /** legacy 의 kotlin 문법을 감싼다 — 그 문법은 백틱을 따로 읽지 않아 이름(``fun `it's empty`()``) 안의 `'` 가 문자 리터럴을 열고
+   *  파일 끝까지 번진다. 기본 상태(글자열 · 주석의 안이 아닐 때)에서 다음 글이 백틱이면 같은 줄의 닫는 백틱(없으면 줄 끝)까지를
+   *  이름 한 덩이로 읽는다. 문법의 `tokenize` 칸에 그 읽기를 걸고 문법의 `token` 에 넘기므로 줄 시작 · 들여쓰기 · 정의 이름의 처리는 문법 그대로 돈다 */
+  type KotlinState = { tokenize: ((stream: StringStream, state: KotlinState) => string | null) | null };
+  const kotlinGrammar = kotlin as StreamParser<KotlinState>;
+  const backtickName = (stream: StringStream, state: KotlinState) => {
+    stream.next();
+    if (stream.skipTo("`")) stream.next();
+    else stream.skipToEnd();
+    state.tokenize = null;
+    return "variable";
+  };
+  const kotlinWithBacktickNames: StreamParser<KotlinState> = {
+    ...kotlinGrammar,
+    token(stream, state) {
+      if (state.tokenize === null && stream.match(/^\s*`/, false)) state.tokenize = backtickName;
+      return kotlinGrammar.token(stream, state);
+    },
+  };
+  const kotlinLanguage = StreamLanguage.define(kotlinWithBacktickNames);
 
   // 색은 CSS 변수로만 — 사이트의 밝은/어두운 테마(globals.css 의 변수 · CodeEditor.module.css 의 강조색)를 그대로 따른다
   const theme = EditorView.theme({
@@ -76,13 +100,16 @@ async function buildKit(): Promise<PracticeEditorKit> {
 
   /** 문제의 언어에 맞춘 강조와 들여쓰기 — Python · Java · Kotlin 은 네 칸, JavaScript · TypeScript 는 두 칸.
    *  단순화: 강조는 python · javascript · typescript · java · kotlin 만, 다른 언어는 강조 없이 연다(언어를 더할 때 여기에 더한다).
-   *  단순화: kotlin 은 CodeMirror 에 공식 Kotlin 묶음이 없어 Java 문법으로 대신 칠한다 — 겹치는 키워드 · 주석 · 글자열 · 수는 칠해지지만
-   *  `fun` · `val` · `when` 은 keyword 로 칠해지지 않고 `fun` · `val` 에 타입의 색이 붙기도 한다. 공식 Kotlin 묶음이 생기면 다시 본다 */
+   *  kotlin 은 CodeMirror 에 공식 Kotlin 묶음이 없어 legacy-modes 의 스트림 문법(줄을 앞에서부터 낱말 단위로 읽는다)을 위의 감싼 꼴로 쓴다.
+   *  단순화: 스트림 방식이라 줄 안에서 어긋난다 — 범위 `1..10` 이 `1` 과 `.10` 으로 갈라지고(둘 다 수의 색) · `get` 은 함수 이름일 때도
+   *  keyword 의 색 · 문법의 내장 목록에 없는 타입 이름(`Iterable` · 직접 만든 클래스)은 변수의 색 · 중위 함수 `until` · `downTo` · `step` · `to` 는
+   *  변수의 색. 그 줄 안에서만이고 번지지는 않는다. 읽기를 해치면 다시 본다 */
   const languageOf = (language: string) => {
     if (language === "python") return [python(), indentUnit.of("    ")];
     if (language === "javascript") return [javascript(), indentUnit.of("  ")];
     if (language === "typescript") return [javascript({ typescript: true }), indentUnit.of("  ")];
-    if (language === "java" || language === "kotlin") return [java(), indentUnit.of("    ")];
+    if (language === "java") return [java(), indentUnit.of("    ")];
+    if (language === "kotlin") return [kotlinLanguage, indentUnit.of("    ")];
     return [];
   };
 

@@ -11,7 +11,7 @@ export interface CodeEditorProps {
   value: string;
   onChange: (value: string) => void;
   readOnly: boolean;
-  /** 문제의 `language` — `python` · `javascript` · `typescript` · `java` 는 강조, `kotlin` 은 Java 문법으로 대신 강조, 그 밖은 강조 없이 */
+  /** 문제의 `language` — `python` · `javascript` · `typescript` · `java` · `kotlin` 은 강조, 그 밖은 강조 없이 */
   language: string;
 }
 
