@@ -15,13 +15,18 @@ export class BackendError extends Error {
   }
 }
 
+/** 방문자에 매인 답(학습 경로의 진행)을 서버 컴포넌트가 부를 때 — `cookie` 는 실을 쿠키 그대로(예 `study_visitor=…`). 없으면 싣지 않는다 */
+export interface BackendGetOptions { cookie?: string }
+
 /** 봉투를 해제해 data를 반환. success=false·비봉투·네트워크 오류는 BackendError로 정규화 */
-export async function backendGet<T>(path: string, requestId: string): Promise<T> {
+export async function backendGet<T>(path: string, requestId: string, options: BackendGetOptions = {}): Promise<T> {
   const startedAt = Date.now();
   let response: Response;
+  const headers: Record<string, string> = { "X-Request-Id": requestId, [CALLER_SERVICE_HEADER]: CALLER_SERVICE };
+  if (options.cookie !== undefined) headers.cookie = options.cookie;
   try {
     response = await fetch(`${BACKEND_URL}${path}`, {
-      headers: { "X-Request-Id": requestId, [CALLER_SERVICE_HEADER]: CALLER_SERVICE },
+      headers,
       cache: "no-store",                       // 콘텐츠 최신성은 backend 캐시(트리)가 담당
       signal: AbortSignal.timeout(10_000),
     });

@@ -13,6 +13,7 @@ export default function Header() {
       <TreeToggle />
       <Link href="/" className={styles.brand}>study-note</Link>
       <SearchBar />
+      <Link href="/learn" className={styles.navLink}>학습 경로</Link>
       <Link href="/recent" className={styles.navLink}>최근 바뀐 글</Link>
       {/* 밖의 쪽(GitHub Pages)이라 새 탭으로 연다 */}
       <a href={REFERENCE_HUB_URL} target="_blank" rel="noopener noreferrer" className={`${styles.navLink} ${styles.referenceLink}`}>스터디 레퍼런스</a>

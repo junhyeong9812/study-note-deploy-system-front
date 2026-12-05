@@ -16,6 +16,7 @@ export interface CsTopicViewProps {
   quiz: ReactNode;                                         // 퀴즈의 영역에 그릴 것(04c 의 퀴즈 컴포넌트)
   chatDocPath: string | null;                              // 질문 칸(채팅)의 대상 문서 — 정리 문서
   practice?: ReactNode;                                    // 실습 영역(문제 목록) — 영역은 그리는 쪽이 스스로 만든다(문제가 없으면 아무것도)
+  pathLine?: ReactNode;                                    // 제목 아래의 학습 경로 줄 — 경로 밖의 주제면 없다
 }
 
 function browserStorage(): Storage | null {
@@ -27,7 +28,7 @@ function browserStorage(): Storage | null {
  *  큰 화면은 정리 글 | 오른쪽 열(위 퀴즈 · 실습 · 아래 질문 칸), 좁은 화면은 세로 한 줄(CsTopicView.module.css).
  *  정리 글의 내부 링크는 오른쪽 열 자리에 B 창(글 + 질문 · 채팅 탭)으로 연다 — 그동안 원래 칸은 숨겨 살려 두고(쓰던 퀴즈 답이 남는다),
  *  창을 닫으면(✕ · Esc) 돌아온다. 창은 하나 — 창 안의 링크는 그 창의 글을 바꾼다. */
-export default function CsTopicView({ title, summary, quiz, chatDocPath, practice }: CsTopicViewProps) {
+export default function CsTopicView({ title, summary, quiz, chatDocPath, practice, pathLine }: CsTopicViewProps) {
   const summaryId = useId();
   // 서버 HTML · 첫 하이드레이션은 펼침 — 저장된 접힘은 마운트 뒤에 읽는다
   // 단순화: 접어 둔 채 새로 고치면 첫 순간 펼친 글이 보였다가 접힌다(트리 · 채팅의 열림과 같은 한계) — 깜빡임이 거슬리면 쿠키로 서버에 알린다
@@ -109,6 +110,7 @@ export default function CsTopicView({ title, summary, quiz, chatDocPath, practic
           <span aria-hidden="true">{summaryOpen ? "▾ " : "▸ "}</span>정리 가리고 풀기
         </button>
       </div>
+      {pathLine && <div className={styles.pathLine}>{pathLine}</div>}
       {/* 누른 링크를 먼저 잡아 둔다(capture) — 그 링크가 창을 열면 닫을 때 포커스를 돌려준다 */}
       <section id={summaryId} aria-label="정리" className={styles.summary} hidden={!summaryOpen}
                ref={summaryRef} onClickCapture={(event) => {

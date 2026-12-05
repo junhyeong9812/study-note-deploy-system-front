@@ -8,6 +8,8 @@ import { CHAPTER_KINDS, findNode, isAnswerDocPath, openableDoc, otherDocs } from
 import { documentsToLoad } from "@/features/wiki/lib/subjectDocuments";
 import { quizTopicOf } from "@/features/quiz/lib/csTopic";
 import CsTopicView from "@/features/quiz/ui/CsTopicView";
+import { loadTopicPlace } from "@/features/learning/lib/learningPaths";
+import TopicPathLine from "@/features/learning/ui/TopicPathLine";
 import QuizPanel from "@/features/quiz/ui/QuizPanel";
 import PracticeList from "@/features/practice/ui/PracticeList";
 import OldRevisionView from "@/features/history/ui/OldRevisionView";
@@ -99,10 +101,15 @@ export default async function WikiPage({ params, searchParams }: WikiPageProps) 
   } else if (node && quizTopic !== null) {
     // cs 주제 = 정리 글 · 퀴즈 · 질문 칸. 정리 문서만 가져온다 — 질문은 퀴즈가 내고, 정답은 답을 낸 뒤에만 퀴즈가 보인다.
     // 채팅은 CsTopicView 안의 질문 칸 하나 — LayoutShell 에는 넘기지 않는다(넘기면 오른쪽 aside 와 둘이 된다).
+    // 경로 줄(학습 경로에서 이 주제의 자리) — 경로 밖 · 조회 실패면 없다. 정리 글과 함께 기다린다
     const [summaryRef] = documentsToLoad(node);
-    const summary = summaryRef ? await fetchDoc(summaryRef.path).catch(() => null) : null;
+    const [summary, topicPlace] = await Promise.all([
+      summaryRef ? fetchDoc(summaryRef.path).catch(() => null) : null,
+      loadTopicPlace(quizTopic, requestId),
+    ]);
     body = (
       <CsTopicView title={node.name}
+                   pathLine={topicPlace ? <TopicPathLine place={topicPlace} /> : null}
                    summary={summary ? { path: summary.path, markdown: summary.markdown } : null}
                    quiz={<QuizPanel topic={quizTopic} />}
                    practice={<PracticeList topic={quizTopic} />}

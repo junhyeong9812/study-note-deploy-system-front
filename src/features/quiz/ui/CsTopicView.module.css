@@ -16,6 +16,7 @@
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3);
 }
 .title { font-size: var(--text-xl); }
+.pathLine { grid-column: 1 / -1; margin-top: calc(-1 * var(--space-2)); }   /* 제목 바로 아래의 학습 경로 줄 */
 .foldButton {
   border: 1px solid var(--line); border-radius: var(--radius-sm);
   background: var(--bg); color: var(--fg); cursor: pointer;

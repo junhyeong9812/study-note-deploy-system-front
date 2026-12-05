@@ -1,0 +1,72 @@
+/* 학습 경로 — `/learn` · `/learn/<경로>` · 홈의 이어서 공부 카드 · cs 주제 화면의 경로 줄. 색은 기존 토큰만(다크 모드는 토큰이 바꾼다). */
+.page { max-width: 1200px; margin: 0 auto; padding: var(--space-8) var(--space-6); }
+.title { font-size: var(--text-xl); margin-bottom: var(--space-4); }
+.quiet { color: var(--muted); font-size: var(--text-sm); }
+.notice { color: var(--muted); font-size: var(--text-sm); margin-bottom: var(--space-4); }
+.back { font-size: var(--text-sm); margin-bottom: var(--space-2); }
+
+/* 맨 위의 이어서 공부 · 처음부터 시작 */
+.start {
+  display: inline-block; margin-bottom: var(--space-6); padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--accent); border-radius: var(--radius-md); background: var(--accent-bg);
+  font-weight: 600; overflow-wrap: anywhere;
+}
+
+/* 묶음(Part) — 제목과 카드 격자(넓은 화면 3열 · <1200 2열 · <720 1열) */
+.group { margin-bottom: var(--space-8); }
+.groupTitle { font-size: var(--text-lg); margin-bottom: var(--space-1); }
+.groupHint { color: var(--muted); font-size: var(--text-sm); margin-bottom: var(--space-2); }
+.cards {
+  list-style: none; margin-top: var(--space-3);
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4);
+}
+.card {
+  display: grid; gap: var(--space-2); align-content: start; min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg);
+}
+.cardTitle { font-size: var(--text-md); overflow-wrap: anywhere; }
+.count { color: var(--muted); font-size: var(--text-sm); }
+.next { font-size: var(--text-sm); overflow-wrap: anywhere; }
+.done { color: var(--accent); font-size: var(--text-sm); font-weight: 600; }
+
+/* 진행 막대 — 끝낸 비율만큼 채운 얇은 막대 */
+.bar { height: 6px; border-radius: var(--radius-pill); background: var(--line); overflow: hidden; }
+.barFill { height: 100%; background: var(--accent); }
+
+/* 경로 쪽 — 머리(진행) · 번호가 보이는 주제 목록 */
+.pathHead { display: grid; gap: var(--space-2); max-width: var(--reading-width); margin-bottom: var(--space-6); }
+.topics { max-width: var(--reading-width); padding-left: 2.5rem; display: grid; gap: var(--space-1); }
+.topic { padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); }
+.topicRow { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: var(--space-3); }
+.topicRow a { overflow-wrap: anywhere; min-width: 0; }
+.state { color: var(--muted); font-size: var(--text-xs); white-space: nowrap; }
+.state[data-state="completed"] { color: var(--accent); font-weight: 600; }
+/* 다음 주제의 줄 — 강조 */
+.topic[aria-current="step"] { background: var(--accent-bg); outline: 1px solid var(--accent); }
+.topic[aria-current="step"] a { font-weight: 600; }
+
+/* 홈의 이어서 공부 카드 — 오늘 복습할 것과 같은 칸 */
+.homeCard {
+  margin-bottom: var(--space-6); padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line); border-radius: var(--radius-md);
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-2) var(--space-4);
+}
+.homeCard a:first-child { font-weight: 600; overflow-wrap: anywhere; }
+.homeCard a:last-child { font-size: var(--text-sm); white-space: nowrap; }
+
+/* cs 주제 화면의 경로 줄 */
+.topicLine {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-4);
+  color: var(--muted); font-size: var(--text-sm);
+}
+.topicLine a { overflow-wrap: anywhere; }
+
+@media (max-width: 1199px) {
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 719px) {
+  .page { padding: var(--space-6) var(--space-4); }
+  .cards { grid-template-columns: minmax(0, 1fr); }
+  .topics { padding-left: 2rem; }
+}
