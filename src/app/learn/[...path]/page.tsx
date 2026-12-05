@@ -16,7 +16,7 @@ export default async function LearnPathPage({ params }: { params: Promise<{ path
   let data: LearningPathData | null = null;
   let missing = false;
   try {
-    data = await loadLearningPath(pathId, requestId, await serverVisitorCookie());
+    data = await loadLearningPath(pathId, requestId, { cookie: await serverVisitorCookie() });
   } catch (error) {
     missing = error instanceof BackendError && (error.status === 404 || error.status === 422);
   }

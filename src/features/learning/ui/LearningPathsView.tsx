@@ -1,7 +1,7 @@
 import Link from "next/link";
 import Header from "@/shared/ui/Header";
 import {
-  startingTopic, type LearningGroup, type LearningPathSummary, type LearningPathsData, type LearningProgress,
+  startingLink, type LearningGroup, type LearningPathSummary, type LearningPathsData, type LearningProgress,
 } from "@/features/learning/lib/learningPaths";
 import styles from "./LearningPath.module.css";
 
@@ -14,6 +14,11 @@ export function ProgressBar({ name, completed, total }: { name: string; complete
       <div className={styles.barFill} style={{ width: `${percent}%` }} />
     </div>
   );
+}
+
+/** 경로를 불러오지 못함 — 조회 실패와 꼴이 틀린 답 */
+export function LoadFailedNotice() {
+  return <p role="status" className={styles.quiet}>학습 경로를 불러오지 못했습니다.</p>;
 }
 
 /** 진행 기록의 안내 — 읽지 못함(unavailable) · 기록 없음(none). 기록이 있으면 없다 */
@@ -51,21 +56,19 @@ function GroupSection({ group }: { group: LearningGroup }) {
 
 /** `/learn` — 맨 위 이어서 공부(기록이 없으면 처음부터 시작) · 진행의 안내 · 묶음(Part)마다 경로의 카드. `data` 가 null 이면 불러오지 못한 것 */
 export default function LearningPathsView({ data }: { data: LearningPathsData | null }) {
-  // 기록을 읽지 못했으면(unavailable) 어디서 이어 갈지 모른다 — 시작 링크를 내지 않는다
-  const start = data && data.progress !== "unavailable" ? startingTopic(data) : null;
+  // 기록을 읽지 못했으면(unavailable) 어디서 이어 갈지 모른다 — 시작 링크를 내지 않는다(startingLink 가 null)
+  const start = data ? startingLink(data) : null;
   return (
     <div>
       <Header />
       <main className={styles.page}>
         <h1 className={styles.title}>학습 경로</h1>
         {data === null ? (
-          <p className={styles.quiet}>지금은 학습 경로를 불러올 수 없습니다. 잠시 뒤 다시 와 주세요.</p>
+          <LoadFailedNotice />
         ) : (
           <>
             {start && (
-              <p><Link href={`/wiki/${start.topic.topic}`} className={styles.start}>
-                {`${start.kind === "resume" ? "이어서 공부" : "처음부터 시작"}: ${start.topic.name}`}
-              </Link></p>
+              <p><Link href={`/wiki/${start.topic.topic}`} className={styles.start}>{start.text}</Link></p>
             )}
             <ProgressNotice progress={data.progress} />
             {data.groups.map((group) => <GroupSection key={group.id} group={group} />)}

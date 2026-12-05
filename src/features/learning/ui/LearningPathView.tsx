@@ -1,7 +1,7 @@
 import Link from "next/link";
 import Header from "@/shared/ui/Header";
 import type { LearningPathData, LearningTopic } from "@/features/learning/lib/learningPaths";
-import { ProgressBar, ProgressNotice } from "./LearningPathsView";
+import { LoadFailedNotice, ProgressBar, ProgressNotice } from "./LearningPathsView";
 import styles from "./LearningPath.module.css";
 
 function stateText(topic: LearningTopic): string {
@@ -25,7 +25,7 @@ export default function LearningPathView({ data }: { data: LearningPathData | nu
         {data === null ? (
           <>
             <h1 className={styles.title}>학습 경로</h1>
-            <p className={styles.quiet}>지금은 이 경로를 불러올 수 없습니다. 잠시 뒤 다시 와 주세요.</p>
+            <LoadFailedNotice />
           </>
         ) : (
           <>

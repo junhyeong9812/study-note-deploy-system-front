@@ -3,12 +3,14 @@
 import { cookies } from "next/headers";
 
 const VISITOR_COOKIE_NAME = "study_visitor";
+/** backend 가 발급하는 값의 꼴 — cookies() 는 값을 풀어 주므로(`%3B` → `;`) 꼴이 틀린 값은 다른 쿠키를 끼워 넣을 수 있다 */
+const VISITOR_COOKIE_VALUE = /^[A-Za-z0-9_-]{1,128}$/;
 
-/** `study_visitor=<값>` — 쿠키가 없거나 요청 밖(cookies() 가 던짐)이면 undefined */
+/** `study_visitor=<값>` — 쿠키가 없거나 값의 꼴이 틀리거나 요청 밖(cookies() 가 던짐)이면 undefined(쿠키 없이 부른다) */
 export async function serverVisitorCookie(): Promise<string | undefined> {
   try {
     const visitor = (await cookies()).get(VISITOR_COOKIE_NAME);
-    return visitor?.value ? `${VISITOR_COOKIE_NAME}=${visitor.value}` : undefined;
+    return visitor !== undefined && VISITOR_COOKIE_VALUE.test(visitor.value) ? `${VISITOR_COOKIE_NAME}=${visitor.value}` : undefined;
   } catch {
     return undefined;
   }
