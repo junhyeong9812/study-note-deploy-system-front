@@ -7,6 +7,7 @@ import type { BackendCall } from "@/shared/api/fakeBackend.testing";
 import type { PracticeFile, SubmissionBody, TestResult, Verdict } from "@/features/practice/lib/practiceContract";
 import {
   CHANGED_SHA, CONTENT_SHA, PROBLEM_PATH, SECOND_PROBLEM_PATH, STARTER, STARTER_CONTENT, TESTS, TEST_CONTENT, TOPIC, deferred, fail, ok, ownerNo, ownerYes,
+  problemInLanguage,
   practiceRoutes, problemData, submissionDetail, submissionSummary, verdictResult, type PracticeRouteScript, type Reply,
 } from "@/features/practice/lib/practiceFixtures.testing";
 import { bundleRejectionText } from "@/features/practice/lib/fileBundle";
@@ -1861,5 +1862,159 @@ describe("모범 답안과 나란히 보기", () => {
     await settle();
     expect(queryButton(TOGGLE)).toBeNull();
     expect(queryRegion(SIDE)).toBeNull();
+  });
+});
+
+// =====================================================================================================
+// P7 — JavaScript · TypeScript 문제(TESTING-practice.md 7절 "판정의 까닭" · 8절 "파일" 의 새 파일 물음)
+// =====================================================================================================
+
+/** 러너의 판정 까닭(러너 README "응답" 표의 `reason` 낱말 전부)마다의 글 — 화면은 `까닭: <글>` 로 그리고 낱말은 내지 않는다 */
+const REASON_TEXT = {
+  build_failed: "빌드 단계(TypeScript 의 타입 검사)가 실패해 테스트를 돌리지 못했습니다 — 출력에서 컴파일러의 글을 확인해 주세요.",
+  tool_failed: "테스트는 모두 통과했지만 테스트 도구가 오류로 끝나 통과로 치지 않았습니다 — 출력에서 오류를 확인해 주세요(감싼 describe · after 훅의 실패 등).",
+  no_result: "테스트의 결과를 받지 못했습니다 — 테스트가 끝까지 돌지 않았거나 결과 파일이 깨졌습니다.",
+  no_tests: "돈 테스트가 하나도 없습니다.",
+  duplicate_tests: "같은 이름의 테스트 결과가 두 번 나왔습니다.",
+  missing_tests: "돌아야 할 테스트 가운데 결과에 없는 것이 있습니다.",
+  unexpected_tests: "문제에 없는 이름의 테스트가 결과에 있습니다.",
+  skipped: "건너뛴 테스트가 있습니다 — 건너뛴 것은 통과로 치지 않습니다.",
+} as const;
+type RunnerReason = keyof typeof REASON_TEXT;
+const RUNNER_REASONS = Object.keys(REASON_TEXT) as RunnerReason[];
+
+/** TypeScript 의 타입 검사가 실패한 러너의 답(README: `incomplete` + `build_failed` · 결과 파일 없음 · `output` 에 컴파일러의 글) */
+const COMPILER_OUTPUT = "solution.ts(2,3): error TS2322: Type 'string' is not assignable to type 'number'.\n";
+const buildFailedResult = () => verdictResult("incomplete", { reason: "build_failed", tests: [], output: COMPILER_OUTPUT, runtime: "runc" });
+
+describe("판정의 까닭 — 러너의 낱말을 문장으로", () => {
+  const PAST_ID = "ffffffff-0000-4000-8000-000000000001";
+  const pastFiles = [{ path: "solution.ts", content: "export const x: number = \"a\";\n" }];
+
+  /** 방금의 결과 영역 */
+  async function submittedResultWith(reason: string | null, overrides: Parameters<typeof verdictResult>[1] = {}) {
+    const { user } = renderOwner({ submit: [ok(verdictResult("incomplete", { reason, ...overrides }))] }, problemInLanguage("typescript"));
+    await user.click(await ownerReady());
+    return findRegion("채점 결과");
+  }
+
+  /** 지난 제출을 다시 연 결과 영역 */
+  async function pastResultWith(reason: string | null, overrides: Parameters<typeof verdictResult>[1] = {}) {
+    const { user } = renderWorkspace({
+      owner: [ownerYes()], problem: [ok(problemInLanguage("typescript"))], submissions: [historyWith(submissionSummary(PAST_ID, "incomplete", 0, 0))],
+      submission: [ok(submissionDetail(PAST_ID, "incomplete", pastFiles, { reason, ...overrides }))],
+    });
+    await ownerReady();
+    await user.click((await within(await historyLoaded()).findAllByRole("button"))[0]);
+    const past = await findRegion("지난 제출");
+    await within(past).findByRole("heading", { name: VERDICT_LABEL.incomplete });
+    return past;
+  }
+
+  const RESULT_PATHS = [["방금의 결과", submittedResultWith], ["지난 제출", pastResultWith]] as const;
+
+  describe.each(RESULT_PATHS)("%s", (_label, resultWith) => {
+    it.each(RUNNER_REASONS)("까닭 %s 는 문장으로 그리고 낱말은 보이지 않는다", async (reason) => {
+      const resultRegion = await resultWith(reason);
+      expect(resultRegion).toHaveTextContent(`까닭: ${REASON_TEXT[reason]}`);
+      expect(resultRegion.textContent, `러너의 낱말 ${reason} 이 화면에 그대로 나왔다`).not.toContain(reason);
+    });
+
+    it("모르는 낱말(러너가 새로 더한 까닭)은 버리지 않고 낱말 그대로 보인다", async () => {
+      const resultRegion = await resultWith("a_reason_added_later");
+      expect(resultRegion).toHaveTextContent("까닭: a_reason_added_later");
+    });
+
+    it.each(["constructor", "toString", "__proto__", "hasOwnProperty"])("자바스크립트 객체의 내장 이름(%s)도 모르는 낱말 — 그 낱말 그대로", async (reason) => {
+      const consoleError = vi.spyOn(console, "error");
+      const resultRegion = await resultWith(reason);
+      expect(resultRegion).toHaveTextContent(`까닭: ${reason}`);
+      expect(resultRegion.textContent).not.toContain("function");
+      expect(consoleError).not.toHaveBeenCalled();
+    });
+
+    it("reason 이 null 이면 까닭의 줄이 없다", async () => {
+      const resultRegion = await resultWith(null);
+      expect(resultRegion).not.toHaveTextContent("까닭");
+    });
+
+    it("build_failed 의 컴파일러 글(output)이 글자 그대로 보인다 — 테스트가 없어도", async () => {
+      const resultRegion = await resultWith("build_failed", { tests: [], output: COMPILER_OUTPUT });
+      expect(resultRegion.textContent).toContain(COMPILER_OUTPUT);
+      expect(within(resultRegion).queryByRole("list", { name: "테스트마다" }), "테스트가 0개인데 테스트의 줄이 섰다").toBeNull();
+      expect(resultRegion).not.toHaveTextContent("통과 0 / 0");
+    });
+  });
+
+  it("tool_failed — 테스트는 모두 통과로 왔어도 판정은 '끝까지 돌지 않았다'와 그 까닭(통과로 그리지 않는다)", async () => {
+    const tests: TestResult[] = [
+      { name: "solution.test.mjs::adds", outcome: "passed", message: null, duration_seconds: 0.01 },
+      { name: "solution.test.mjs::outer::inner", outcome: "passed", message: null, duration_seconds: 0.01 },
+    ];
+    const { user } = renderOwner({ submit: [ok(verdictResult("incomplete", { reason: "tool_failed", tests, output: "# fail 1\n" }))] }, problemInLanguage("javascript"));
+    await user.click(await ownerReady());
+    const resultRegion = await findRegion("채점 결과");
+    expect(within(resultRegion).getByRole("heading", { level: 2, name: VERDICT_LABEL.incomplete })).toBeVisible();
+    expect(within(resultRegion).queryByRole("heading", { level: 2, name: VERDICT_LABEL.passed })).toBeNull();
+    expect(resultRegion).toHaveTextContent("통과 2 / 2");
+    expect(resultRegion).toHaveTextContent(`까닭: ${REASON_TEXT.tool_failed}`);
+  });
+
+  it("TypeScript 의 build_failed — 러너의 답 그대로(테스트 0개 · 컴파일러의 글)를 방금의 결과로 그린다", async () => {
+    const { user } = renderOwner({ submit: [ok(buildFailedResult())] }, problemInLanguage("typescript"));
+    await user.click(await ownerReady());
+    const resultRegion = await findRegion("채점 결과");
+    expect(within(resultRegion).getByRole("heading", { level: 2, name: VERDICT_LABEL.incomplete })).toBeVisible();
+    expect(resultRegion).toHaveTextContent(`까닭: ${REASON_TEXT.build_failed}`);
+    expect(resultRegion.textContent).toContain("error TS2322: Type 'string' is not assignable to type 'number'.");
+    expect(resultRegion.textContent).not.toContain("build_failed");
+  });
+});
+
+describe("새 파일의 물음 — 문제의 언어에 맞는 경로를 예로 든다", () => {
+  const NEW_FILE_EXAMPLES = [
+    ["python", "pkg/helper.py"],
+    ["javascript", "lib/helper.mjs"],
+    ["typescript", "lib/helper.ts"],
+    ["go", "lib/helper"],
+  ] as const;
+
+  const problemOf = (language: string) =>
+    language === "javascript" || language === "typescript" ? problemInLanguage(language) : problemData({ language });
+
+  it.each(NEW_FILE_EXAMPLES)("%s 문제의 새 파일 물음은 '새 파일의 경로(예: %s)'", async (language, example) => {
+    const { user } = renderOwner({}, problemOf(language));
+    await ownerReady();
+    const prompt = vi.spyOn(window, "prompt").mockReturnValue(null);
+    await user.click(button(TEXT.newFile));
+    expect(prompt).toHaveBeenCalledTimes(1);
+    expect(prompt).toHaveBeenCalledWith(`새 파일의 경로(예: ${example})`, "");
+  });
+
+  it.each([
+    ["javascript", "solution.mjs"],
+    ["typescript", "solution.ts"],
+  ])("%s 문제의 편집기는 그 언어로 연다(CodeEditor 의 language)", async (language, file) => {
+    renderOwner({}, problemInLanguage(language));
+    await ownerReady();
+    expect(editor(file)).toHaveAttribute("data-language", language);
+  });
+
+  it("다른 언어의 문제로 옮기면(python → typescript) 편집기의 언어와 새 파일의 예가 따라 바뀐다", async () => {
+    const { user, view } = renderWorkspace({
+      owner: [ownerYes(), ownerYes()],
+      problem: [ok(problemData()), ok(problemInLanguage("typescript", { path: SECOND_PROBLEM_PATH, title: "더하기(TS)" }))],
+      submissions: [emptyHistory(), emptyHistory()],
+    });
+    await ownerReady();
+    expect(editor("solution.py")).toHaveAttribute("data-language", "python");
+
+    view.rerender(<PracticeWorkspace problemPath={SECOND_PROBLEM_PATH} />);
+    await findEditor("solution.ts");
+    await ownerReady();
+    expect(editor("solution.ts")).toHaveAttribute("data-language", "typescript");
+    const prompt = vi.spyOn(window, "prompt").mockReturnValue(null);
+    await user.click(button(TEXT.newFile));
+    expect(prompt).toHaveBeenCalledWith("새 파일의 경로(예: lib/helper.ts)", "");
   });
 });

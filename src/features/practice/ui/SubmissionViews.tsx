@@ -11,6 +11,22 @@ export const VERDICT_LABEL: Record<Verdict, string> = {
   memory_exceeded: "메모리 초과", rejected: "러너가 제출을 거절했습니다",
 };
 
+/** 판정의 까닭 — 러너의 낱말(러너 README "응답" 표의 `reason`)을 문장으로. 러너의 낱말은 화면에 내지 않는다.
+ *  러너가 준 글자로 찾으므로 Map 으로 든다 — 그냥 객체면 `constructor` · `__proto__` 같은 낱말이 내장 속성에 걸린다 */
+const REASON_TEXT: ReadonlyMap<string, string> = new Map([
+  ["build_failed", "빌드 단계(TypeScript 의 타입 검사)가 실패해 테스트를 돌리지 못했습니다 — 출력에서 컴파일러의 글을 확인해 주세요."],
+  ["tool_failed", "테스트는 모두 통과했지만 테스트 도구가 오류로 끝나 통과로 치지 않았습니다 — 출력에서 오류를 확인해 주세요(감싼 describe · after 훅의 실패 등)."],
+  ["no_result", "테스트의 결과를 받지 못했습니다 — 테스트가 끝까지 돌지 않았거나 결과 파일이 깨졌습니다."],
+  ["no_tests", "돈 테스트가 하나도 없습니다."],
+  ["duplicate_tests", "같은 이름의 테스트 결과가 두 번 나왔습니다."],
+  ["missing_tests", "돌아야 할 테스트 가운데 결과에 없는 것이 있습니다."],
+  ["unexpected_tests", "문제에 없는 이름의 테스트가 결과에 있습니다."],
+  ["skipped", "건너뛴 테스트가 있습니다 — 건너뛴 것은 통과로 치지 않습니다."],
+]);
+
+/** 표에 없는 낱말(러너가 뒤에 더한 까닭 등)은 버리지 않고 받은 글자 그대로 */
+const reasonText = (reason: string) => REASON_TEXT.get(reason) ?? reason;
+
 const secondsOf = (durationMs: number) => `${(durationMs / 1000).toFixed(1)}초`;
 
 /** 받은 시각(ISO) — 읽지 못하면 받은 글 그대로 */
@@ -76,7 +92,7 @@ function ResultBody({ result, Heading }: { result: SubmissionResultData; Heading
         {result.tests.length > 0 && <p>통과 {passedCount} / {result.tests.length}</p>}
         <p className={styles.quiet}>걸린 시간 {secondsOf(result.duration_ms)}</p>
       </div>
-      {result.reason !== null && <p className={styles.resultLine}>까닭: {result.reason}</p>}
+      {result.reason !== null && <p className={styles.resultLine}>까닭: {reasonText(result.reason)}</p>}
       {groups.map(([file, tests]) => {
         const groupPassedCount = tests.filter(({ test }) => isPassed(test)).length;
         const allPassed = groupPassedCount === tests.length;

@@ -11,7 +11,7 @@ export interface CodeEditorProps {
   value: string;
   onChange: (value: string) => void;
   readOnly: boolean;
-  /** 문제의 `language`(지금은 `python` 만 강조) */
+  /** 문제의 `language` — `python` · `javascript` · `typescript` 는 강조, 그 밖은 강조 없이 */
   language: string;
 }
 

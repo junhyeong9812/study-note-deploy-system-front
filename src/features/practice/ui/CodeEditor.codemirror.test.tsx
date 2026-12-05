@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { EditorView } from "@codemirror/view";
 import { isolateHistory, redo, undo } from "@codemirror/commands";
+import { highlightingFor, indentUnit, language as languageFacet } from "@codemirror/language";
+import { tags } from "@lezer/highlight";
 import CodeEditor from "./CodeEditor";
 
 /*
@@ -31,7 +33,8 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); });
 
-interface EditorProps { label: string; value: string; readOnly: boolean; onChange: (value: string) => void }
+/** `language` 를 주지 않으면 python(앞의 테스트들) */
+interface EditorProps { label: string; value: string; readOnly: boolean; onChange: (value: string) => void; language?: string }
 
 function renderEditor(props: EditorProps) {
   const view = render(<CodeEditor language="python" {...props} />);
@@ -312,5 +315,113 @@ describe("편집기(실제 CodeMirror) — 밖의 값으로 바뀌면 되돌리�
     expect(onChange).not.toHaveBeenCalled();
     humanEdit(editorView, { from: 0, insert: "# 새 파일\n" });
     expect(onChange).toHaveBeenLastCalledWith("# 새 파일\nHELPER = 1\n");
+  });
+});
+
+// =====================================================================================================
+// P7 — 문제의 언어에 맞춘 문법 강조와 들여쓰기(TESTING-practice.md 8절 "편집기" — 언어)
+// python → Python 강조 · 네 칸 / javascript → JS 강조 · 두 칸 / typescript → TS 강조(`javascript({ typescript: true })`) · 두 칸 /
+// 모르는 언어 → 강조 없이(오류 없이) 연다. 언어가 바뀌면(다른 문제로 옮김) 강조 · 들여쓰기도 바뀐다.
+// 강조는 "그 낱말이 그 갈래(keyword · string · typeName)의 색 class 로 칠해졌는가"로 본다 — jsdom 은 색을 재지 못하므로
+// 편집기가 쓰는 강조 규칙이 그 갈래에 주는 class(`highlightingFor`)가 그 낱말의 요소에 붙었는지를 본다.
+// =====================================================================================================
+const PYTHON_TEXT = "def fork_count(n):\n    return 2 ** n\n";
+const JAVASCRIPT_TEXT = "const total = 1;\nfunction add(left, right) {\n  return left + right;\n}\nconst greeting = \"hello\";\n";
+/** TypeScript 에만 있는 문법 — `interface` 선언과 타입 표기(`: number`) */
+const TYPESCRIPT_TEXT = "interface Shape {\n  width: number;\n}\nconst areaOf = (shape: Shape): number => shape.width;\n";
+
+/** 편집 칸 안에서 글이 꼭 `text` 인 가장 안쪽 요소들 — 칠해지지 않은 낱말은 줄의 맨 글 조각이라 요소가 없다 */
+function tokenElementsOf(container: HTMLElement, text: string): Element[] {
+  const content = container.querySelector(".cm-content");
+  if (content === null) throw new Error("편집 칸이 없다");
+  return [...content.querySelectorAll(".cm-line *")].filter((element) => element.children.length === 0 && element.textContent === text);
+}
+
+/** 그 낱말이 그 갈래의 색으로 칠해졌다 — 편집기의 강조 규칙이 그 갈래에 주는 class 가 낱말의 요소에 붙어 있다 */
+async function expectTokenHighlighted(container: HTMLElement, editorView: EditorView, text: string, tag: Parameters<typeof highlightingFor>[1][number], kind: string) {
+  const expectedClass = highlightingFor(editorView.state, [tag]);
+  expect(expectedClass, `편집기의 강조 규칙에 ${kind} 의 색이 없다`).toEqual(expect.any(String));
+  await waitFor(() => {
+    const classes = tokenElementsOf(container, text).map((element) => element.className);
+    expect(classes.some((className) => className.split(" ").some((name) => (expectedClass ?? "").split(" ").includes(name))),
+      `"${text}" 가 ${kind} 의 색으로 칠해지지 않았다 — 그 낱말의 요소 class: ${JSON.stringify(classes)}`).toBe(true);
+  });
+}
+
+const languageNameOf = (editorView: EditorView) => editorView.state.facet(languageFacet)?.name ?? null;
+const indentOf = (editorView: EditorView) => editorView.state.facet(indentUnit);
+
+describe("편집기(실제 CodeMirror) — 문제의 언어에 맞춘 강조와 들여쓰기", () => {
+  it("python 은 지금 그대로 — Python 강조(def 가 keyword 의 색) · 들여쓰기 네 칸", async () => {
+    const { container } = renderEditor({ label: "solution.py", value: PYTHON_TEXT, readOnly: false, onChange: () => {}, language: "python" });
+    const editorView = await editorViewOf(container);
+    expect(languageNameOf(editorView)).toBe("python");
+    expect(indentOf(editorView)).toBe("    ");
+    await expectTokenHighlighted(container, editorView, "def", tags.keyword, "keyword");
+  });
+
+  it("javascript 는 JS 강조 — const · function · return 이 keyword 의 색, 글자열이 string 의 색 · 들여쓰기 두 칸", async () => {
+    const { container } = renderEditor({ label: "solution.mjs", value: JAVASCRIPT_TEXT, readOnly: false, onChange: () => {}, language: "javascript" });
+    const editorView = await editorViewOf(container);
+    expect(languageNameOf(editorView), "javascript 문제의 편집기가 JS 문법으로 열리지 않았다").toBe("javascript");
+    expect(indentOf(editorView), "javascript 의 들여쓰기는 두 칸").toBe("  ");
+    await expectTokenHighlighted(container, editorView, "const", tags.keyword, "keyword");
+    await expectTokenHighlighted(container, editorView, "function", tags.keyword, "keyword");
+    await expectTokenHighlighted(container, editorView, "return", tags.keyword, "keyword");
+    await expectTokenHighlighted(container, editorView, "\"hello\"", tags.string, "string");
+  });
+
+  it("typescript 는 TS 강조 — TS 에만 있는 interface 가 keyword 의 색, 타입 표기 number 가 typeName 의 색 · 들여쓰기 두 칸", async () => {
+    const { container } = renderEditor({ label: "solution.ts", value: TYPESCRIPT_TEXT, readOnly: false, onChange: () => {}, language: "typescript" });
+    const editorView = await editorViewOf(container);
+    expect(languageNameOf(editorView), "typescript 문제의 편집기가 TS 문법으로 열리지 않았다(JS 문법이면 interface · 타입 표기를 읽지 못한다)").toBe("typescript");
+    expect(indentOf(editorView), "typescript 의 들여쓰기는 두 칸").toBe("  ");
+    await expectTokenHighlighted(container, editorView, "interface", tags.keyword, "keyword");
+    await expectTokenHighlighted(container, editorView, "number", tags.typeName, "typeName");
+    await expectTokenHighlighted(container, editorView, "const", tags.keyword, "keyword");
+  });
+
+  it("모르는 언어는 강조 없이 오류 없이 연다 — 글은 그대로 보이고 편집도 된다", async () => {
+    const consoleError = vi.spyOn(console, "error");
+    const onChange = vi.fn();
+    const { container } = renderEditor({ label: "main.go", value: "package main\n", readOnly: false, onChange, language: "go" });
+    const editorView = await editorViewOf(container);
+    expect(languageNameOf(editorView)).toBeNull();
+    expect(screen.getByRole("textbox", { name: "main.go" })).toHaveTextContent("package main");
+    expect(screen.queryByRole("alert")).toBeNull();
+    typeAtEnd(editorView, "// 끝\n");
+    expect(onChange).toHaveBeenLastCalledWith("package main\n// 끝\n");
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
+
+  it("언어가 바뀌면(다른 문제로 옮김) 강조와 들여쓰기도 바뀐다 — python → typescript → javascript → python", async () => {
+    const { container, rerender } = renderEditor({ label: "solution.py", value: PYTHON_TEXT, readOnly: false, onChange: () => {}, language: "python" });
+    const editorView = await editorViewOf(container);
+    expect(languageNameOf(editorView)).toBe("python");
+
+    rerender({ label: "solution.ts", value: TYPESCRIPT_TEXT, language: "typescript" });
+    expect(languageNameOf(editorView), "python 에서 typescript 문제로 옮겼는데 TS 문법이 아니다").toBe("typescript");
+    expect(indentOf(editorView)).toBe("  ");
+    await expectTokenHighlighted(container, editorView, "interface", tags.keyword, "keyword");
+
+    rerender({ label: "solution.mjs", value: JAVASCRIPT_TEXT, language: "javascript" });
+    expect(languageNameOf(editorView), "typescript 에서 javascript 문제로 옮겼는데 JS 문법이 아니다").toBe("javascript");
+    expect(indentOf(editorView)).toBe("  ");
+    await expectTokenHighlighted(container, editorView, "function", tags.keyword, "keyword");
+
+    rerender({ label: "solution.py", value: PYTHON_TEXT, language: "python" });
+    expect(languageNameOf(editorView)).toBe("python");
+    expect(indentOf(editorView), "python 으로 돌아왔는데 들여쓰기가 네 칸이 아니다").toBe("    ");
+    await expectTokenHighlighted(container, editorView, "def", tags.keyword, "keyword");
+  });
+
+  it("파일 이름이 같아도 언어만 바뀌면 강조가 바뀐다", async () => {
+    const { container, rerender } = renderEditor({ label: "solution", value: TYPESCRIPT_TEXT, readOnly: false, onChange: () => {}, language: "javascript" });
+    const editorView = await editorViewOf(container);
+    expect(languageNameOf(editorView)).toBe("javascript");
+    rerender({ language: "typescript" });
+    expect(languageNameOf(editorView), "같은 이름의 파일에서 언어만 바뀌었는데 TS 문법이 아니다").toBe("typescript");
+    await expectTokenHighlighted(container, editorView, "interface", tags.keyword, "keyword");
   });
 });
