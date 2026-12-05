@@ -4,7 +4,7 @@ import { createContext, useContext } from "react";
 export type LayoutApi = {
   treeOpen: boolean;
   chatOpen: boolean;
-  chatAvailable: boolean;          // 챗을 붙일 문서가 있는 페이지인가
+  chatAvailable: boolean;          // 챗을 붙일 문서가 있는 페이지인가(분할 중에는 아니다 — 챗이 창 안에 있다)
   drawerOpen: boolean;             // 좁은 화면에서 드로어가 열려 있나(ESC는 드로어 우선)
   toggleTree: () => void;
   toggleChat: () => void;

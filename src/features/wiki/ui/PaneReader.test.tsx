@@ -36,7 +36,9 @@ function fakeDocRelay() {
   });
 }
 
-const requestedDocPaths = (calls: BackendCall[]) => calls.map((call) => call.url.searchParams.get("path"));
+const requestedDocPaths = (calls: BackendCall[]) => calls
+  .filter((call) => call.url.pathname === "/api/doc")
+  .map((call) => call.url.searchParams.get("path"));
 
 function renderReader() {
   const reportPane = vi.fn();

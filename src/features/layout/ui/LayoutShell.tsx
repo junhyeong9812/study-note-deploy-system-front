@@ -60,7 +60,7 @@ export default function LayoutShell({ header, sidebar, chatDocPath, wide, childr
   }, []);
 
   const chatDoc = paneDoc ?? chatDocPath ?? null;
-  const chatAvailable = chatDoc !== null;
+  const chatAvailable = chatDoc !== null && !chat.split;   // 분할 중에는 채팅이 오른쪽 창 안에 있다 — 열 · 단축키 · 토글을 끈다(채팅은 하나)
   // 실제 보이는가 — 좁은 화면은 드로어, 데스크톱은 그리드 열
   const treeVisible = compact ? drawer === "tree" : treeOpen;
   const chatVisible = chatAvailable && (compact ? drawer === "chat" : isChatOpen(chat));

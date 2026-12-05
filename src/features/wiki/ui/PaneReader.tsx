@@ -1,6 +1,9 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import ClientMarkdown from "@/features/wiki/ui/ClientMarkdown";
+import ChatPanel from "@/features/chat/ui/ChatPanel";
+import QuizPanel from "@/features/quiz/ui/QuizPanel";
+import { quizTopicOfDocPath } from "@/features/quiz/lib/csTopic";
 import { useLayout } from "@/features/layout/ui/LayoutContext";
 import { openLink, closeTop, visiblePanes } from "@/features/wiki/lib/paneStack";
 import styles from "./PaneReader.module.css";
@@ -61,7 +64,7 @@ export default function PaneReader({ initialPath, initialMarkdown }: {
 
   const panes = visiblePanes(stack);
 
-  // 챗은 LayoutShell 소유 — 오른쪽(top) pane 문서와 분할 여부만 보고 (design.md §6)
+  // 단일 보기의 챗은 LayoutShell 소유 — 오른쪽(top) pane 문서와 분할 여부만 보고 (design.md §6). 분할 중의 챗은 맨 위 창 안(QuizChatTabs)
   // 스택은 요청 경로를 키로 쥐고, 그리는 · 알리는 경로는 실제 글 — 불러오는 동안은 실제 글을 몰라 직전 글을 그대로 둔다(분할은 바로)
   const actualPath = (path: string) => docs[path]?.path ?? path;
   const topRequest = panes[panes.length - 1] ?? null;
@@ -83,8 +86,10 @@ export default function PaneReader({ initialPath, initialMarkdown }: {
         const path = actualPath(requestPath);
         const isTop = index === panes.length - 1;
         const wikiHref = "/wiki/" + path.replace(/\.md$/, "");
+        const withTabs = isTop && panes.length > 1;   // 분할 중 맨 위(오른쪽) 창 = 글 | 질문 · 채팅의 두 단
+        const paneClass = [styles.pane, isTop ? "" : styles.back, withTabs ? styles.split : ""].filter(Boolean).join(" ");
         return (
-          <section key={requestPath + index} className={isTop ? styles.pane : `${styles.pane} ${styles.back}`}>
+          <section key={requestPath + index} className={paneClass}>
             <div className={styles.head}>
               <span className={styles.path}>{path.replace(/\.md$/, "")}</span>
               {/* 스택 기준 — 모바일(1개 표시)에서도 이전 문서로 돌아갈 수 있게 */}
@@ -109,9 +114,68 @@ export default function PaneReader({ initialPath, initialMarkdown }: {
                                 onOpenDoc={(next) => openDoc(index, next)} />
               )}
             </div>
+            {withTabs && !doc?.loading && !doc?.error && (
+              <QuizChatTabs key={`${actualPath(panes[0])}|${path}`} leftDocPath={actualPath(panes[0])} rightDocPath={path} />
+            )}
           </section>
         );
       })}
+    </div>
+  );
+}
+
+type QuizChatTab = "quiz" | "chat";
+
+/** 분할 창 안의 질문 · 채팅 — 왼쪽 글(A) · 오른쪽 글(B)은 실제 글. 창의 짝이 바뀌면(key) 처음 상태로 다시 시작한다.
+ *  질문: 퀴즈가 되는 글(A → B)마다 단추, 처음은 B(안 되면 A) · 둘 다 안 되면 탭이 없다. 채팅: 기록은 B 에 붙고 A 를 함께 실어 묻는다. */
+function QuizChatTabs({ leftDocPath, rightDocPath }: { leftDocPath: string; rightDocPath: string }) {
+  const choices = [leftDocPath, rightDocPath]
+    .map((docPath) => quizTopicOfDocPath(docPath))
+    .filter((topic, index, all): topic is string => topic !== null && all.indexOf(topic) === index);
+  const [quizTopic, setQuizTopic] = useState<string | null>(() => choices.at(-1) ?? null);
+  const tabs: QuizChatTab[] = choices.length > 0 ? ["quiz", "chat"] : ["chat"];
+  const [active, setActive] = useState<QuizChatTab>(tabs[0]);
+  const baseId = useId();
+  const tabId = (tab: QuizChatTab) => `${baseId}-${tab}`;
+  const panelId = `${baseId}-panel`;
+
+  // 화살표 키로 옆 탭 — 탭 목록의 흔한 조작
+  const onTabKey = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const next = tabs[(tabs.indexOf(active) + (event.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+    setActive(next);
+    document.getElementById(tabId(next))?.focus();
+  };
+
+  return (
+    <div className={styles.tabs}>
+      <div role="tablist" aria-label="질문과 채팅" className={styles.tabList}>
+        {tabs.map((tab) => (
+          <button key={tab} type="button" role="tab" id={tabId(tab)} aria-selected={tab === active} aria-controls={panelId}
+                  tabIndex={tab === active ? 0 : -1} className={styles.tab} onClick={() => setActive(tab)} onKeyDown={onTabKey}>
+            {tab === "quiz" ? "질문" : "채팅"}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id={panelId} aria-labelledby={tabId(active)}
+           className={active === "quiz" ? styles.quizPanel : styles.chatPanel}>
+        {active === "quiz" && quizTopic !== null ? (
+          <>
+            <div role="group" aria-label="퀴즈를 풀 글" className={styles.quizChoices}>
+              {choices.map((topic) => (
+                <button key={topic} type="button" aria-pressed={topic === quizTopic} className={styles.quizChoice}
+                        onClick={() => setQuizTopic(topic)}>
+                  {topic.slice(topic.lastIndexOf("/") + 1)}
+                </button>
+              ))}
+            </div>
+            <QuizPanel topic={quizTopic} />
+          </>
+        ) : (
+          <ChatPanel docPath={rightDocPath} companionDocPath={leftDocPath === rightDocPath ? undefined : leftDocPath} fillContainer />
+        )}
+      </div>
     </div>
   );
 }

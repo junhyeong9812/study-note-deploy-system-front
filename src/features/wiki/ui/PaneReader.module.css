@@ -17,6 +17,40 @@
 .body { max-width: var(--reading-width); }
 .status { color: var(--muted); }
 
+/* 분할 중 맨 위(오른쪽) 창 — 머리띠 아래 화면 높이에 붙는 세로 두 단: 위 글(안에서 스크롤) · 아래 질문 · 채팅 탭(창의 약 45%).
+   왼쪽 창은 지금처럼 쪽 스크롤 */
+.split {
+  position: sticky; top: var(--header-h); align-self: flex-start;
+  height: calc(100vh - var(--header-h)); height: calc(100dvh - var(--header-h));   /* dvh: 모바일 툴바 반영, vh는 폴백 */
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.split > .body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.tabs {
+  flex: 0 0 45%; min-height: 16rem; margin-top: var(--space-4);
+  display: flex; flex-direction: column;
+  border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg); overflow: hidden;
+}
+/* 탭 — 글 보기의 탭(Tabs.tsx)과 같은 모양 */
+.tabList { display: flex; gap: var(--space-1); padding: 0 var(--space-2); border-bottom: 1px solid var(--line); }
+.tab {
+  padding: var(--space-2) var(--space-4); border: none; border-bottom: 2px solid transparent;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: transparent; color: var(--muted); cursor: pointer; font-size: var(--text-sm);
+}
+.tab[aria-selected="true"] { background: var(--accent-bg); color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.quizPanel {
+  flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-4);
+  display: flex; flex-direction: column; gap: var(--space-3);
+}
+.chatPanel { flex: 1; min-height: 0; overflow: hidden; }
+.quizChoices { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.quizChoice {
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--bg); color: var(--fg); cursor: pointer;
+  padding: var(--space-1) var(--space-3); font-size: var(--text-sm); line-height: 1.4;
+}
+.quizChoice[aria-pressed="true"] { background: var(--accent-bg); border-color: var(--accent); }
+
 @media (max-width: 1199px) {
   .pane { padding: var(--space-6); }
 }
