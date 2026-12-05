@@ -43,6 +43,7 @@
   display: flex; flex-direction: column; gap: var(--space-3);
 }
 .chatPanel { flex: 1; min-height: 0; overflow: hidden; }
+.quizPanel[hidden], .chatPanel[hidden] { display: none; }   /* 고르지 않은 탭 — 위의 display 가 hidden 을 덮지 않게 */
 .quizChoices { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .quizChoice {
   border: 1px solid var(--line); border-radius: var(--radius-sm);
@@ -50,6 +51,14 @@
   padding: var(--space-1) var(--space-3); font-size: var(--text-sm); line-height: 1.4;
 }
 .quizChoice[aria-pressed="true"] { background: var(--accent-bg); border-color: var(--accent); }
+
+/* 좁거나 낮은 화면 — 화면 높이에 붙이면 글 단이 0 에 가깝거나 쪽 스크롤과 겹친다: 창은 글 길이대로 흐르고(쪽이 스크롤),
+   탭 영역은 글 아래에 높이를 정해 둔다(안에서 스크롤). dvh: 모바일 툴바 반영, vh는 폴백 */
+@media (max-width: 719px), (max-height: 640px) {
+  .split { position: static; height: auto; overflow: visible; display: block; }
+  .split > .body { overflow-y: visible; }
+  .tabs { height: 70vh; height: 70dvh; min-height: 16rem; }
+}
 
 @media (max-width: 1199px) {
   .pane { padding: var(--space-6); }

@@ -142,7 +142,7 @@ export default async function WikiPage({ params, searchParams }: WikiPageProps) 
   }
 
   if (singleDoc) {
-    // 단일 문서 보기 = 분할 리더. 챗은 LayoutShell 소유 — 기본 문서는 이 문서, 분할 시 오른쪽 pane을 따라감
+    // 단일 문서 보기 = 분할 리더. 챗은 LayoutShell 소유 — 기본 문서는 이 문서, 분할 중에는 오른쪽 열 대신 맨 위 창 안의 채팅(PaneReader)
     body = <PaneReader key={singleDoc.path} initialPath={singleDoc.path} initialMarkdown={singleDoc.markdown} />;
     chatDocPath = singleDoc.path;
     wide = true;

@@ -185,6 +185,12 @@ export default function ChatPanel({ docPath, companionDocPath, fillContainer = f
                       overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {docPath}
         </div>
+        {companionDocPath && (
+          <div style={{ fontWeight: 400, fontSize: "0.72rem", color: "var(--muted)",
+                        overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            함께 보는 글: {companionDocPath.replace(/\.md$/, "")}
+          </div>
+        )}
       </div>
       <div ref={scrollRef} style={{ flex: 1, overflowY: "auto", padding: "0.8rem 1rem",
                                     display: "flex", flexDirection: "column", gap: "0.6rem" }}>

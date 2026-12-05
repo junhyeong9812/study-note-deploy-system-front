@@ -135,16 +135,22 @@ function QuizChatTabs({ leftDocPath, rightDocPath }: { leftDocPath: string; righ
   const [quizTopic, setQuizTopic] = useState<string | null>(() => choices.at(-1) ?? null);
   const tabs: QuizChatTab[] = choices.length > 0 ? ["quiz", "chat"] : ["chat"];
   const [active, setActive] = useState<QuizChatTab>(tabs[0]);
+  // 채팅은 처음 고를 때 그리고 그 뒤로는 살려 둔다 — 채팅을 쓰지 않으면 기록 · 주인 요청을 내지 않는다
+  const [chatOpened, setChatOpened] = useState(false);
+  const select = (tab: QuizChatTab) => {
+    setActive(tab);
+    if (tab === "chat") setChatOpened(true);
+  };
   const baseId = useId();
   const tabId = (tab: QuizChatTab) => `${baseId}-${tab}`;
-  const panelId = `${baseId}-panel`;
+  const panelId = (tab: QuizChatTab) => `${baseId}-${tab}-panel`;
 
   // 화살표 키로 옆 탭 — 탭 목록의 흔한 조작
   const onTabKey = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
     const next = tabs[(tabs.indexOf(active) + (event.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
-    setActive(next);
+    select(next);
     document.getElementById(tabId(next))?.focus();
   };
 
@@ -152,27 +158,30 @@ function QuizChatTabs({ leftDocPath, rightDocPath }: { leftDocPath: string; righ
     <div className={styles.tabs}>
       <div role="tablist" aria-label="질문과 채팅" className={styles.tabList}>
         {tabs.map((tab) => (
-          <button key={tab} type="button" role="tab" id={tabId(tab)} aria-selected={tab === active} aria-controls={panelId}
-                  tabIndex={tab === active ? 0 : -1} className={styles.tab} onClick={() => setActive(tab)} onKeyDown={onTabKey}>
+          <button key={tab} type="button" role="tab" id={tabId(tab)} aria-selected={tab === active} aria-controls={panelId(tab)}
+                  tabIndex={tab === active ? 0 : -1} className={styles.tab} onClick={() => select(tab)} onKeyDown={onTabKey}>
             {tab === "quiz" ? "질문" : "채팅"}
           </button>
         ))}
       </div>
-      <div role="tabpanel" id={panelId} aria-labelledby={tabId(active)}
-           className={active === "quiz" ? styles.quizPanel : styles.chatPanel}>
-        {active === "quiz" && quizTopic !== null ? (
-          <>
-            <div role="group" aria-label="퀴즈를 풀 글" className={styles.quizChoices}>
-              {choices.map((topic) => (
-                <button key={topic} type="button" aria-pressed={topic === quizTopic} className={styles.quizChoice}
-                        onClick={() => setQuizTopic(topic)}>
-                  {topic.slice(topic.lastIndexOf("/") + 1)}
-                </button>
-              ))}
-            </div>
-            <QuizPanel topic={quizTopic} />
-          </>
-        ) : (
+      {/* 연 탭은 살려 둔다 — 고르지 않은 쪽은 숨길 뿐(쓰던 퀴즈 답 · 받던 채팅 답이 남는다) */}
+      {quizTopic !== null && (
+        <div role="tabpanel" id={panelId("quiz")} aria-labelledby={tabId("quiz")} hidden={active !== "quiz"}
+             className={styles.quizPanel}>
+          <div role="group" aria-label="퀴즈를 풀 글" className={styles.quizChoices}>
+            {choices.map((topic) => (
+              <button key={topic} type="button" aria-pressed={topic === quizTopic} className={styles.quizChoice}
+                      onClick={() => setQuizTopic(topic)}>
+                {topic.slice(topic.lastIndexOf("/") + 1)}
+              </button>
+            ))}
+          </div>
+          <QuizPanel topic={quizTopic} />
+        </div>
+      )}
+      <div role="tabpanel" id={panelId("chat")} aria-labelledby={tabId("chat")} hidden={active !== "chat"}
+           className={styles.chatPanel}>
+        {(chatOpened || active === "chat") && (
           <ChatPanel docPath={rightDocPath} companionDocPath={leftDocPath === rightDocPath ? undefined : leftDocPath} fillContainer />
         )}
       </div>

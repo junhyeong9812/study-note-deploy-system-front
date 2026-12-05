@@ -93,6 +93,7 @@ export default function LayoutShell({ header, sidebar, chatDocPath, wide, childr
   const reportPane = useCallback((docPath: string | null, split: boolean) => {
     setPaneDoc(docPath);
     setChat((current) => withSplit(current, split));
+    if (split) setDrawer((current) => (current === "chat" ? "none" : current));   // 분할이면 채팅 드로어를 닫는다 — 덮개만 남지 않게
   }, []);
 
   // 드로어 포커스: 열리면 드로어로, 닫히면 연 버튼으로 복귀
