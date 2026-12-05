@@ -13,9 +13,9 @@ export default function Header() {
       <TreeToggle />
       <Link href="/" className={styles.brand}>study-note</Link>
       <SearchBar />
-      {/* 좁은 화면은 보이는 글자만 "경로"(CSS) — 접근 이름은 aria-label 의 "학습 경로" 그대로 */}
-      <Link href="/learn" className={`${styles.navLink} ${styles.learnLink}`} aria-label="학습 경로" data-short-label="경로">학습 경로</Link>
-      <Link href="/recent" className={styles.navLink}>최근 바뀐 글</Link>
+      {/* 좁은 화면은 보이는 글자만 짧게(CSS — data-short-label) — 접근 이름은 aria-label 의 원래 이름 그대로 */}
+      <Link href="/learn" className={`${styles.navLink} ${styles.shortLabel}`} aria-label="학습 경로" data-short-label="경로">학습 경로</Link>
+      <Link href="/recent" className={`${styles.navLink} ${styles.shortLabel}`} aria-label="최근 바뀐 글" data-short-label="최근">최근 바뀐 글</Link>
       {/* 밖의 쪽(GitHub Pages)이라 새 탭으로 연다 */}
       <a href={REFERENCE_HUB_URL} target="_blank" rel="noopener noreferrer" className={`${styles.navLink} ${styles.referenceLink}`}>스터디 레퍼런스</a>
       <ThemeToggle />

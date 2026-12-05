@@ -14,9 +14,9 @@
   .header { gap: var(--space-2); padding: 0 var(--space-3); }
   /* 좁은 화면의 머리는 자리가 없다 — 밖으로 나가는 링크는 넓은 화면에서만 */
   .referenceLink { display: none; }
-  /* 학습 경로 링크는 "경로" 두 글자로 — 글자를 0 크기로 두고 짧은 이름을 그린다(접근 이름은 aria-label) */
-  .learnLink { font-size: 0; }
-  .learnLink::after { content: attr(data-short-label); font-size: var(--text-sm); }
+  /* 머리의 링크(학습 경로 · 최근 바뀐 글)는 두 글자로 — 글자를 0 크기로 두고 짧은 이름을 그린다(접근 이름은 aria-label) */
+  .shortLabel { font-size: 0; }
+  .shortLabel::after { content: attr(data-short-label); font-size: var(--text-sm); }
   /* 검색 칸의 입력이 제 기본 폭(약 215px)을 고집하지 않고 남은 자리만큼 줄게 — 머리가 화면 밖으로 넘치지 않는다 */
   .header input { min-width: 0; }
 }
