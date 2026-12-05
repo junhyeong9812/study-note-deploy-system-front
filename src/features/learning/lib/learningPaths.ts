@@ -1,0 +1,101 @@
+/** 학습 경로(로드맵) — backend `GET /api/learning/paths` · `GET /api/learning/path?id=` 의 답과 그 답에서 화면이 고르는 것.
+ *  진행(끝냄 · 다음 주제)은 backend 가 퀴즈 기록에서 계산한다 — 화면은 받은 값을 그대로 보이고 스스로 정하지 않는다. */
+import { backendGet, type BackendGetOptions } from "@/shared/api/backend";
+
+export type LearningProgress = "none" | "loaded" | "unavailable";
+export interface LearningTopicRef { topic: string; name: string }
+
+export interface LearningPathSummary {
+  id: string; name: string;
+  topics_total: number; topics_completed: number; topics_started: number;
+  next_topic: LearningTopicRef | null;               // 첫 미완료 주제 — 모두 끝냈으면 null
+}
+export interface LearningGroup { id: string; title: string; parallel: boolean; paths: LearningPathSummary[] }
+export interface LearningPathsData {
+  progress: LearningProgress; content_sha: string;
+  resume: { path_id: string; topic: string; name: string } | null;   // 기록이 없으면 null
+  groups: LearningGroup[];
+}
+
+export type LearningTopicState = "completed" | "in_progress" | "not_started" | "no_quiz";
+export interface LearningTopic {
+  topic: string; name: string; state: LearningTopicState;
+  questions_total: number; questions_answered: number; questions_correct: number;
+}
+export interface LearningPathData {
+  id: string; name: string; progress: LearningProgress; content_sha: string;
+  next_topic: LearningTopicRef | null; topics: LearningTopic[];
+}
+
+/** 없어도 되는 화면 조각(홈의 카드 · cs 주제의 경로 줄)이 경로 조회를 기다리는 한도 — 넘으면 조각 없이 화면을 낸다 */
+export const LEARNING_GLANCE_TIMEOUT_MS = 1_500;
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+
+/** 받은 답의 꼴 — 묶음마다 paths 배열(원소는 객체)이 있어야 한다. 꼴이 틀린 답은 그리지 않는다 */
+function isLearningPathsData(data: unknown): data is LearningPathsData {
+  return isObject(data) && Array.isArray(data.groups) &&
+    data.groups.every((group) => isObject(group) && Array.isArray(group.paths) && group.paths.every(isObject));
+}
+
+/** 받은 답의 꼴 — topics 배열의 원소가 모두 객체여야 한다 */
+function isLearningPathData(data: unknown): data is LearningPathData {
+  return isObject(data) && Array.isArray(data.topics) && data.topics.every(isObject);
+}
+
+/** 경로 전체 — `options.cookie`(방문자 쿠키)가 있으면 싣는다. 실패 · 꼴이 틀린 답은 null(부르는 쪽은 경로 없이 선다) */
+export async function loadLearningPaths(requestId: string, options: BackendGetOptions = {}): Promise<LearningPathsData | null> {
+  try {
+    const data = await backendGet<unknown>("/api/learning/paths", requestId, options);
+    return isLearningPathsData(data) ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 경로 하나 — `backendGet` 의 실패(BackendError 의 404 · 422 포함)를 그대로 던진다. 꼴이 틀린 답은 null */
+export async function loadLearningPath(pathId: string, requestId: string, options: BackendGetOptions = {}): Promise<LearningPathData | null> {
+  const data = await backendGet<unknown>(`/api/learning/path?id=${encodeURIComponent(pathId)}`, requestId, options);
+  return isLearningPathData(data) ? data : null;
+}
+
+/** 맨 위(·홈 카드)의 링크 — 주제는 resume, 없으면 Part 1(병행이 아닌 첫 묶음)부터 차례로 처음 나오는 다음 주제
+ *  (Part 0 — 필요할 때 당겨 읽는 도구 트랙 — 에서는 시작하지 않는다). 글자는 기록이 있으면(loaded) 늘 "이어서 공부",
+ *  기록이 없을 때(none)만 "처음부터 시작". 기록을 읽지 못했거나(unavailable) 고를 주제가 없으면 null */
+export function startingLink(data: LearningPathsData): { text: string; topic: LearningTopicRef } | null {
+  if (data.progress === "unavailable") return null;
+  let topic: LearningTopicRef | null = data.resume ? { topic: data.resume.topic, name: data.resume.name } : null;
+  for (const group of data.groups) {
+    if (topic !== null) break;
+    if (group.parallel) continue;
+    topic = group.paths.find((path) => path.next_topic)?.next_topic ?? null;
+  }
+  if (topic === null) return null;
+  return { text: `${data.progress === "none" ? "처음부터 시작" : "이어서 공부"}: ${topic.name}`, topic };
+}
+
+/** cs 주제가 속한 경로의 id — 영역 폴더 하나가 경로 하나(`cs/<영역>/…` → `cs/<영역>`). cs 주제가 아니면 null */
+export function learningPathIdOfTopic(topic: string): string | null {
+  const segments = topic.split("/");
+  return segments[0] === "cs" && segments.length >= 3 ? `${segments[0]}/${segments[1]}` : null;
+}
+
+/** 주제가 경로의 차례에서 선 자리 — position 은 1 부터 · nextTopic 은 차례의 바로 다음 주제(마지막이면 null) */
+export interface TopicPlace { pathId: string; pathName: string; position: number; total: number; nextTopic: LearningTopicRef | null }
+
+/** cs 주제 화면의 경로 줄 — 경로의 차례에서 이 주제의 자리와 바로 다음 주제(진행과 무관). 경로 밖 · 조회 실패면 null */
+export async function loadTopicPlace(topic: string, requestId: string): Promise<TopicPlace | null> {
+  const pathId = learningPathIdOfTopic(topic);
+  if (pathId === null) return null;
+  // 차례는 방문자와 무관하다 — 쿠키를 싣지 않는다(backend 가 기록을 읽지 않는다)
+  // 옛 컬렉션의 주제는 404 not_found 가 예상된 답이다 — warning 을 남기지 않는다
+  const path = await loadLearningPath(pathId, requestId, { timeoutMs: LEARNING_GLANCE_TIMEOUT_MS, quietErrorCodes: ["not_found"] })
+    .catch(() => null);
+  const index = path ? path.topics.findIndex((candidate) => candidate.topic === topic) : -1;
+  if (path === null || index < 0) return null;
+  const next = path.topics[index + 1];
+  return {
+    pathId, pathName: path.name, position: index + 1, total: path.topics.length,
+    nextTopic: next ? { topic: next.topic, name: next.name } : null,
+  };
+}
