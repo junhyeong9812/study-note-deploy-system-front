@@ -22,6 +22,7 @@
   padding: var(--space-1) var(--space-3); font-size: var(--text-sm); line-height: 1.4; white-space: nowrap;
 }
 .foldButton[aria-expanded="false"] { background: var(--accent-bg); border-color: var(--accent); }
+.foldButton:disabled { cursor: not-allowed; opacity: 0.5; }   /* B 창이 열린 동안 */
 
 .summary { grid-column: 1; min-width: 0; max-width: var(--reading-width); }
 .history { grid-column: 1; min-width: 0; }
@@ -38,6 +39,17 @@
 /* 실습 영역이 서면(문제가 있을 때만 — 칸이 셋) 퀴즈와 질문 칸 사이에 끼운다. 실습은 내용 높이만큼(최대 1/4) —
    질문 칸은 남는 자리를 쓰고, 퀴즈 · 실습이 길어도 밀려 사라지지 않는다. 칸이 둘일 때의 배치는 위 그대로다 */
 .side:has(> :nth-child(3)) { grid-template-rows: fit-content(50%) fit-content(25%) minmax(0, 1fr); }
+.side[hidden] { display: none; }   /* B 창이 열린 동안 — 위의 display 가 hidden 을 덮지 않게 */
+
+/* B 창 — 오른쪽 열과 같은 자리 · 같은 높이. 안은 세로 두 단: 위 글(안에서 스크롤) · 아래 질문 · 채팅 탭(창의 약 45%) */
+.pane {
+  grid-column: -2 / -1; min-width: 0;
+  position: sticky; top: calc(var(--header-h) + var(--space-4));
+  height: calc(100vh - var(--header-h) - 2 * var(--space-4));
+  display: flex; flex-direction: column;
+}
+.paneBody { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.paneTabs { flex: 0 0 45%; min-height: 16rem; margin-top: var(--space-4); }
 .quiz, .chat {
   min-height: 0; min-width: 0;
   border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg);
@@ -55,6 +67,15 @@
   }
   .side:has(> :nth-child(3)) { grid-template-rows: auto auto auto; }
   .chat { height: 70vh; height: 70dvh; }   /* 질문 칸은 높이를 정해 두어야 안에서 스크롤한다 — dvh: 모바일 툴바 반영, vh는 폴백 */
+  .pane { grid-column: 1; }
+}
+
+/* 한 열이거나 낮은 화면 — B 창을 화면 높이에 붙이지 않는다: 창은 글 길이대로 흐르고(쪽이 스크롤),
+   탭 영역은 글 아래에 높이를 정해 둔다(안에서 스크롤 — 분할 리더의 창과 같은 규칙) */
+@media (max-width: 1199px), (max-height: 640px) {
+  .pane { position: static; height: auto; display: block; }
+  .paneBody { overflow-y: visible; }
+  .paneTabs { height: 70vh; height: 70dvh; }
 }
 
 @media (max-width: 719px) {

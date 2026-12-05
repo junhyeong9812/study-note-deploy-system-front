@@ -2,20 +2,7 @@
 .reader { display: flex; min-height: calc(100vh - var(--header-h)); }
 .pane { flex: 1; min-width: 0; padding: var(--space-6) var(--space-8); overflow-y: auto; }
 .pane + .pane { border-left: 1px solid var(--line); }
-.head {
-  display: flex; justify-content: space-between; align-items: center;
-  gap: var(--space-2); margin-bottom: var(--space-3);
-}
-.path {
-  font-size: var(--text-xs); color: var(--muted);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.close {
-  border: 1px solid var(--line); border-radius: var(--radius-sm);
-  padding: 0.1rem var(--space-2); cursor: pointer; background: var(--bg); color: var(--fg);
-}
 .body { max-width: var(--reading-width); }
-.status { color: var(--muted); }
 
 /* 분할 중 맨 위(오른쪽) 창 — 머리띠 아래 화면 높이에 붙는 세로 두 단: 위 글(안에서 스크롤) · 아래 질문 · 채팅 탭(창의 약 45%).
    왼쪽 창은 지금처럼 쪽 스크롤 */
@@ -25,32 +12,8 @@
   display: flex; flex-direction: column; overflow: hidden;
 }
 .split > .body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
-.tabs {
-  flex: 0 0 45%; min-height: 16rem; margin-top: var(--space-4);
-  display: flex; flex-direction: column;
-  border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg); overflow: hidden;
-}
-/* 탭 — 글 보기의 탭(Tabs.tsx)과 같은 모양 */
-.tabList { display: flex; gap: var(--space-1); padding: 0 var(--space-2); border-bottom: 1px solid var(--line); }
-.tab {
-  padding: var(--space-2) var(--space-4); border: none; border-bottom: 2px solid transparent;
-  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
-  background: transparent; color: var(--muted); cursor: pointer; font-size: var(--text-sm);
-}
-.tab[aria-selected="true"] { background: var(--accent-bg); color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
-.quizPanel {
-  flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-4);
-  display: flex; flex-direction: column; gap: var(--space-3);
-}
-.chatPanel { flex: 1; min-height: 0; overflow: hidden; }
-.quizPanel[hidden], .chatPanel[hidden] { display: none; }   /* 고르지 않은 탭 — 위의 display 가 hidden 을 덮지 않게 */
-.quizChoices { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.quizChoice {
-  border: 1px solid var(--line); border-radius: var(--radius-sm);
-  background: var(--bg); color: var(--fg); cursor: pointer;
-  padding: var(--space-1) var(--space-3); font-size: var(--text-sm); line-height: 1.4;
-}
-.quizChoice[aria-pressed="true"] { background: var(--accent-bg); border-color: var(--accent); }
+/* 탭 영역의 자리 — 틀 · 탭 · 칸의 모양은 QuizChatTabs.module.css */
+.tabs { flex: 0 0 45%; min-height: 16rem; margin-top: var(--space-4); }
 
 /* 좁거나 낮은 화면 — 화면 높이에 붙이면 글 단이 0 에 가깝거나 쪽 스크롤과 겹친다: 창은 글 길이대로 흐르고(쪽이 스크롤),
    탭 영역은 글 아래에 높이를 정해 둔다(안에서 스크롤). dvh: 모바일 툴바 반영, vh는 폴백 */

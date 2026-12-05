@@ -1,7 +1,10 @@
 "use client";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import ChatPanel from "@/features/chat/ui/ChatPanel";
-import Markdown from "@/features/wiki/ui/Markdown";
+import ClientMarkdown from "@/features/wiki/ui/ClientMarkdown";
+import { usePaneDocs, PaneDocHead, PaneDocBody } from "@/features/wiki/ui/PaneDoc";
+import QuizChatTabs from "@/features/wiki/ui/QuizChatTabs";
+import { useLayout } from "@/features/layout/ui/LayoutContext";
 import DocHistory from "@/features/history/ui/DocHistory";
 import { readSummaryOpen, saveSummaryOpen } from "@/features/quiz/lib/summaryFold";
 import styles from "./CsTopicView.module.css";
@@ -21,13 +24,39 @@ function browserStorage(): Storage | null {
 
 /** cs 주제 화면 — 정리 글(접을 수 있음) · 퀴즈 · 실습 · 질문 칸 · 정리 글의 변경 이력. DOM 순서 = 글 → 퀴즈 → 실습 → 질문 칸 → 변경 이력
  *  (변경 이력은 끝에 둔다 — 키보드 순서 접기 단추 → 퀴즈 → 질문 칸을 바꾸지 않게. 정답 글의 이력은 열지 않는다).
- *  큰 화면은 정리 글 | 오른쪽 열(위 퀴즈 · 실습 · 아래 질문 칸), 좁은 화면은 세로 한 줄(CsTopicView.module.css). */
+ *  큰 화면은 정리 글 | 오른쪽 열(위 퀴즈 · 실습 · 아래 질문 칸), 좁은 화면은 세로 한 줄(CsTopicView.module.css).
+ *  정리 글의 내부 링크는 오른쪽 열 자리에 B 창(글 + 질문 · 채팅 탭)으로 연다 — 그동안 원래 칸은 숨겨 살려 두고(쓰던 퀴즈 답이 남는다),
+ *  창을 닫으면(✕ · Esc) 돌아온다. 창은 하나 — 창 안의 링크는 그 창의 글을 바꾼다. */
 export default function CsTopicView({ title, summary, quiz, chatDocPath, practice }: CsTopicViewProps) {
   const summaryId = useId();
   // 서버 HTML · 첫 하이드레이션은 펼침 — 저장된 접힘은 마운트 뒤에 읽는다
   // 단순화: 접어 둔 채 새로 고치면 첫 순간 펼친 글이 보였다가 접힌다(트리 · 채팅의 열림과 같은 한계) — 깜빡임이 거슬리면 쿠키로 서버에 알린다
   const [summaryOpen, setSummaryOpen] = useState(true);
   useEffect(() => { setSummaryOpen(readSummaryOpen(browserStorage())); }, []);
+
+  // B 창 — 요청 경로(없으면 닫힘). 글은 요청 경로를 키로 쥐고, 그리는 경로는 실제 글(답의 data.path)
+  const [paneRequest, setPaneRequest] = useState<string | null>(null);
+  const { docs, fetchDoc, ensureDoc } = usePaneDocs();
+  const openPane = useCallback((path: string) => {
+    ensureDoc(path);
+    setPaneRequest(path);
+  }, [ensureDoc]);
+  const closePane = useCallback(() => setPaneRequest(null), []);
+  const paneOpen = paneRequest !== null;
+  const paneDoc = paneRequest === null ? undefined : docs[paneRequest];
+  const panePath = paneDoc?.path ?? paneRequest ?? "";
+
+  // ESC = B 창 닫기 — 좁은 화면 드로어가 열려 있으면 드로어가 우선(LayoutShell이 닫음 · PaneReader 와 같은 규칙)
+  const layout = useLayout();
+  const drawerOpenRef = useRef(false);
+  useEffect(() => { drawerOpenRef.current = layout?.drawerOpen ?? false; });
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !drawerOpenRef.current) closePane();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [closePane]);
 
   const toggleSummary = () => {
     const next = !summaryOpen;
@@ -40,16 +69,18 @@ export default function CsTopicView({ title, summary, quiz, chatDocPath, practic
       <div className={styles.head}>
         <h1 className={styles.title}>{title}</h1>
         <button type="button" className={styles.foldButton}
-                aria-expanded={summaryOpen} aria-controls={summaryId} onClick={toggleSummary}>
+                aria-expanded={summaryOpen} aria-controls={summaryId} onClick={toggleSummary}
+                disabled={paneOpen}>
           <span aria-hidden="true">{summaryOpen ? "▾ " : "▸ "}</span>정리 가리고 풀기
         </button>
       </div>
       <section id={summaryId} aria-label="정리" className={styles.summary} hidden={!summaryOpen}>
         {summary
-          ? <Markdown markdown={summary.markdown || "*아직 작성 전*"} docPath={summary.path} />
+          ? <ClientMarkdown markdown={summary.markdown || "*아직 작성 전*"} docPath={summary.path} onOpenDoc={openPane} />
           : <p className={styles.empty}>아직 작성 전 — push하면 이곳에 나타난다.</p>}
       </section>
-      <div className={styles.side}>
+      {/* 창이 열린 동안 원래 칸은 숨길 뿐 — 같은 퀴즈 · 채팅이 살아 있어 닫으면 쓰던 그대로 돌아온다 */}
+      <div className={styles.side} hidden={paneOpen}>
         <section aria-label="퀴즈" className={styles.quiz}>{quiz}</section>
         {practice}
         <section aria-label="문서에게 질문" className={styles.chat}>
@@ -58,6 +89,17 @@ export default function CsTopicView({ title, summary, quiz, chatDocPath, practic
             : <p className={styles.empty}>정리 문서가 없어 질문할 수 없습니다.</p>}
         </section>
       </div>
+      {summary && paneRequest !== null && (
+        <section className={styles.pane}>
+          <PaneDocHead path={panePath} onClose={closePane} />
+          <div className={styles.paneBody}>
+            <PaneDocBody doc={paneDoc} path={panePath} onRetry={() => fetchDoc(paneRequest)} onOpenDoc={openPane} />
+          </div>
+          {!paneDoc?.loading && !paneDoc?.error && (
+            <QuizChatTabs key={panePath} leftDocPath={summary.path} rightDocPath={panePath} className={styles.paneTabs} />
+          )}
+        </section>
+      )}
       {summary && <div className={styles.history}><DocHistory docPath={summary.path} /></div>}
     </div>
   );
