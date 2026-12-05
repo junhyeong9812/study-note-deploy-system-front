@@ -1991,10 +1991,13 @@ describe("새 파일의 물음 — 문제의 언어에 맞는 경로를 예로 �
     expect(prompt).toHaveBeenCalledWith(`새 파일의 경로(예: ${example})`, "");
   });
 
-  it("javascript · typescript 문제의 편집기는 그 언어로 연다(CodeEditor 의 language)", async () => {
-    renderOwner({}, problemInLanguage("typescript"));
+  it.each([
+    ["javascript", "solution.mjs"],
+    ["typescript", "solution.ts"],
+  ])("%s 문제의 편집기는 그 언어로 연다(CodeEditor 의 language)", async (language, file) => {
+    renderOwner({}, problemInLanguage(language));
     await ownerReady();
-    expect(editor("solution.ts")).toHaveAttribute("data-language", "typescript");
+    expect(editor(file)).toHaveAttribute("data-language", language);
   });
 
   it("다른 언어의 문제로 옮기면(python → typescript) 편집기의 언어와 새 파일의 예가 따라 바뀐다", async () => {
