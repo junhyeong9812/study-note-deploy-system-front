@@ -41,10 +41,12 @@ async function buildKit(): Promise<PracticeEditorKit> {
     { HighlightStyle, syntaxHighlighting, indentOnInput, bracketMatching, indentUnit },
     { defaultKeymap, history, historyKeymap, indentWithTab },
     { python },
+    { javascript },
     { tags },
   ] = await Promise.all([
     import("@codemirror/state"), import("@codemirror/view"), import("@codemirror/language"),
-    import("@codemirror/commands"), import("@codemirror/lang-python"), import("@lezer/highlight"),
+    import("@codemirror/commands"), import("@codemirror/lang-python"), import("@codemirror/lang-javascript"),
+    import("@lezer/highlight"),
   ]);
 
   // 색은 CSS 변수로만 — 사이트의 밝은/어두운 테마(globals.css 의 변수 · CodeEditor.module.css 의 강조색)를 그대로 따른다
@@ -71,6 +73,15 @@ async function buildKit(): Promise<PracticeEditorKit> {
     { tag: [tags.self, tags.special(tags.variableName)], color: "var(--code-number)" },
   ]);
 
+  /** 문제의 언어에 맞춘 강조와 들여쓰기 — Python 은 네 칸, JavaScript · TypeScript 는 두 칸.
+   *  단순화: 강조는 python · javascript · typescript 만, 다른 언어는 강조 없이 연다(언어를 더할 때 여기에 더한다) */
+  const languageOf = (language: string) => {
+    if (language === "python") return [python(), indentUnit.of("    ")];
+    if (language === "javascript") return [javascript(), indentUnit.of("  ")];
+    if (language === "typescript") return [javascript({ typescript: true }), indentUnit.of("  ")];
+    return [];
+  };
+
   return {
     createEditor(parent, options) {
       /** 이 위에서 넣은 글 — 사람이 고친 것으로 알리지 않는다 */
@@ -91,8 +102,7 @@ async function buildKit(): Promise<PracticeEditorKit> {
           lineNumbers(), highlightActiveLineGutter(), highlightActiveLine(), drawSelection(),
           historyCompartment.of(history()), indentOnInput(), bracketMatching(),
           keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
-          // Python 은 네 칸 들여쓰기 — 단순화: 강조는 python 만, 다른 언어는 강조 없이 연다(언어를 더할 때 여기에 더한다)
-          language === "python" ? [python(), indentUnit.of("    ")] : [],
+          languageOf(language),
           syntaxHighlighting(highlight), theme,
           readOnlyCompartment.of(readOnlyOf(readOnly)), EditorView.contentAttributes.of({ "aria-label": label }),
           EditorView.updateListener.of((update) => {
