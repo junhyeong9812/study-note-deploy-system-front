@@ -28,10 +28,12 @@ export function ProgressNotice({ progress }: { progress: LearningProgress }) {
   return null;
 }
 
-function PathCard({ path }: { path: LearningPathSummary }) {
+/** 경로 카드 — 제목의 단계는 묶음의 제목(h3)이 있으면 h4, 없으면 h3 */
+function PathCard({ path, headingLevel }: { path: LearningPathSummary; headingLevel: 3 | 4 }) {
+  const Heading = headingLevel === 4 ? "h4" : "h3";
   return (
     <li className={styles.card}>
-      <h3 className={styles.cardTitle}><Link href={`/learn/${path.id}`}>{path.name}</Link></h3>
+      <Heading className={styles.cardTitle}><Link href={`/learn/${path.id}`}>{path.name}</Link></Heading>
       <ProgressBar name={path.name} completed={path.topics_completed} total={path.topics_total} />
       <p className={styles.count}>{`${path.topics_total} 가운데 ${path.topics_completed}`}</p>
       {path.next_topic
@@ -45,12 +47,12 @@ function PathCard({ path }: { path: LearningPathSummary }) {
 const SECTION_TITLES: Record<string, string> = { cs: "CS 커리큘럼", history: "변천사", playground: "Playground" };
 
 /** 묶음의 몸 — 도구 트랙의 문구(cs 갈래의 병행 묶음 — Part 0 — 에만)와 경로 카드 */
-function GroupBody({ group, section }: { group: LearningGroup; section: string }) {
+function GroupBody({ group, section, cardHeadingLevel }: { group: LearningGroup; section: string; cardHeadingLevel: 3 | 4 }) {
   return (
     <>
       {group.parallel && section === "cs" && <p className={styles.groupHint}>필요할 때 당겨 읽는 도구 트랙</p>}
       <ul className={styles.cards}>
-        {group.paths.map((path) => <PathCard key={path.id} path={path} />)}
+        {group.paths.map((path) => <PathCard key={path.id} path={path} headingLevel={cardHeadingLevel} />)}
       </ul>
     </>
   );
@@ -62,7 +64,7 @@ function GroupSection({ group, section }: { group: LearningGroup; section: strin
   return (
     <section aria-labelledby={headingId} className={styles.group}>
       <h3 id={headingId} className={styles.groupTitle}>{group.title}</h3>
-      <GroupBody group={group} section={section} />
+      <GroupBody group={group} section={section} cardHeadingLevel={4} />
     </section>
   );
 }
@@ -76,7 +78,7 @@ function SectionBlock({ section, groups }: { section: string; groups: LearningGr
     <section aria-labelledby={headingId} className={styles.section}>
       <h2 id={headingId} className={styles.sectionTitle}>{title}</h2>
       {onlyGroup
-        ? <GroupBody group={onlyGroup} section={section} />
+        ? <GroupBody group={onlyGroup} section={section} cardHeadingLevel={3} />
         : groups.map((group) => <GroupSection key={group.id} group={group} section={section} />)}
     </section>
   );

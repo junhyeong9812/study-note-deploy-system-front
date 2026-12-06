@@ -7,8 +7,8 @@ import styles from "./SiteFooter.module.css";
 export const QUIZ_RECORDS_DELETED_EVENT = "quiz-records-deleted";
 
 const STORAGE_NOTICE =
-  "이 브라우저의 퀴즈 기록(쓴 답과 채점)과 문서 질문 대화를 서버에 저장합니다. 이 브라우저를 구분하는 값은 쿠키에 둡니다. " +
-  "퀴즈 기록은 마지막 방문부터 1년, 대화는 마지막 대화부터 7일이 지나면 지워지고, 그 전에 직접 지울 수 있습니다.";
+  "이 브라우저의 퀴즈 기록(쓴 답과 채점), 읽음 표시와 문서 질문 대화를 서버에 저장합니다. 이 브라우저를 구분하는 값은 쿠키에 둡니다. " +
+  "퀴즈 기록과 읽음 표시는 마지막 방문부터 1년, 대화는 마지막 대화부터 7일이 지나면 지워지고, 그 전에 직접 지울 수 있습니다.";
 
 /** 방문 기록의 고지 — `/api/visit` 이 보내는 칸과 관측 서버의 보관(90일 뒤 줄째 삭제)에 맞춘 문장. 기록이 꺼진 배포에서는 보이지 않는다 */
 export const VISIT_NOTICE =
@@ -35,7 +35,7 @@ interface DeletionData { quiz_records?: PartDeletion; chat_history?: PartDeletio
 function recordCounts(status: number, body: unknown): RecordCounts | null {
   const envelope = body as { success?: boolean; data?: { quiz_attempts?: unknown; reading_marks?: unknown; chat_history?: unknown } } | null;
   const quizAttempts = envelope?.data?.quiz_attempts;
-  const readingMarks = envelope?.data?.reading_marks ?? 0;
+  const readingMarks = envelope?.data?.reading_marks === undefined ? 0 : envelope.data.reading_marks;   // 칸이 없으면(옛 backend) 0 · null 은 꼴이 틀린 답
   const chatHistory = envelope?.data?.chat_history;
   if (status !== 200 || envelope?.success !== true) return null;
   if (typeof quizAttempts !== "number" || typeof readingMarks !== "number" || typeof chatHistory !== "boolean") return null;
@@ -58,8 +58,9 @@ function confirmationText({ quizAttempts, readingMarks, chatHistory }: RecordCou
   return `${listed}${chatHistory ? "을" : "를"} 지웁니다.`;
 }
 
-/** 지우기의 응답 → 알림. 퀴즈 기록이 지워졌는지도 함께 돌려준다(반만 지워졌어도 지워진 쪽은 지워졌다) */
-function deletionOutcome(status: number, body: unknown): { message: FooterMessage; quizDeleted: boolean } {
+/** 지우기의 응답 → 알림. 퀴즈 기록이 지워졌는지도 함께 돌려준다(반만 지워졌어도 지워진 쪽은 지워졌다).
+ *  읽음 표시는 퀴즈 기록과 함께 지워진다(방문자 줄의 삭제) — 퀴즈 기록이 남았으면 읽음 기록(있었다면)도 남은 것이다 */
+function deletionOutcome(status: number, body: unknown, readingMarks: number): { message: FooterMessage; quizDeleted: boolean } {
   const envelope = body as { success?: boolean; error?: { code?: string }; data?: DeletionData } | null;
   const data = envelope?.data;
   if (status === 200 && envelope?.success === true) {
@@ -68,11 +69,14 @@ function deletionOutcome(status: number, body: unknown): { message: FooterMessag
   if (status === 503 && envelope?.error?.code === "not_fully_deleted" && data) {
     const remaining = [
       data.quiz_records === "failed" ? "퀴즈 기록" : null,
+      data.quiz_records === "failed" && readingMarks > 0 ? "읽음 기록" : null,
       data.chat_history === "failed" ? "대화 이력" : null,
     ].filter((part) => part !== null);
     if (remaining.length > 0) {
+      // 모두 받침으로 끝나 "과" · "이" — "퀴즈 기록, 읽음 기록과 대화 이력이"
+      const listed = remaining.length > 1 ? `${remaining.slice(0, -1).join(", ")}과 ${remaining[remaining.length - 1]}` : remaining[0];
       return {
-        message: { role: "alert", text: `모두 지우지 못했습니다 — ${remaining.join("과 ")}이 남아 있습니다. 잠시 뒤 다시 지워 주세요.` },
+        message: { role: "alert", text: `모두 지우지 못했습니다 — ${listed}이 남아 있습니다. 잠시 뒤 다시 지워 주세요.` },
         quizDeleted: data.quiz_records === "deleted",
       };
     }
@@ -129,9 +133,9 @@ export default function SiteFooter({ visitNotice = false }: { visitNotice?: bool
     let outcome: ReturnType<typeof deletionOutcome>;
     try {
       const { status, body } = await callQuizRoute("/api/quiz/my-records", { method: "DELETE" });
-      outcome = deletionOutcome(status, body);
+      outcome = deletionOutcome(status, body, counts.readingMarks);
     } catch {
-      outcome = deletionOutcome(0, null);
+      outcome = deletionOutcome(0, null, counts.readingMarks);
     }
     if (outcome.quizDeleted) window.dispatchEvent(new Event(QUIZ_RECORDS_DELETED_EVENT));
     backToIdle(outcome.message);

@@ -95,7 +95,7 @@ const isBefore = (first: HTMLElement, second: HTMLElement) =>
 describe("/learn — 배포의 차례(잠금): 더해진 칸(section)이 있는 답을 버리지 않는다", () => {
   it("section 이 더해진 답에도 경로의 카드가 보이고 '학습 경로를 불러오지 못했습니다.'가 없다", async () => {
     await renderLearnPage();
-    expect(screen.getByRole("heading", { level: 3, name: "network" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 4, name: "network" })).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent("학습 경로를 불러오지 못했습니다.");
   });
 });
@@ -117,9 +117,9 @@ describe("/learn — 갈래마다 section", () => {
     expect(isBefore(partHeadings[0], partHeadings[1])).toBe(true);
     expect(isBefore(partHeadings[1], partHeadings[2])).toBe(true);
     for (const name of ["math", "architecture", "os", "network"]) {
-      expect(within(cs).getByRole("heading", { level: 3, name })).toBeInTheDocument();
+      expect(within(cs).getByRole("heading", { level: 4, name })).toBeInTheDocument();
     }
-    expect(within(cs).queryByRole("heading", { level: 3, name: "java" })).toBeNull();
+    expect(within(cs).queryByRole("heading", { level: 4, name: "java" })).toBeNull();
   });
 
   it("history · playground 의 경로 카드는 그 갈래 안에 있고 이름은 /learn/<경로 id> 링크 · 다음 주제는 /wiki/<topic>", async () => {
@@ -163,7 +163,7 @@ describe("/learn — section 칸이 없는 답(옛 backend)", () => {
     const cs = sectionRegion("CS 커리큘럼");
     for (const title of ["Part 0", "Part 1", "Part 2"]) expect(within(cs).getByRole("heading", { name: title })).toBeInTheDocument();
     expect(cs).toHaveTextContent(TOOL_TRACK_HINT);
-    expect(within(cs).getByRole("heading", { level: 3, name: "network" })).toBeInTheDocument();
+    expect(within(cs).getByRole("heading", { level: 4, name: "network" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "변천사" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Playground" })).toBeNull();
   });
