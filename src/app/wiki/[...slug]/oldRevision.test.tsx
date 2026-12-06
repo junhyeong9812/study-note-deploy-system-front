@@ -82,6 +82,7 @@ afterEach(() => {
 });
 
 describe("옛 판 보기 — 여는 길", () => {
+  // 기한 15초 — 파일의 첫 테스트라 쪽 모듈을 처음 들이는 시간이 실린다
   it("이력에 있는 판을 그 판의 글로 그리고, 띠에 시각(서울) · 제목 · '지금 판으로'를 보인다", async () => {
     await renderPage("cs/os/process/2-summary", { at: SHA_OLD });
     expect(docAtCalls().map((url) => [url.searchParams.get("path"), url.searchParams.get("at")])).toEqual([[SUMMARY_PATH, SHA_OLD]]);
@@ -92,7 +93,7 @@ describe("옛 판 보기 — 여는 길", () => {
     expect(banner).toHaveTextContent("2026-11-20 09:05");
     expect(banner).toHaveTextContent("프로세스 정리 처음 씀");
     expect(within(banner).getByRole("link", { name: "지금 판으로" })).toHaveAttribute("href", "/wiki/cs/os/process/2-summary");
-  });
+  }, 15_000);
 
   it("이름이 바뀌기 전의 판은 그 판의 옛 경로로 읽는다", async () => {
     await renderPage("cs/os/process/2-summary", { at: SHA_RENAMED });

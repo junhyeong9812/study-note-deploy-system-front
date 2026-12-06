@@ -1,0 +1,108 @@
+/* 공부 기록 — 머리띠의 진행 단추 · 사용자 표시 · 공부 기록의 모달. 색은 기존 토큰만(다크 모드는 토큰이 바꾼다). */
+
+/* 머리띠 — "학습 경로" 링크 옆. 머리띠의 높이(--header-h)를 넘지 않는다 */
+.headerProgress { display: flex; align-items: center; gap: var(--space-2); flex-shrink: 0; }
+.progressButton, .userButton {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  border: 1px solid var(--line); background: transparent; color: var(--fg);
+  font-size: var(--text-xs); line-height: 1.4; white-space: nowrap; cursor: pointer;
+}
+.progressButton { padding: var(--space-1) var(--space-3); border-radius: var(--radius-pill); }
+.userButton { padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); color: var(--muted); }
+.progressButton:hover, .userButton:hover { border-color: var(--accent); }
+.progressText { color: var(--muted); }
+.narrowOnly { display: none; }
+
+/* 막대 그림 — 날마다 막대 하나(바닥에 붙는다) · 시도가 없는 날은 바닥의 1px 옅은 선 */
+.chart { display: flex; align-items: flex-end; }
+.chartBar { flex: 0 0 auto; background: var(--accent); }
+.chartBarEmpty { background: transparent; border-bottom: 1px solid var(--line); }
+.headerChart { gap: 1px; }
+.headerChart .chartBar { width: 2px; }
+
+/* 모달 — 화면 가운데 · 안에서 스크롤 · 뒤는 반투명한 막 */
+.backdrop {
+  position: fixed; inset: 0; z-index: var(--z-drawer);
+  display: flex; align-items: center; justify-content: center;
+  background: rgb(0 0 0 / 0.45);
+}
+.dialog {
+  display: flex; flex-direction: column;
+  width: min(720px, 100vw - 2rem); height: min(80vh, 720px);
+  border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg); color: var(--fg);
+  overflow: hidden;
+}
+.dialog:focus { outline: none; }
+.dialogHead {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+}
+.dialogTitle { font-size: var(--text-lg); }
+.closeButton {
+  border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg); color: var(--fg);
+  padding: var(--space-1) var(--space-3); font-size: var(--text-sm); cursor: pointer;
+}
+/* 탭 — 창 안의 질문 · 채팅 탭(QuizChatTabs)과 같은 모양 */
+.tabList { display: flex; gap: var(--space-1); padding: 0 var(--space-2); border-bottom: 1px solid var(--line); }
+.tab {
+  padding: var(--space-2) var(--space-4); border: none; border-bottom: 2px solid transparent;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: transparent; color: var(--muted); cursor: pointer; font-size: var(--text-sm);
+}
+.tab[aria-selected="true"] { background: var(--accent-bg); color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.panel { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-4); }
+.dialogFoot { padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); font-size: var(--text-sm); }
+.quiet { color: var(--muted); font-size: var(--text-sm); }
+
+/* 기록 탭 — 12주의 막대(폭을 가득) · 날짜별 줄 */
+.dialogChart { width: 100%; gap: 2px; margin-bottom: var(--space-4); }
+.dialogChart .chartBar { flex: 1 1 0; min-width: 0; }
+.days { list-style: none; display: grid; gap: var(--space-3); }
+.day { padding-bottom: var(--space-3); border-bottom: 1px solid var(--line); }
+.dayHead { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); font-size: var(--text-sm); }
+.dayDate { font-weight: 600; }
+.dayTopics {
+  list-style: none; margin-top: var(--space-1);
+  display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4);
+  color: var(--muted); font-size: var(--text-xs);
+}
+.dayTopics a { overflow-wrap: anywhere; }
+.dayCompleted { margin-top: var(--space-1); color: var(--accent); font-size: var(--text-xs); }
+
+/* 경로 탭 — Part 제목 아래 경로 줄 · 펼치면 주제마다 점 */
+.group + .group { margin-top: var(--space-4); }
+.groupTitle { font-size: var(--text-md); margin-bottom: var(--space-2); }
+.paths { list-style: none; display: grid; gap: var(--space-3); }
+.pathRow { display: grid; gap: var(--space-1); }
+.pathHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); }
+.pathRowName { font-weight: 600; overflow-wrap: anywhere; }
+.stepsButton {
+  margin-left: auto; border: none; background: transparent; color: var(--accent);
+  font-size: var(--text-xs); cursor: pointer; padding: 0;
+}
+.pathBar { height: 4px; border-radius: var(--radius-pill); background: var(--line); overflow: hidden; }
+.pathBarFill { height: 100%; background: var(--accent); }
+.steps { list-style: none; display: flex; flex-wrap: wrap; gap: 2px var(--space-1); color: var(--muted); font-size: var(--text-sm); }
+.step { cursor: default; }
+.step[data-state="completed"], .step[data-state="in_progress"] { color: var(--accent); }
+
+/* 나 탭 */
+.meLabel { font-weight: 600; margin-bottom: var(--space-2); }
+
+/* 머리띠는 폭에 따라 덜어 낸다(검색 칸의 자리를 남긴다 — 감춘 것은 모달 안에서 볼 수 있다): <1200 사용자 표시 · <1024 막대 */
+@media (max-width: 1199px) {
+  .userButton { display: none; }
+}
+@media (max-width: 1023px) {
+  .headerChart { display: none; }
+}
+@media (max-width: 719px) {
+  /* 좁은 화면의 머리띠 — 막대 · 경로 이름 · 사용자 표시를 감추고 진행 단추에는 수만(지금 경로가 없으면 "기록") */
+  .headerChart, .pathName, .userButton { display: none; }
+  .narrowOnly { display: inline; }
+  /* 감춘 "경로" 링크(약 28px)의 자리에 든다 — 테두리 없이 머리의 글자 링크처럼 · 누를 자리는 높이 32px */
+  .progressButton { min-height: 32px; padding: 0 var(--space-1); border: none; border-radius: 0; }
+  .progressText { color: var(--fg); }
+  /* 모달은 화면을 가득 */
+  .dialog { width: 100vw; height: 100dvh; border: none; border-radius: 0; }
+}
