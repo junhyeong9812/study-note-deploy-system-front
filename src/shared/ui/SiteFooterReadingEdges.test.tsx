@@ -86,7 +86,7 @@ describe("푸터 — 저장의 고지", () => {
     routes({});
     render(<SiteFooter />);
     const text = screen.getByRole("contentinfo").textContent ?? "";
-    expect(text).toContain("퀴즈 기록(쓴 답과 채점), 읽음 표시와 문서 질문 대화를 서버에 저장합니다.");
+    expect(text).toContain("퀴즈 기록(쓴 답 · 채점 · 모델의 의견), 읽음 표시와 문서 질문 대화를 서버에 저장합니다.");
     expect(text).toContain("퀴즈 기록과 읽음 표시는 마지막 방문부터 1년");
   });
 });

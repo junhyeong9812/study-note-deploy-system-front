@@ -87,23 +87,29 @@ function gradedResponse(call: BackendCall): Response {
 
 // ---- 가짜 front 경로: 경로마다 차례대로 답한다. 준비하지 않은 호출은 적어 두고 테스트를 실패시킨다 ----
 type Reply = Response | Error | ((call: BackendCall) => Response | Promise<Response>);
-type Route = "questions" | "answers" | "grades" | "revisits";
-interface RouteScript { questions?: Reply[]; answers?: Reply[]; grades?: Reply[]; revisits?: Reply[] }
+type Route = "questions" | "answers" | "grades" | "revisits" | "opinions";
+interface RouteScript { questions?: Reply[]; answers?: Reply[]; grades?: Reply[]; revisits?: Reply[]; opinions?: Reply[] }
 
 function routeOf(call: BackendCall): Route | null {
   if (call.method === "GET" && call.url.pathname === "/api/quiz/questions") return "questions";
   if (call.method === "POST" && call.url.pathname === "/api/quiz/answers") return "answers";
   if (call.method === "POST" && call.url.pathname === "/api/quiz/grades") return "grades";
   if (call.method === "GET" && call.url.pathname === "/api/quiz/answers") return "revisits";
+  if (call.method === "POST" && call.url.pathname === "/api/quiz/opinions") return "opinions";
   return null;
 }
+
+/** 의견의 경로가 없는 옛 backend — Spring 의 기본 404 몸 */
+const oldBackendOpinionNotFound = () =>
+  backendResponse(404, { timestamp: "2026-11-25T03:00:00Z", status: 404, error: "Not Found", path: "/api/quiz/opinions" });
 
 let unexpectedCalls: string[] = [];
 
 function quizRoutes(script: RouteScript) {
   const { calls } = fakeFrontRoutes(async (call) => {
     const route = routeOf(call);
-    const reply = route === null ? undefined : script[route]?.shift();
+    // 의견(조각 3)은 이 파일이 보지 않는다 — 준비하지 않았으면 옛 backend 의 404(가장 조용한 답)
+    const reply = route === null ? undefined : script[route]?.shift() ?? (route === "opinions" ? oldBackendOpinionNotFound() : undefined);
     if (reply === undefined) {
       unexpectedCalls.push(`${call.method} ${call.url.pathname}${call.url.search}`);
       return fail(500, "unexpected_call_in_test");
