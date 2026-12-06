@@ -6,6 +6,8 @@ import {
   currentQuestion, quizTransition, runQuizEffect, startQuiz,
   type Grade, type NotSavedReason, type QuizEffect, type QuizEvent, type QuizFlowDeps, type QuizNotice, type QuizState,
 } from "@/features/quiz/lib/quizFlow";
+import QuizOpinion from "./QuizOpinion";
+import { useQuizRecordReport } from "./QuizRecordContext";
 import styles from "./QuizPanel.module.css";
 
 /** 퀴즈 화면의 props — 주제 값(`quizTopicOf(node)`) 하나. 정답 글을 받는 칸은 없다. */
@@ -98,6 +100,15 @@ export default function QuizPanel({ topic }: QuizPanelProps) {
   }, [topic]);
 
   const correctAnswer = state.answerResult?.correctAnswer ?? null;
+
+  // 이 주제의 기록이 있으면 주제 화면에 알린다(질문 칸의 안내 글자) — 주제가 바뀐 직후 앞 주제의 상태로는 알리지 않는다
+  const reportQuizRecord = useQuizRecordReport();
+  const hasQuizRecord = state.topic === topic
+    && (state.answerResult?.saved === true || state.questions.some((question) => question.status?.answered === true));
+  useEffect(() => {
+    if (hasQuizRecord) reportQuizRecord?.();
+  }, [hasQuizRecord, reportQuizRecord]);
+
   useEffect(() => {
     if (correctAnswer !== null) correctAnswerHeadingRef.current?.focus();
   }, [correctAnswer]);
@@ -206,6 +217,10 @@ export default function QuizPanel({ topic }: QuizPanelProps) {
           )}
           <button ref={nextButtonRef} type="button" className={styles.button} disabled={phase === "submitting" || phase === "grading"}
                   onClick={goNext}>다음 질문</button>
+          {/* 의견은 단추들 아래 — 늦게 와도 단추의 자리가 움직이지 않는다. 저장된 답 · 보인 정답에만 청한다(질문마다 새로) */}
+          {state.answerResult?.saved && correctAnswer && state.attemptId !== null && (
+            <QuizOpinion key={state.attemptId} attemptId={state.attemptId} />
+          )}
         </>
       )}
     </div>

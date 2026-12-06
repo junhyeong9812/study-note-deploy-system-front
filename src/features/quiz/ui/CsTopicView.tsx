@@ -7,6 +7,8 @@ import QuizChatTabs from "@/features/wiki/ui/QuizChatTabs";
 import { useLayout } from "@/features/layout/ui/LayoutContext";
 import DocHistory from "@/features/history/ui/DocHistory";
 import { readSummaryOpen, saveSummaryOpen } from "@/features/quiz/lib/summaryFold";
+import { QUIZ_RECORDS_DELETED_EVENT } from "@/shared/ui/SiteFooter";
+import { QuizRecordContext } from "./QuizRecordContext";
 import styles from "./CsTopicView.module.css";
 
 /** cs 주제 화면의 props — 정리 문서만 받는다. 질문 · 정답 문서의 본문을 받는 칸은 없다. */
@@ -94,6 +96,16 @@ export default function CsTopicView({ title, summary, quiz, chatDocPath, practic
     return () => window.removeEventListener("keydown", onKey);
   }, [closePane]);
 
+  // 퀴즈가 이 주제의 기록이 있다고 알렸다 — 알린 때의 질문 칸 글을 쥔다(다른 주제로 옮기면 맞지 않아 지금 글자로 돌아간다).
+  // 기록을 지우면 놓는다. 질문 칸은 이것으로 안내 글자만 바꾼다 — 진행을 싣는 것은 backend 다(방문자 쿠키가 있을 때만)
+  const [quizRecordDocPath, setQuizRecordDocPath] = useState<string | null>(null);
+  const reportQuizRecord = useCallback(() => setQuizRecordDocPath(chatDocPath), [chatDocPath]);
+  useEffect(() => {
+    const forget = () => setQuizRecordDocPath(null);
+    window.addEventListener(QUIZ_RECORDS_DELETED_EVENT, forget);
+    return () => window.removeEventListener(QUIZ_RECORDS_DELETED_EVENT, forget);
+  }, []);
+
   const toggleSummary = () => {
     const next = !summaryOpen;
     setSummaryOpen(next);
@@ -123,11 +135,13 @@ export default function CsTopicView({ title, summary, quiz, chatDocPath, practic
       </section>
       {/* 창이 열린 동안 원래 칸은 숨길 뿐 — 같은 퀴즈 · 채팅이 살아 있어 닫으면 쓰던 그대로 돌아온다 */}
       <div className={styles.side} hidden={paneOpen}>
-        <section aria-label="퀴즈" className={styles.quiz}>{quiz}</section>
+        <section aria-label="퀴즈" className={styles.quiz}>
+          <QuizRecordContext.Provider value={reportQuizRecord}>{quiz}</QuizRecordContext.Provider>
+        </section>
         {practice}
         <section aria-label="문서에게 질문" className={styles.chat}>
           {chatDocPath
-            ? <ChatPanel docPath={chatDocPath} fillContainer />
+            ? <ChatPanel docPath={chatDocPath} fillContainer knowsProgress={quizRecordDocPath === chatDocPath} />
             : <p className={styles.empty}>정리 문서가 없어 질문할 수 없습니다.</p>}
         </section>
       </div>
