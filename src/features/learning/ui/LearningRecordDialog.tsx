@@ -2,7 +2,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import Link from "next/link";
 import {
-  HISTORY_DAYS, dayLabel, historyBars, loadBrowserLearningPath, loadBrowserLearningPaths, type LearningHistoryData,
+  HISTORY_DAYS, dayLabel, dayRecordText, historyBars, loadBrowserLearningPath, loadBrowserLearningPaths, type LearningHistoryData,
 } from "@/features/learning/lib/learningHistory";
 import type { LearningPathsData, LearningTopic, LearningTopicState } from "@/features/learning/lib/learningPaths";
 import HistoryBarChart from "./HistoryBarChart";
@@ -128,7 +128,7 @@ function RecordTab({ history }: { history: LearningHistoryData }) {
             <li key={day.date} className={styles.day}>
               <div className={styles.dayHead}>
                 <span className={styles.dayDate}>{dayLabel(day.date)}</span>
-                <span>{`${day.answered}문제 · ${day.correct} 맞음`}</span>
+                <span>{dayRecordText(day.answered, day.read ?? 0, day.correct)}</span>
               </div>
               <ul className={styles.dayTopics}>
                 {day.topics.map((topic) => (
@@ -186,6 +186,13 @@ const STATE_MARKS: Record<LearningTopicState, { mark: string; label: string }> =
   no_quiz: { mark: "–", label: "퀴즈 없음" },
 };
 
+/** 읽을 글(kind reading)의 단계 — 점은 같고 글자만 "읽음" · "읽기 전" */
+function stepMark(topic: LearningTopic): { mark: string; label: string } {
+  const state = STATE_MARKS[topic.state] ?? STATE_MARKS.not_started;
+  if (topic.kind !== "reading") return state;
+  return { mark: state.mark, label: topic.state === "completed" ? "읽음" : "읽기 전" };
+}
+
 /** 경로 한 줄 — 이름 · "N 가운데 M" · 진행 막대 · "단계 보기"(처음 펼칠 때 그 경로의 주제를 부른다) */
 function PathRow({ id, name, total, completed }: { id: string; name: string; total: number; completed: number }) {
   const [expanded, setExpanded] = useState(false);
@@ -223,7 +230,7 @@ function PathRow({ id, name, total, completed }: { id: string; name: string; tot
           ) : (
             <ol className={styles.steps}>
               {topics.data.map((topic) => {
-                const state = STATE_MARKS[topic.state] ?? STATE_MARKS.not_started;
+                const state = stepMark(topic);
                 return (
                   <li key={topic.topic} aria-label={`${topic.name}: ${state.label}`} title={topic.name}
                       data-state={topic.state} className={styles.step}>

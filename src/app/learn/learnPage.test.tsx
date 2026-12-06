@@ -70,7 +70,7 @@ async function renderLearnPage() {
 
 /** 경로 이름의 카드 — 그 이름의 h3 에서 위로 올라가 그 경로의 진행 막대를 품은 가장 가까운 요소 */
 function cardOf(pathName: string): HTMLElement {
-  const heading = screen.getByRole("heading", { level: 3, name: pathName });
+  const heading = screen.getByRole("heading", { level: 4, name: pathName });
   const progressbar = screen.getByRole("progressbar", { name: `${pathName} 진행` });
   let element: HTMLElement | null = heading;
   while (element !== null && !element.contains(progressbar)) element = element.parentElement;
@@ -106,9 +106,9 @@ describe("/learn — 묶음과 경로의 카드", () => {
     const regions = ["Part 0", "Part 1", "Part 2"].map((title) => screen.getByRole("region", { name: title }));
     expect(regions[0].compareDocumentPosition(regions[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(regions[1].compareDocumentPosition(regions[2]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(within(regions[1]).getByRole("heading", { level: 3, name: "architecture" })).toBeInTheDocument();
-    expect(within(regions[1]).getByRole("heading", { level: 3, name: "os" })).toBeInTheDocument();
-    expect(within(regions[2]).getByRole("heading", { level: 3, name: "network" })).toBeInTheDocument();
+    expect(within(regions[1]).getByRole("heading", { level: 4, name: "architecture" })).toBeInTheDocument();
+    expect(within(regions[1]).getByRole("heading", { level: 4, name: "os" })).toBeInTheDocument();
+    expect(within(regions[2]).getByRole("heading", { level: 4, name: "network" })).toBeInTheDocument();
   });
 
   it("Part 0(병행)에만 '필요할 때 당겨 읽는 도구 트랙' 한 줄이 있다", async () => {
@@ -165,7 +165,7 @@ describe("/learn — 이어서 공부", () => {
     pathsData = learningPathsData({ progress: "unavailable", resume: null });
     await renderLearnPage();
     expect(screen.getByRole("status")).toHaveTextContent("진행 기록을 읽지 못했습니다 — 경로만 보입니다.");
-    expect(screen.getByRole("heading", { level: 3, name: "network" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 4, name: "network" })).toBeInTheDocument();
   });
 
   it("기록이 없으면(progress none) '퀴즈에 답하면 여기에 진행이 쌓입니다.' — 읽지 못함의 안내는 없다", async () => {

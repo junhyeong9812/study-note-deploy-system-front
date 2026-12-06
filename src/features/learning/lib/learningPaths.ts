@@ -11,7 +11,8 @@ export interface LearningPathSummary {
   topics_total: number; topics_completed: number; topics_started: number;
   next_topic: LearningTopicRef | null;               // 첫 미완료 주제 — 모두 끝냈으면 null
 }
-export interface LearningGroup { id: string; title: string; parallel: boolean; paths: LearningPathSummary[] }
+/** section = 갈래 — 묶음이 선 뿌리 폴더(`cs` · `history` · `playground`). 옛 backend 의 답에는 없다(모두 cs) */
+export interface LearningGroup { id: string; title: string; parallel: boolean; section?: string; paths: LearningPathSummary[] }
 export interface LearningPathsData {
   progress: LearningProgress; content_sha: string;
   resume: { path_id: string; topic: string; name: string } | null;   // 기록이 없으면 null
@@ -19,8 +20,10 @@ export interface LearningPathsData {
 }
 
 export type LearningTopicState = "completed" | "in_progress" | "not_started" | "no_quiz";
+/** 주제의 종류 — 퀴즈로 끝내는 주제(quiz) · 읽음 표시로 끝내는 글(reading — 질문 글이 없다). 옛 backend 의 답에는 없다(모두 quiz) */
+export type LearningTopicKind = "quiz" | "reading";
 export interface LearningTopic {
-  topic: string; name: string; state: LearningTopicState;
+  topic: string; name: string; state: LearningTopicState; kind?: LearningTopicKind;
   questions_total: number; questions_answered: number; questions_correct: number;
 }
 export interface LearningPathData {
@@ -62,21 +65,27 @@ export function startingLink(data: LearningPathsData): { text: string; topic: Le
   return { text: `${data.progress === "none" ? "처음부터 시작" : "이어서 공부"}: ${topic.name}`, topic };
 }
 
-/** cs 주제가 속한 경로의 id — 영역 폴더 하나가 경로 하나(`cs/<영역>/…` → `cs/<영역>`). cs 주제가 아니면 null */
+/** 경로가 선 뿌리 폴더 — 경로의 id 는 `<뿌리>/<영역>` */
+const LEARNING_PATH_ROOTS = ["cs", "history", "playground"];
+
+/** 주제가 속한 경로의 id — 주제 경로의 앞 두 마디(`cs/<영역>` · `history/<주제>` · `playground/<갈래>`). 세 뿌리 밖의 주제면 null */
 export function learningPathIdOfTopic(topic: string): string | null {
   const segments = topic.split("/");
-  return segments[0] === "cs" && segments.length >= 3 ? `${segments[0]}/${segments[1]}` : null;
+  return LEARNING_PATH_ROOTS.includes(segments[0]) && segments.length >= 3 ? `${segments[0]}/${segments[1]}` : null;
 }
 
-/** 주제가 경로의 차례에서 선 자리 — position 은 1 부터 · nextTopic 은 차례의 바로 다음 주제(마지막이면 null) */
-export interface TopicPlace { pathId: string; pathName: string; position: number; total: number; nextTopic: LearningTopicRef | null }
+/** 주제가 경로의 차례에서 선 자리 — position 은 1 부터 · nextTopic 은 차례의 바로 다음 주제(마지막이면 null) · kind 는 이 주제의 종류 */
+export interface TopicPlace {
+  pathId: string; pathName: string; position: number; total: number; nextTopic: LearningTopicRef | null;
+  topic: string; kind: LearningTopicKind;
+}
 
-/** cs 주제 화면의 경로 줄 — 경로의 차례에서 이 주제의 자리와 바로 다음 주제(진행과 무관). 경로 밖 · 조회 실패면 null */
+/** 주제 화면의 경로 줄 — 경로의 차례에서 이 주제의 자리와 바로 다음 주제(진행과 무관). 경로 밖 · 조회 실패면 null */
 export async function loadTopicPlace(topic: string, requestId: string): Promise<TopicPlace | null> {
   const pathId = learningPathIdOfTopic(topic);
   if (pathId === null) return null;
   // 차례는 방문자와 무관하다 — 쿠키를 싣지 않는다(backend 가 기록을 읽지 않는다)
-  // 옛 컬렉션의 주제는 404 not_found 가 예상된 답이다 — warning 을 남기지 않는다
+  // 옛 컬렉션 · 설정에 없는 갈래의 주제는 404 not_found 가 예상된 답이다 — warning 을 남기지 않는다
   const path = await loadLearningPath(pathId, requestId, { timeoutMs: LEARNING_GLANCE_TIMEOUT_MS, quietErrorCodes: ["not_found"] })
     .catch(() => null);
   const index = path ? path.topics.findIndex((candidate) => candidate.topic === topic) : -1;
@@ -85,5 +94,6 @@ export async function loadTopicPlace(topic: string, requestId: string): Promise<
   return {
     pathId, pathName: path.name, position: index + 1, total: path.topics.length,
     nextTopic: next ? { topic: next.topic, name: next.name } : null,
+    topic, kind: path.topics[index].kind ?? "quiz",
   };
 }

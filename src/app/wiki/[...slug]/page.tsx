@@ -8,8 +8,9 @@ import { CHAPTER_KINDS, findNode, isAnswerDocPath, openableDoc, otherDocs } from
 import { documentsToLoad } from "@/features/wiki/lib/subjectDocuments";
 import { quizTopicOf } from "@/features/quiz/lib/csTopic";
 import CsTopicView from "@/features/quiz/ui/CsTopicView";
-import { loadTopicPlace } from "@/features/learning/lib/learningPaths";
+import { loadTopicPlace, type TopicPlace } from "@/features/learning/lib/learningPaths";
 import TopicPathLine from "@/features/learning/ui/TopicPathLine";
+import ReadingMarkButton from "@/features/learning/ui/ReadingMarkButton";
 import QuizPanel from "@/features/quiz/ui/QuizPanel";
 import PracticeList from "@/features/practice/ui/PracticeList";
 import OldRevisionView from "@/features/history/ui/OldRevisionView";
@@ -88,6 +89,7 @@ export default async function WikiPage({ params, searchParams }: WikiPageProps) 
   let body;
   let wide = false;                        // 본문 폭 캡·패딩 제거(분할 리더 · cs 주제 화면)
   let singleDoc: { path: string; markdown: string } | null = null;   // 단일 문서 → 분할 리더
+  let singleDocPlace: TopicPlace | null = null;   // 단일 글의 주제(history 의 편)가 경로에서 선 자리 — 경로 밖 · 조회 실패면 null
   if (node && !node.is_subject) {
     // 폴더 콘텐츠 = 그 폴더의 README (사양: 하위 나열은 사이드바 몫)
     const readme = node.docs.find((doc) => doc.path.endsWith("README.md"));
@@ -121,10 +123,12 @@ export default async function WikiPage({ params, searchParams }: WikiPageProps) 
     const contentDocs = node.docs.filter((doc) => doc.doc_kind !== "readme" && doc.doc_kind !== "index");
     if (!isChapter && contentDocs.length <= 1) {
       // 단일 문서 리프(post 1개 또는 README만) → 그 문서만 fetch (리더). post 우선, 없으면 README.
+      // 경로 줄 · "다 읽음"(이 주제가 경로의 읽을 글일 때) — 글과 함께 기다린다
       const only = contentDocs[0] ?? node.docs.find((doc) => doc.doc_kind === "readme") ?? node.docs[0];
       if (only) {
-        const doc = await fetchDoc(only.path).catch(() => null);
+        const [doc, topicPlace] = await Promise.all([fetchDoc(only.path).catch(() => null), loadTopicPlace(node.path, requestId)]);
         if (doc) singleDoc = { path: doc.path, markdown: doc.markdown || "" };
+        singleDocPlace = topicPlace;
       }
     }
     if (!singleDoc) {
@@ -150,7 +154,11 @@ export default async function WikiPage({ params, searchParams }: WikiPageProps) 
 
   if (singleDoc) {
     // 단일 문서 보기 = 분할 리더. 챗은 LayoutShell 소유 — 기본 문서는 이 문서, 분할 중에는 오른쪽 열 대신 맨 위 창 안의 채팅(PaneReader)
-    body = <PaneReader key={singleDoc.path} initialPath={singleDoc.path} initialMarkdown={singleDoc.markdown} />;
+    body = (
+      <PaneReader key={singleDoc.path} initialPath={singleDoc.path} initialMarkdown={singleDoc.markdown}
+                  pathLine={singleDocPlace ? <TopicPathLine place={singleDocPlace} inPane /> : null}
+                  firstDocEnd={singleDocPlace?.kind === "reading" ? <ReadingMarkButton place={singleDocPlace} /> : null} />
+    );
     chatDocPath = singleDoc.path;
     wide = true;
   }

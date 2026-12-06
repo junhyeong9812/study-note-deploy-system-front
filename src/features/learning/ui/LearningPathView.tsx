@@ -4,7 +4,9 @@ import type { LearningPathData, LearningTopic } from "@/features/learning/lib/le
 import { LoadFailedNotice, ProgressBar, ProgressNotice } from "./LearningPathsView";
 import styles from "./LearningPath.module.css";
 
+/** 상태의 글자 — 읽을 글(kind reading)은 "읽음" · "읽기 전", 퀴즈 주제(kind quiz · 없음)는 퀴즈의 글자 */
 function stateText(topic: LearningTopic): string {
+  if (topic.kind === "reading") return topic.state === "completed" ? "읽음" : "읽기 전";
   switch (topic.state) {
     case "completed": return "끝냄";
     case "in_progress": return `진행 중 (${topic.questions_total} 가운데 ${topic.questions_correct} 맞음)`;

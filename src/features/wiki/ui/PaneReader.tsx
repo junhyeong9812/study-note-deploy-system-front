@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { usePaneDocs, PaneDocHead, PaneDocBody } from "@/features/wiki/ui/PaneDoc";
 import QuizChatTabs from "@/features/wiki/ui/QuizChatTabs";
 import { useLayout } from "@/features/layout/ui/LayoutContext";
@@ -8,10 +8,13 @@ import styles from "./PaneReader.module.css";
 
 /** 스택 기반 2-pane 리더 — 단일 문서 보기에서 내부 링크를 옆 pane에 연다.
  * 초기 pane(A)는 SSR 콘텐츠 재사용, 이후 pane은 /api/doc 클라 fetch. 스택은 클라 상태(URL 미동기화).
- * 좁은 폭(모바일 <720)에서는 CSS가 왼쪽 pane을 숨겨 top 하나만 표시 — 보이는 pane = 오른쪽이라 링크는 push. */
-export default function PaneReader({ initialPath, initialMarkdown }: {
+ * 좁은 폭(모바일 <720)에서는 CSS가 왼쪽 pane을 숨겨 top 하나만 표시 — 보이는 pane = 오른쪽이라 링크는 push.
+ * 처음 글의 창(왼쪽 · 처음)에만 `pathLine`(머리 줄 아래 · 글 위)과 `firstDocEnd`(글 끝)를 둔다 — 링크로 연 창에는 없다. */
+export default function PaneReader({ initialPath, initialMarkdown, pathLine = null, firstDocEnd = null }: {
   initialPath: string;
   initialMarkdown: string;
+  pathLine?: ReactNode;
+  firstDocEnd?: ReactNode;
 }) {
   const layout = useLayout();
   const [stack, setStack] = useState<string[]>([initialPath]);
@@ -59,14 +62,17 @@ export default function PaneReader({ initialPath, initialMarkdown }: {
         const path = actualPath(requestPath);
         const isTop = index === panes.length - 1;
         const withTabs = isTop && panes.length > 1;   // 분할 중 맨 위(오른쪽) 창 = 글 | 질문 · 채팅의 두 단
+        const isFirstDoc = index === 0 && stack.length <= 2;   // 보이는 첫 창이 스택의 처음(SSR 의 글)일 때만
         const paneClass = [styles.pane, isTop ? "" : styles.back, withTabs ? styles.split : ""].filter(Boolean).join(" ");
         return (
           <section key={requestPath + index} className={paneClass}>
             {/* 닫기는 스택 기준 — 모바일(1개 표시)에서도 이전 문서로 돌아갈 수 있게 */}
             <PaneDocHead path={path} onClose={stackSplit && isTop ? close : undefined} />
+            {isFirstDoc && pathLine}
             <div className={styles.body}>
               <PaneDocBody doc={doc} path={path} onRetry={() => fetchDoc(requestPath)}
                            onOpenDoc={(next) => openDoc(index, next)} />
+              {isFirstDoc && firstDocEnd}
             </div>
             {withTabs && !doc?.loading && !doc?.error && (
               <QuizChatTabs key={`${actualPath(panes[0])}|${path}`} leftDocPath={actualPath(panes[0])} rightDocPath={path}

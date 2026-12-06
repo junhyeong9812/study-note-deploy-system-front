@@ -8,12 +8,13 @@ import { isLearningHistoryData, isLearningPathData, isLearningPathsData } from "
 export interface LearningHistoryTopic { topic: string; name: string; answered: number; correct: number }
 export interface LearningHistoryDay {
   date: string; answered: number; correct: number;
+  read?: number;   // 그날 "읽음"으로 표시해 지금도 읽음인 글의 수 — 옛 backend 의 답에는 없다(0 으로 센다)
   topics: LearningHistoryTopic[]; completed: LearningTopicRef[];
 }
 export interface LearningHistoryData {
   progress: LearningProgress; today: string; visitor_label: string | null;
   current_path: { id: string; name: string; topics_total: number; topics_completed: number } | null;
-  days: LearningHistoryDay[];   // 시도가 있는 날만 · 최근 날짜 먼저
+  days: LearningHistoryDay[];   // 시도나 읽음이 있는 날만 · 최근 날짜 먼저
 }
 
 /** 모달의 막대가 보이는 날 수(12주) — 머리띠의 막대는 그 가운데 최근 30일 */
@@ -73,6 +74,14 @@ export function forgetLearningHistory(): void {
   try { window.localStorage.removeItem(HISTORY_CACHE_KEY); } catch { /* 저장 차단 — 쥔 것이 없다 */ }
 }
 
+/** 기록이 바뀌었을 때(읽음 표시를 저장함) window 에 내는 사건 — 머리띠가 듣고 쥔 조회를 버린 뒤 다시 부른다 */
+export const LEARNING_HISTORY_CHANGED_EVENT = "learning-history-changed";
+
+export function announceLearningHistoryChanged(): void {
+  forgetLearningHistory();
+  window.dispatchEvent(new Event(LEARNING_HISTORY_CHANGED_EVENT));
+}
+
 /** 모달의 경로 탭 — 경로 전체. 실패 · 꼴이 틀린 답은 null */
 export function loadBrowserLearningPaths(): Promise<LearningPathsData | null> {
   return loadEnvelopeData("/api/learning/paths", isLearningPathsData);
@@ -89,16 +98,27 @@ function dayStart(date: string): number {
   return Date.UTC(year, month - 1, day);
 }
 
-export interface HistoryBar { date: string; answered: number }
+/** 막대 하나 — 그날 낸 시도의 수와 읽음으로 표시한 글의 수(높이는 둘의 합) */
+export interface HistoryBar { date: string; answered: number; read: number }
 
-/** `today` 를 가장 오른쪽에 두고 그 앞 `count` 일의 막대 — 왼쪽이 오래된 날 · 시도가 없는 날은 0 */
+/** `today` 를 가장 오른쪽에 두고 그 앞 `count` 일의 막대 — 왼쪽이 오래된 날 · 기록이 없는 날은 0 */
 export function historyBars(history: LearningHistoryData, count: number): HistoryBar[] {
-  const answeredByDate = new Map(history.days.map((day) => [day.date, day.answered]));
+  const dayByDate = new Map(history.days.map((day) => [day.date, day]));
   const todayStart = dayStart(history.today);
   return Array.from({ length: count }, (_unused, index) => {
     const date = new Date(todayStart - (count - 1 - index) * DAY_MILLISECONDS).toISOString().slice(0, 10);
-    return { date, answered: answeredByDate.get(date) ?? 0 };
+    const day = dayByDate.get(date);
+    return { date, answered: day?.answered ?? 0, read: day?.read ?? 0 };
   });
+}
+
+/** 날의 기록 글 — "N문제 · M 맞음 · 읽음 K편"(맞음은 `correct` 를 줄 때만). 읽음이 0 이면 읽음을 말하지 않고,
+ *  시도가 0 이고 읽음만 있으면 "읽음 K편"(0문제를 쓰지 않는다) */
+export function dayRecordText(answered: number, read: number, correct?: number): string {
+  const readPart = read > 0 ? `읽음 ${read}편` : null;
+  if (answered === 0 && readPart !== null) return readPart;
+  const quizPart = correct === undefined ? `${answered}문제` : `${answered}문제 · ${correct} 맞음`;
+  return readPart === null ? quizPart : `${quizPart} · ${readPart}`;
 }
 
 /** 목록의 날짜 — "MM-DD (요일)" */
