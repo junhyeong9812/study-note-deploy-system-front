@@ -10,12 +10,15 @@ import styles from "./LearningRecord.module.css";
 
 export type LearningRecordTab = "record" | "paths" | "me";
 
+/** 모달 안에서 Tab 으로 닿는 것 — 고르지 않은 탭(tabindex -1)은 빠진다 */
+const FOCUSABLE_SELECTOR = 'a[href]:not([tabindex="-1"]), button:not([disabled]):not([tabindex="-1"]), [tabindex]:not([tabindex="-1"])';
+
 const TABS: { tab: LearningRecordTab; label: string }[] = [
   { tab: "record", label: "기록" }, { tab: "paths", label: "경로" }, { tab: "me", label: "나" },
 ];
 
 /** 공부 기록의 모달 — 탭 "기록"(최근 12주의 막대 · 날짜별 목록) · "경로"(Part 마다 경로의 진행 — 처음 고를 때 경로 전체를 부른다) · "나".
- *  머리띠 안에 그린다(화면에 고정 — 열린 동안 머리띠가 드로어 위로 올라선다: Header.module.css). 닫기 = 단추 · Esc(한글 조합 중은 무시) · 배경 — 닫힌 뒤의 포커스는 부르는 쪽(onClose)이 돌린다.
+ *  머리띠 안에 그린다(화면에 고정 — 열린 동안 머리띠가 드로어 위로 올라선다: Header.module.css). 닫기 = 단추 · Esc(window 의 capture 에서 가로챈다 · 한글 조합 중은 무시) · 배경 · Tab 은 안에서 돈다 — 닫힌 뒤의 포커스는 부르는 쪽(onClose)이 돌린다.
  *  열린 동안 뒤의 쪽은 스크롤되지 않는다(body 의 overflow — 닫으면 원래 값). */
 export default function LearningRecordDialog({ history, initialTab, onClose }: {
   history: LearningHistoryData;
@@ -36,13 +39,16 @@ export default function LearningRecordDialog({ history, initialTab, onClose }: {
     closeButtonRef.current?.focus();
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    // 포커스가 모달 밖(body)으로 빠져도 Esc 가 닿게 문서에서 듣는다
+    // Esc 는 window 의 capture 단계에서 먼저 받아 다른 리스너(뒤의 창 · 드로어의 Esc)에 닿지 않게 한다 — 모달만 닫힌다.
+    // 포커스가 모달 밖(body)으로 빠져도 닿는다. 한글 조합 중이면 가로채지 않는다
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.isComposing) onCloseRef.current();
+      if (event.key !== "Escape" || event.isComposing) return;
+      event.stopImmediatePropagation();
+      onCloseRef.current();
     };
-    document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
     return () => {
-      document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keydown", onKeyDown, true);
       document.body.style.overflow = previousOverflow;
     };
   }, []);
@@ -61,9 +67,27 @@ export default function LearningRecordDialog({ history, initialTab, onClose }: {
     document.getElementById(tabId(next))?.focus();
   };
 
+  // 포커스 가두기 — 열린 동안 Tab · Shift+Tab 이 모달 안에서 돈다(포커스할 수 있는 처음 · 끝만 본다)
+  const onDialogKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "Tab") return;
+    const focusable = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
+      .filter((element) => element.closest("[hidden]") === null);
+    if (focusable.length === 0) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const current = document.activeElement;
+    if (event.shiftKey && (current === first || current === event.currentTarget)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && current === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+
   return (
     <div className={styles.backdrop} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className={styles.dialog}>
+      <div role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className={styles.dialog} onKeyDown={onDialogKey}>
         <div className={styles.dialogHead}>
           <h2 id={titleId} className={styles.dialogTitle}>공부 기록</h2>
           <button ref={closeButtonRef} type="button" className={styles.closeButton} onClick={onClose}>닫기</button>

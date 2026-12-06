@@ -1,34 +1,48 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { QUIZ_RECORDS_DELETED_EVENT } from "@/shared/ui/SiteFooter";
 import {
-  HEADER_BAR_DAYS, historyBars, loadLearningHistory, type LearningHistoryData,
+  HEADER_BAR_DAYS, cachedLearningHistory, forgetLearningHistory, historyBars, keepLearningHistory, loadLearningHistory,
+  type HistoryLoad, type LearningHistoryData,
 } from "@/features/learning/lib/learningHistory";
 import HistoryBarChart from "./HistoryBarChart";
 import LearningRecordDialog, { type LearningRecordTab } from "./LearningRecordDialog";
 import styles from "./LearningRecord.module.css";
 
 /** 머리띠의 진행 단추(최근 30일의 막대 · 지금 경로의 "os 9/38") · 사용자 표시("세션 a1b2c3") — 누르면 공부 기록의 모달.
- *  서버 렌더에는 없다: 마운트 뒤 브라우저가 front 의 `/api/learning/history` 를 한 번 부르고, 기록이 있을 때(`loaded`)만 그린다
- *  (기록 없음 · 읽지 못함 · 실패는 조용히 그리지 않는다). 푸터에서 퀴즈 기록을 지우면 다시 부른다.
+ *  서버 렌더에는 없다: 마운트 뒤 브라우저가 front 의 `/api/learning/history` 를 한 번 부르고(60초 안에 쥔 답이 있으면 그것을 쓴다),
+ *  기록이 있을 때(`loaded`)만 그린다(기록 없음 · 읽지 못함 · 실패는 조용히 그리지 않는다). 푸터에서 퀴즈 기록을 지우면 쥔 것을 버리고 다시 부른다.
  *  그리는 동안 감싼 요소의 `data-learning-progress` 로 머리띠(CSS)가 좁은 화면의 "경로" 글자 링크를 감춘다. */
 export default function HeaderLearningProgress() {
   const [history, setHistory] = useState<LearningHistoryData | null>(null);
   const [openTab, setOpenTab] = useState<LearningRecordTab | null>(null);
   const openerRef = useRef<HTMLButtonElement | null>(null);
 
+  const progressTextId = useId();
+
   useEffect(() => {
-    // 지우기 사건으로 다시 부르면 늦게 온 앞의 답이 뒤의 답을 덮지 않게 — 마지막 조회의 답만 쓴다
+    const show = (load: HistoryLoad) => setHistory(load.kind === "loaded" ? load.history : null);
+    // 지우기 사건으로 다시 부르면 늦게 온 앞의 답이 뒤의 답을 덮지 않게 — 마지막 조회의 답만 쓰고 쥔다
     let latestLoad = 0;
     const load = () => {
       const thisLoad = ++latestLoad;
-      void loadLearningHistory().then((loaded) => { if (thisLoad === latestLoad) setHistory(loaded); });
+      void loadLearningHistory().then((loaded) => {
+        if (thisLoad !== latestLoad) return;
+        keepLearningHistory(loaded);
+        show(loaded);
+      });
     };
-    load();
-    window.addEventListener(QUIZ_RECORDS_DELETED_EVENT, load);
+    const reloadAfterDeletion = () => {
+      forgetLearningHistory();
+      load();
+    };
+    const cached = cachedLearningHistory();
+    if (cached === null) load();
+    else show(cached);
+    window.addEventListener(QUIZ_RECORDS_DELETED_EVENT, reloadAfterDeletion);
     return () => {
       latestLoad = -1;
-      window.removeEventListener(QUIZ_RECORDS_DELETED_EVENT, load);
+      window.removeEventListener(QUIZ_RECORDS_DELETED_EVENT, reloadAfterDeletion);
     };
   }, []);
 
@@ -47,11 +61,12 @@ export default function HeaderLearningProgress() {
   return (
     <div className={styles.headerProgress} data-learning-progress="">
       <button type="button" className={styles.progressButton} aria-label="공부 기록 열기" aria-haspopup="dialog"
+              aria-describedby={currentPath ? progressTextId : undefined}
               onClick={(event) => open("record", event.currentTarget)}>
         <HistoryBarChart bars={historyBars(history, HEADER_BAR_DAYS)} label="최근 30일의 공부량"
                          maxHeightPixels={16} className={styles.headerChart} />
         {currentPath ? (
-          <span className={styles.progressText}>
+          <span id={progressTextId} className={styles.progressText}>
             <span className={styles.pathName}>{currentPath.name} </span>
             {`${currentPath.topics_completed}/${currentPath.topics_total}`}
           </span>

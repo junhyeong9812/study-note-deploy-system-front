@@ -1,6 +1,7 @@
 /** 학습 경로(로드맵) — backend `GET /api/learning/paths` · `GET /api/learning/path?id=` 의 답과 그 답에서 화면이 고르는 것.
  *  진행(끝냄 · 다음 주제)은 backend 가 퀴즈 기록에서 계산한다 — 화면은 받은 값을 그대로 보이고 스스로 정하지 않는다. */
 import { backendGet, type BackendGetOptions } from "@/shared/api/backend";
+import { isLearningPathData, isLearningPathsData } from "@/features/learning/lib/learningShapes";
 
 export type LearningProgress = "none" | "loaded" | "unavailable";
 export interface LearningTopicRef { topic: string; name: string }
@@ -29,19 +30,6 @@ export interface LearningPathData {
 
 /** 없어도 되는 화면 조각(홈의 카드 · cs 주제의 경로 줄)이 경로 조회를 기다리는 한도 — 넘으면 조각 없이 화면을 낸다 */
 export const LEARNING_GLANCE_TIMEOUT_MS = 1_500;
-
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
-
-/** 받은 답의 꼴 — 묶음마다 paths 배열(원소는 객체)이 있어야 한다. 꼴이 틀린 답은 그리지 않는다 */
-function isLearningPathsData(data: unknown): data is LearningPathsData {
-  return isObject(data) && Array.isArray(data.groups) &&
-    data.groups.every((group) => isObject(group) && Array.isArray(group.paths) && group.paths.every(isObject));
-}
-
-/** 받은 답의 꼴 — topics 배열의 원소가 모두 객체여야 한다 */
-function isLearningPathData(data: unknown): data is LearningPathData {
-  return isObject(data) && Array.isArray(data.topics) && data.topics.every(isObject);
-}
 
 /** 경로 전체 — `options.cookie`(방문자 쿠키)가 있으면 싣는다. 실패 · 꼴이 틀린 답은 null(부르는 쪽은 경로 없이 선다) */
 export async function loadLearningPaths(requestId: string, options: BackendGetOptions = {}): Promise<LearningPathsData | null> {
