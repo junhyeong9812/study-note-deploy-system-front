@@ -3,7 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { renderToString } from "react-dom/server";
+import type { ReactNode } from "react";
 import {
   callsTo, envelope, learningPathReply, learningPathsData, rejection, stubSiteFetch, type SiteCall, type SiteReply,
 } from "@/shared/api/fakeLearningBackend.testing";
@@ -125,7 +125,10 @@ async function openModal() {
 }
 
 describe("머리띠의 진행 단추 — 조회", () => {
-  it("서버 렌더(HTML)에는 진행 단추 · 사용자 표시가 없고 기록을 부르지 않는다", () => {
+  it("서버 렌더(HTML)에는 진행 단추 · 사용자 표시가 없고 기록을 부르지 않는다", async () => {
+    // @types/react-dom 이 없다 — 쓰는 함수 하나의 꼴만 적는다
+    const serverModule = "react-dom/server";
+    const { renderToString } = (await import(/* @vite-ignore */ serverModule)) as { renderToString: (node: ReactNode) => string };
     const html = renderToString(<Header />);
     expect(callsTo(calls, HISTORY_PATHNAME)).toHaveLength(0);
     expect(html).not.toContain(PROGRESS_BUTTON_NAME);
