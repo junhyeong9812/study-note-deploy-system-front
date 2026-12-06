@@ -60,5 +60,33 @@
 - `Header` 를 `render(<Header />)` 로 그린다(`next/navigation` · `matchMedia` 흉내). 서버 렌더는 `renderToString(<Header />)`. 가짜는 `stubSiteFetch`(경로 이름마다의 답) — history 의 data 는 테스트 파일 안의 `historyData()`.
 - 시계: `vi.useFakeTimers({ toFake: ["Date"] })` 로 브라우저의 날을 2026-12-09 에 두고 답의 `today` 는 2026-12-06 — 막대는 답의 `today` 를 따라야 통과한다.
 
+## 조각 2 (T4) — 세 갈래의 로드맵 · 경로 줄의 일반화 · "다 읽음" · 읽음의 중계와 수
+
+정본: 같은 명세 끝의 "조각 2 의 계약"(T3 의 응답 꼴 — 묶음의 `section` · 주제의 `kind` · 날의 `read` · `POST /api/learning/reading` · `reading_marks`)과 "조각 2 — 설계 선검증의 반영"(뒤의 절이 우선 — 상태 넷 `completed` · `in_progress` · `not_started` · `no_quiz` · 종류 둘 `quiz` · `reading` · 배포는 backend 먼저).
+
+### 지키는 계약
+- **중계** `POST /api/learning/reading`(`src/app/api/learning/reading/route.ts`): 퀴즈의 답 중계와 같은 관례 — POST 하나 · 본문과 `content-type` 그대로 · `cookie` · 들어온 추적의 ID · `X-Caller-Service: front` 만 · backend 의 `Set-Cookie` 그대로(첫 "읽음"에 방문자가 만들어진다) · 상태 코드와 봉투 그대로(404 `not_found` · 409 `quiz_topic` · 422 `invalid_request` · 429 · 503) · 모든 응답에 `cache-control: private, no-store` · 닿지 못하면 503 `backend_unreachable`.
+- **쪽 `/learn`**: 갈래마다 `section`(접근 이름 = 갈래의 제목) — `cs` "CS 커리큘럼" · `history` "변천사" · `playground` "Playground"(답의 묶음 차례 · 같은 갈래의 묶음은 한 갈래 제목 아래 · 갈래마다 하나). 그 안에 묶음의 제목(답의 `title` — 제목 요소 · 갈래에 묶음이 하나이고 제목이 갈래의 제목과 같으면 다시 그리지 않는다)과 경로 카드(조각 1 의 꼴 그대로). "필요할 때 당겨 읽는 도구 트랙"은 `section === "cs"` 이고 `parallel` 인 묶음에만. `section` 이 없는 답(옛 backend)은 모두 `cs`.
+- **쪽 `/learn/<경로 id>`**: `kind === "reading"` 이면 `completed` "읽음" · `not_started` "읽기 전" / `kind === "quiz"`(또는 없음)이면 조각 1 의 글자 그대로.
+- **경로 줄의 일반화**: 주제 경로의 앞 두 마디가 경로 id(`cs/<영역>` · `history/<주제>` · `playground/<갈래>`). history 의 편 화면(단일 글의 분할 리더)과 playground 의 주제 화면에 조각 1 과 같은 `nav`("학습 경로"). 서버의 조회는 쿠키 없이 · 조회 실패 · 경로 밖이면 없다.
+- **"다 읽음"**(history 의 편 — 경로의 `reading` 주제일 때만): 분할 리더의 왼쪽(처음) 창의 글 끝에 `button`(이름 "다 읽음" · `aria-pressed`). 처음 상태는 **브라우저가** 부른 `/api/learning/path?id=<경로 id>` 의 그 주제의 `state`(서버 렌더는 눌리지 않은 모습). 누르면 `POST /api/learning/reading` 본문 `{"topic","read":true}`(`content-type: application/json`) → 200 이면 `aria-pressed="true"` 와 링크 "다음 편: <이름>"(→ `/wiki/<다음 주제>` — 마지막 편이면 "경로를 다 읽었습니다"와 링크 "경로 보기"). 다시 누르면 `read:false`. 요청하는 동안 `disabled`. 실패(4xx · 5xx · 닿지 못함)면 상태를 되돌리고 `role="status"` "기록하지 못했습니다. 다시 눌러 주세요." · 429 면 "잠시 뒤 다시 눌러 주세요." 저장하면(200) 머리띠가 `/api/learning/history` 를 다시 부른다. 오른쪽 창 · 퀴즈 주제(cs · playground)의 화면 · 경로 조회 실패 · 경로의 목록에 없는 글에는 없다.
+- **머리띠**: 막대의 높이 = 그날의 `answered + read`(`read` 가 없으면 0). 모달의 기록 탭 줄에 읽음이 있으면 "읽음 N편"("1문제 · 1 맞음 · 읽음 3편" · 시도 0 이면 "읽음 2편" — "0문제"를 쓰지 않는다). "끝냄: …" 줄은 그대로.
+- **푸터의 "내 기록 지우기"**: 수를 묻는 답의 `reading_marks` 를 확인 문구에 — "퀴즈 기록 3개와 읽음 기록 2개를 지웁니다." · 0 인 쪽은 뺀다 · 시도 0 이고 읽음만 있어도 확인으로 간다. `reading_marks` 가 없는 답은 지금과 같다.
+- **꼴**: 더해진 칸(`section` · `kind` · `read` · `reading_marks`)이 있어도 지금의 검증이 답을 버리지 않는다(배포의 차례 — 잠금). `kind` 가 있으면 `quiz` | `reading` 만 · `read` 가 있으면 0 이상의 정수.
+
+### 테스트
+| 파일 | 지키는 것 | 기능 전 |
+|---|---|---|
+| `src/app/api/learning/readingRoute.test.ts` | 중계의 경로 · 본문 · 머리글 · Set-Cookie · 봉투 · no-store · 503 · POST 하나 | 빨강(route 없음 — 파일 전체 13) |
+| `src/features/learning/lib/learningShapesReading.test.ts` | 더해진 칸의 잠금 · `kind` · `read` 의 꼴 | 빨강 8 · 초록 6(잠금 4 · 받는 값 2) |
+| `src/app/learn/learnSections.test.tsx` | `/learn` 의 갈래 · 묶음 제목 · 도구 트랙 문구 · 옛 답 | 빨강 5 · 초록 3(잠금 1 · 지금도 맞는 것 2) |
+| `src/app/learn/[...path]/learnReadingPath.test.tsx` | 경로 쪽의 "읽음" · "읽기 전" · 퀴즈 주제는 그대로 | 빨강 2 · 초록 3 |
+| `src/app/wiki/[...slug]/readingTopicPage.test.tsx` | history · playground 의 경로 줄 · "다 읽음"(자리 · 처음 상태 · 누르기 · 실패 · 머리띠 다시 부름) | 빨강 21 · 초록 3(없어야 하는 때) |
+| `src/shared/ui/HeaderLearningReading.test.tsx` | 막대 높이 · 모달의 "읽음 N편" | 빨강 6 · 초록 4(잠금 · 옛 답) |
+| `src/shared/ui/SiteFooterReading.test.tsx` | 확인 문구의 읽음 기록 · 읽음만 있어도 지우기 | 빨강 3 · 초록 4(잠금 · 옛 답) |
+
+- wiki 쪽의 가짜는 `fakeFrontRoutes`(메서드 · 본문을 적는다) 하나로 서버의 호출(`BACKEND_URL` 출처)과 브라우저의 호출(`TEST_FRONT_ORIGIN` 출처)을 함께 받고 **출처로 가른다** — 서버의 경로 조회는 방문자의 상태가 없는 답(`not_started`), 브라우저의 조회는 그 방문자의 답. "처음 상태는 브라우저의 답"을 이 차이로 본다.
+- 쪽은 `render(await WikiPage({ params }))` · `next/headers` 흉내(조각 1 과 같다). 왼쪽 창 · 오른쪽 창은 DOM 의 차례로 본다(왼쪽 글의 마지막 링크 → 단추 → 오른쪽 글의 제목).
+
 ## 돌리는 법
 `docker build --target test -t learning-path-test:f .` (안에서 `npm test` = `vitest run`).
