@@ -41,20 +41,58 @@ function PathCard({ path }: { path: LearningPathSummary }) {
   );
 }
 
-function GroupSection({ group }: { group: LearningGroup }) {
-  const headingId = `learning-group-${group.id}`;
+/** 갈래의 제목 — 모르는 갈래는 그 이름 그대로 */
+const SECTION_TITLES: Record<string, string> = { cs: "CS 커리큘럼", history: "변천사", playground: "Playground" };
+
+/** 묶음의 몸 — 도구 트랙의 문구(cs 갈래의 병행 묶음 — Part 0 — 에만)와 경로 카드 */
+function GroupBody({ group, section }: { group: LearningGroup; section: string }) {
   return (
-    <section aria-labelledby={headingId} className={styles.group}>
-      <h2 id={headingId} className={styles.groupTitle}>{group.title}</h2>
-      {group.parallel && <p className={styles.groupHint}>필요할 때 당겨 읽는 도구 트랙</p>}
+    <>
+      {group.parallel && section === "cs" && <p className={styles.groupHint}>필요할 때 당겨 읽는 도구 트랙</p>}
       <ul className={styles.cards}>
         {group.paths.map((path) => <PathCard key={path.id} path={path} />)}
       </ul>
+    </>
+  );
+}
+
+/** 묶음(Part) — 제목과 몸 */
+function GroupSection({ group, section }: { group: LearningGroup; section: string }) {
+  const headingId = `learning-group-${group.id}`;
+  return (
+    <section aria-labelledby={headingId} className={styles.group}>
+      <h3 id={headingId} className={styles.groupTitle}>{group.title}</h3>
+      <GroupBody group={group} section={section} />
     </section>
   );
 }
 
-/** `/learn` — 맨 위 이어서 공부(기록이 없으면 처음부터 시작) · 진행의 안내 · 묶음(Part)마다 경로의 카드. `data` 가 null 이면 불러오지 못한 것 */
+/** 갈래(cs · history · playground) — 제목 아래 그 갈래의 묶음. 묶음이 하나이고 제목이 갈래의 제목과 같으면 묶음의 제목은 다시 그리지 않는다 */
+function SectionBlock({ section, groups }: { section: string; groups: LearningGroup[] }) {
+  const headingId = `learning-section-${section}`;
+  const title = SECTION_TITLES[section] ?? section;
+  const onlyGroup = groups.length === 1 && groups[0].title === title ? groups[0] : null;
+  return (
+    <section aria-labelledby={headingId} className={styles.section}>
+      <h2 id={headingId} className={styles.sectionTitle}>{title}</h2>
+      {onlyGroup
+        ? <GroupBody group={onlyGroup} section={section} />
+        : groups.map((group) => <GroupSection key={group.id} group={group} section={section} />)}
+    </section>
+  );
+}
+
+/** 답의 묶음 차례대로 갈래를 나눈다 — 처음 나온 차례가 갈래의 차례 · `section` 이 없는 묶음(옛 backend)은 cs */
+function groupsBySection(groups: LearningGroup[]): { section: string; groups: LearningGroup[] }[] {
+  const sections = new Map<string, LearningGroup[]>();
+  for (const group of groups) {
+    const section = group.section ?? "cs";
+    sections.set(section, [...(sections.get(section) ?? []), group]);
+  }
+  return [...sections].map(([section, sectionGroups]) => ({ section, groups: sectionGroups }));
+}
+
+/** `/learn` — 맨 위 이어서 공부(기록이 없으면 처음부터 시작) · 진행의 안내 · 갈래마다 묶음(Part)과 경로의 카드. `data` 가 null 이면 불러오지 못한 것 */
 export default function LearningPathsView({ data }: { data: LearningPathsData | null }) {
   // 기록을 읽지 못했으면(unavailable) 어디서 이어 갈지 모른다 — 시작 링크를 내지 않는다(startingLink 가 null)
   const start = data ? startingLink(data) : null;
@@ -71,7 +109,9 @@ export default function LearningPathsView({ data }: { data: LearningPathsData | 
               <p><Link href={`/wiki/${start.topic.topic}`} className={styles.start}>{start.text}</Link></p>
             )}
             <ProgressNotice progress={data.progress} />
-            {data.groups.map((group) => <GroupSection key={group.id} group={group} />)}
+            {groupsBySection(data.groups).map(({ section, groups }) => (
+              <SectionBlock key={section} section={section} groups={groups} />
+            ))}
           </>
         )}
       </main>

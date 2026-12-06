@@ -2,7 +2,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import Link from "next/link";
 import {
-  HISTORY_DAYS, dayLabel, historyBars, loadBrowserLearningPath, loadBrowserLearningPaths, type LearningHistoryData,
+  HISTORY_DAYS, dayLabel, dayRecordText, historyBars, loadBrowserLearningPath, loadBrowserLearningPaths, type LearningHistoryData,
 } from "@/features/learning/lib/learningHistory";
 import type { LearningPathsData, LearningTopic, LearningTopicState } from "@/features/learning/lib/learningPaths";
 import HistoryBarChart from "./HistoryBarChart";
@@ -128,7 +128,7 @@ function RecordTab({ history }: { history: LearningHistoryData }) {
             <li key={day.date} className={styles.day}>
               <div className={styles.dayHead}>
                 <span className={styles.dayDate}>{dayLabel(day.date)}</span>
-                <span>{`${day.answered}문제 · ${day.correct} 맞음`}</span>
+                <span>{dayRecordText(day.answered, day.read ?? 0, day.correct)}</span>
               </div>
               <ul className={styles.dayTopics}>
                 {day.topics.map((topic) => (

@@ -1,4 +1,4 @@
-/* 학습 경로 — `/learn` · `/learn/<경로>` · 홈의 이어서 공부 카드 · cs 주제 화면의 경로 줄. 색은 기존 토큰만(다크 모드는 토큰이 바꾼다). */
+/* 학습 경로 — `/learn` · `/learn/<경로>` · 홈의 이어서 공부 카드 · 주제 화면의 경로 줄 · 읽을 글의 "다 읽음". 색은 기존 토큰만(다크 모드는 토큰이 바꾼다). */
 .page { max-width: 1200px; margin: 0 auto; padding: var(--space-8) var(--space-6); }
 .title { font-size: var(--text-xl); margin-bottom: var(--space-4); }
 .quiet { color: var(--muted); font-size: var(--text-sm); }
@@ -10,6 +10,13 @@
   display: inline-block; margin-bottom: var(--space-6); padding: var(--space-2) var(--space-4);
   border: 1px solid var(--accent); border-radius: var(--radius-md); background: var(--accent-bg);
   font-weight: 600; overflow-wrap: anywhere;
+}
+
+/* 갈래(CS 커리큘럼 · 변천사 · Playground) — 묶음 제목보다 한 단계 큰 제목 · 위 여백 · 아래 얇은 선 */
+.section + .section { margin-top: var(--space-8); }
+.sectionTitle {
+  font-size: var(--text-xl); margin-top: var(--space-6); margin-bottom: var(--space-4);
+  padding-bottom: var(--space-2); border-bottom: 1px solid var(--line);
 }
 
 /* 묶음(Part) — 제목과 카드 격자(넓은 화면 3열 · <1200 2열 · <720 1열) */
@@ -55,12 +62,31 @@
 .homeCard a:first-child { font-weight: 600; overflow-wrap: anywhere; }
 .homeCard a:last-child { font-size: var(--text-sm); white-space: nowrap; }
 
-/* cs 주제 화면의 경로 줄 */
+/* 주제 화면의 경로 줄(cs · playground 의 주제 · history 의 편) */
 .topicLine {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-4);
   color: var(--muted); font-size: var(--text-sm);
 }
 .topicLine a { overflow-wrap: anywhere; }
+/* 분할 리더의 왼쪽 창 — 머리 줄 아래 · 글 위 */
+.paneTopicLine { max-width: var(--reading-width); margin-bottom: var(--space-4); }
+
+/* 읽을 글의 끝 — 왼쪽에 "다 읽음" 단추(눌리지 않음: 테두리만 · 눌림: accent 배경) · 오른쪽에 다음 편 링크 · 좁으면 줄바꿈 */
+.readingMark {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-8); padding-top: var(--space-4); border-top: 1px solid var(--line);
+}
+.readingButton {
+  border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--bg); color: var(--accent);
+  padding: var(--space-1) var(--space-4); font-size: var(--text-sm); font-weight: 600; line-height: 1.6; cursor: pointer;
+}
+.readingButton[aria-pressed="true"] { background: var(--accent); color: var(--bg); }
+.readingButton:disabled { cursor: default; opacity: 0.7; }
+.readingMark a { font-size: var(--text-sm); overflow-wrap: anywhere; }
+.readingDone { color: var(--muted); font-size: var(--text-sm); }
+.readingNotice { flex-basis: 100%; color: var(--muted); font-size: var(--text-sm); }
+/* 안내가 없을 때는 자리를 차지하지 않는다 — 알림 영역(role=status)은 그대로 남겨 읽어 주게 한다 */
+.readingNotice:empty { flex-basis: 0; }
 
 @media (max-width: 1199px) {
   .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -8,6 +8,7 @@ const VISITOR_LABEL_MAX_LENGTH = 32;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const PROGRESS_VALUES: readonly unknown[] = ["none", "loaded", "unavailable"];
 const TOPIC_STATES: readonly unknown[] = ["completed", "in_progress", "not_started", "no_quiz"];
+const TOPIC_KINDS: readonly unknown[] = ["quiz", "reading"];
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 const isCount = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0;
@@ -29,18 +30,22 @@ export function isLearningPathsData(data: unknown): data is LearningPathsData {
     isListOf(data.groups, (group) => isObject(group) && isText(group.id) && isText(group.title) && isListOf(group.paths, isPathSummary));
 }
 
+/** 더해진 칸은 없어도 받는다(옛 backend) — 있으면 꼴을 본다 */
+const isAbsentOr = (value: unknown, isExpected: (present: unknown) => boolean): boolean => value === undefined || isExpected(value);
+
 function isPathTopic(value: unknown): boolean {
-  return isTopicRef(value) && TOPIC_STATES.includes((value as Record<string, unknown>).state);
+  return isTopicRef(value) && TOPIC_STATES.includes((value as Record<string, unknown>).state) &&
+    isAbsentOr((value as Record<string, unknown>).kind, (kind) => TOPIC_KINDS.includes(kind));
 }
 
-/** `GET /api/learning/path?id=` 의 data — 주제마다 topic · name · state */
+/** `GET /api/learning/path?id=` 의 data — 주제마다 topic · name · state(· kind 는 quiz | reading) */
 export function isLearningPathData(data: unknown): data is LearningPathData {
   return isObject(data) && isText(data.id) && isText(data.name) && isListOf(data.topics, isPathTopic);
 }
 
 function isHistoryDay(value: unknown): boolean {
   return isObject(value) && isText(value.date) && DATE_PATTERN.test(value.date) &&
-    isCount(value.answered) && isCount(value.correct) &&
+    isCount(value.answered) && isCount(value.correct) && isAbsentOr(value.read, isCount) &&
     isListOf(value.topics, (topic) => isTopicRef(topic) && isCount((topic as Record<string, unknown>).answered) &&
       isCount((topic as Record<string, unknown>).correct)) &&
     isListOf(value.completed, isTopicRef);
