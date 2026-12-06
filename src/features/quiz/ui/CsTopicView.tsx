@@ -7,7 +7,6 @@ import QuizChatTabs from "@/features/wiki/ui/QuizChatTabs";
 import { useLayout } from "@/features/layout/ui/LayoutContext";
 import DocHistory from "@/features/history/ui/DocHistory";
 import { readSummaryOpen, saveSummaryOpen } from "@/features/quiz/lib/summaryFold";
-import { QUIZ_RECORDS_DELETED_EVENT } from "@/shared/ui/SiteFooter";
 import { QuizRecordContext } from "./QuizRecordContext";
 import styles from "./CsTopicView.module.css";
 
@@ -97,14 +96,9 @@ export default function CsTopicView({ title, summary, quiz, chatDocPath, practic
   }, [closePane]);
 
   // 퀴즈가 이 주제의 기록이 있다고 알렸다 — 알린 때의 질문 칸 글을 쥔다(다른 주제로 옮기면 맞지 않아 지금 글자로 돌아간다).
-  // 기록을 지우면 놓는다. 질문 칸은 이것으로 안내 글자만 바꾼다 — 진행을 싣는 것은 backend 다(방문자 쿠키가 있을 때만)
+  // 없다고 알리면(기록을 지움 · 주제가 바뀜) 놓는다. 질문 칸은 이것으로 안내 글자만 바꾼다 — 진행을 싣는 것은 backend 다(방문자 쿠키가 있을 때만)
   const [quizRecordDocPath, setQuizRecordDocPath] = useState<string | null>(null);
-  const reportQuizRecord = useCallback(() => setQuizRecordDocPath(chatDocPath), [chatDocPath]);
-  useEffect(() => {
-    const forget = () => setQuizRecordDocPath(null);
-    window.addEventListener(QUIZ_RECORDS_DELETED_EVENT, forget);
-    return () => window.removeEventListener(QUIZ_RECORDS_DELETED_EVENT, forget);
-  }, []);
+  const reportQuizRecord = useCallback((hasQuizRecord: boolean) => setQuizRecordDocPath(hasQuizRecord ? chatDocPath : null), [chatDocPath]);
 
   const toggleSummary = () => {
     const next = !summaryOpen;

@@ -10,6 +10,8 @@ export async function POST(request: NextRequest): Promise<Response> {
   try {
     return await relayStreamToBackend(request, "/api/quiz/opinions");
   } catch (error) {
+    // 브라우저가 먼저 끊어 생긴 거절은 닿지 못한 것이 아니다 — 응답은 어차피 가지 않는다
+    if (request.signal.aborted) return relayRejection(503, "backend_unreachable");
     await log(incomingRequestId(request.headers), `backend unreachable /api/quiz/opinions: ${String(error).slice(0, 120)}`, "error");
     return relayRejection(503, "backend_unreachable");
   }

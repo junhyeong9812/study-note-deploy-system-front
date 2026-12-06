@@ -8,6 +8,7 @@ import {
 } from "@/features/quiz/lib/quizFlow";
 import QuizOpinion from "./QuizOpinion";
 import { useQuizRecordReport } from "./QuizRecordContext";
+import { QUIZ_RECORDS_DELETED_EVENT } from "@/shared/ui/SiteFooter";
 import styles from "./QuizPanel.module.css";
 
 /** 퀴즈 화면의 props — 주제 값(`quizTopicOf(node)`) 하나. 정답 글을 받는 칸은 없다. */
@@ -101,12 +102,21 @@ export default function QuizPanel({ topic }: QuizPanelProps) {
 
   const correctAnswer = state.answerResult?.correctAnswer ?? null;
 
-  // 이 주제의 기록이 있으면 주제 화면에 알린다(질문 칸의 안내 글자) — 주제가 바뀐 직후 앞 주제의 상태로는 알리지 않는다
+  // 이 주제의 기록이 있는지 주제 화면에 알린다(질문 칸의 안내 글자) — 주제가 바뀐 직후 앞 주제의 상태로는 알리지 않는다.
+  // 기록을 지우면(푸터) 받아 둔 질문 목록의 "답함"과 그때 보던 답은 더 기록이 아니다 — 지운 뒤에 낸 답부터 다시 센다
   const reportQuizRecord = useQuizRecordReport();
-  const hasQuizRecord = state.topic === topic
-    && (state.answerResult?.saved === true || state.questions.some((question) => question.status?.answered === true));
+  const [recordsDeleted, setRecordsDeleted] = useState<{ topic: string; attemptId: string | null } | null>(null);
   useEffect(() => {
-    if (hasQuizRecord) reportQuizRecord?.();
+    const forget = () => setRecordsDeleted({ topic: stateRef.current.topic, attemptId: stateRef.current.attemptId });
+    window.addEventListener(QUIZ_RECORDS_DELETED_EVENT, forget);
+    return () => window.removeEventListener(QUIZ_RECORDS_DELETED_EVENT, forget);
+  }, []);
+  const deletedHere = recordsDeleted !== null && recordsDeleted.topic === state.topic;
+  const savedHere = state.answerResult?.saved === true && !(deletedHere && recordsDeleted.attemptId === state.attemptId);
+  const answeredBefore = !deletedHere && state.questions.some((question) => question.status?.answered === true);
+  const hasQuizRecord = state.topic === topic && (savedHere || answeredBefore);
+  useEffect(() => {
+    reportQuizRecord?.(hasQuizRecord);
   }, [hasQuizRecord, reportQuizRecord]);
 
   useEffect(() => {
