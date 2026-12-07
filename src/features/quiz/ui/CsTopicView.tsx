@@ -6,6 +6,8 @@ import { usePaneDocs, PaneDocHead, PaneDocBody } from "@/features/wiki/ui/PaneDo
 import QuizChatTabs from "@/features/wiki/ui/QuizChatTabs";
 import { useLayout } from "@/features/layout/ui/LayoutContext";
 import DocHistory from "@/features/history/ui/DocHistory";
+import type { SummarySection } from "@/features/quiz/lib/summarySections";
+import SectionedSummary, { type ChatTargetSection } from "./SectionedSummary";
 import { readSummaryOpen, saveSummaryOpen } from "@/features/quiz/lib/summaryFold";
 import { QuizRecordContext } from "./QuizRecordContext";
 import styles from "./CsTopicView.module.css";
@@ -14,6 +16,7 @@ import styles from "./CsTopicView.module.css";
 export interface CsTopicViewProps {
   title: string;                                           // 주제 이름(제목)
   summary: { path: string; markdown: string } | null;      // 정리 문서 — 없으면 "아직 작성 전"
+  sections?: SummarySection[] | null;                      // 정리 문서의 절 — 있으면 절마다(목차 · "이 절에 질문"), 없으면 한 덩어리
   quiz: ReactNode;                                         // 퀴즈의 영역에 그릴 것(04c 의 퀴즈 컴포넌트)
   chatDocPath: string | null;                              // 질문 칸(채팅)의 대상 문서 — 정리 문서
   practice?: ReactNode;                                    // 실습 영역(문제 목록) — 영역은 그리는 쪽이 스스로 만든다(문제가 없으면 아무것도)
@@ -29,7 +32,7 @@ function browserStorage(): Storage | null {
  *  큰 화면은 정리 글 | 오른쪽 열(위 퀴즈 · 실습 · 아래 질문 칸), 좁은 화면은 세로 한 줄(CsTopicView.module.css).
  *  정리 글의 내부 링크는 오른쪽 열 자리에 B 창(글 + 질문 · 채팅 탭)으로 연다 — 그동안 원래 칸은 숨겨 살려 두고(쓰던 퀴즈 답이 남는다),
  *  창을 닫으면(✕ · Esc) 돌아온다. 창은 하나 — 창 안의 링크는 그 창의 글을 바꾼다. */
-export default function CsTopicView({ title, summary, quiz, chatDocPath, practice, pathLine }: CsTopicViewProps) {
+export default function CsTopicView({ title, summary, sections, quiz, chatDocPath, practice, pathLine }: CsTopicViewProps) {
   const summaryId = useId();
   // 서버 HTML · 첫 하이드레이션은 펼침 — 저장된 접힘은 마운트 뒤에 읽는다
   // 단순화: 접어 둔 채 새로 고치면 첫 순간 펼친 글이 보였다가 접힌다(트리 · 채팅의 열림과 같은 한계) — 깜빡임이 거슬리면 쿠키로 서버에 알린다
@@ -100,6 +103,21 @@ export default function CsTopicView({ title, summary, quiz, chatDocPath, practic
   const [quizRecordDocPath, setQuizRecordDocPath] = useState<string | null>(null);
   const reportQuizRecord = useCallback((hasQuizRecord: boolean) => setQuizRecordDocPath(hasQuizRecord ? chatDocPath : null), [chatDocPath]);
 
+  // 채팅의 대상 절("이 절에 질문") — 질문 칸이 요청에 `section_id` 를 싣는다. 다른 글(주제)로 옮기면 놓는다(그린 동안에 맞춰 — 옛 대상이 한 순간도 남지 않게)
+  const [chatTargetSection, setChatTargetSection] = useState<ChatTargetSection | null>(null);
+  const [chatTargetDocPath, setChatTargetDocPath] = useState(chatDocPath);
+  if (chatTargetDocPath !== chatDocPath) {
+    setChatTargetDocPath(chatDocPath);
+    setChatTargetSection(null);
+  }
+  // B 창이 열려 있으면 닫고 원래 질문 칸으로 — 닫을 때 연 링크로 포커스를 돌려주지 않는다(질문 칸의 입력 칸이 받는다)
+  const askSection = useCallback((section: ChatTargetSection) => {
+    openerLinkIndexRef.current = -1;
+    closePane();
+    setChatTargetSection(section);
+  }, [closePane]);
+  const clearChatTarget = useCallback(() => setChatTargetSection(null), []);
+
   const toggleSummary = () => {
     const next = !summaryOpen;
     setSummaryOpen(next);
@@ -123,7 +141,9 @@ export default function CsTopicView({ title, summary, quiz, chatDocPath, practic
                  const link = (event.target as Element).closest("a");
                  clickedSummaryLinkIndexRef.current = link ? Array.from(event.currentTarget.querySelectorAll("a")).indexOf(link) : -1;
                }}>
-        {summary
+        {summary && sections
+          ? <SectionedSummary sections={sections} docPath={summary.path} onOpenDoc={openPaneFromSummary} onAskSection={askSection} />
+          : summary
           ? <ClientMarkdown markdown={summary.markdown || "*아직 작성 전*"} docPath={summary.path} onOpenDoc={openPaneFromSummary} />
           : <p className={styles.empty}>아직 작성 전 — push하면 이곳에 나타난다.</p>}
       </section>
@@ -135,7 +155,8 @@ export default function CsTopicView({ title, summary, quiz, chatDocPath, practic
         {practice}
         <section aria-label="문서에게 질문" className={styles.chat}>
           {chatDocPath
-            ? <ChatPanel docPath={chatDocPath} fillContainer knowsProgress={quizRecordDocPath === chatDocPath} />
+            ? <ChatPanel docPath={chatDocPath} fillContainer knowsProgress={quizRecordDocPath === chatDocPath}
+                         targetSection={chatTargetSection} onClearTargetSection={clearChatTarget} />
             : <p className={styles.empty}>정리 문서가 없어 질문할 수 없습니다.</p>}
         </section>
       </div>

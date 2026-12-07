@@ -7,7 +7,7 @@ import { HISTORY_TREE, SUMMARY_PATH, summaryHistory } from "@/features/history/l
  * ⑬ T2 — front 의 route 핸들러가 backend · alert · master 를 부를 때 들어온 추적의 ID 를 싣는다(통신 규약 §1.2 · §1.4 #1~#4).
  * 고정하는 계약:
  * - 요청의 `X-Request-Id`(대소문자 무관)가 `^[A-Za-z0-9_-]{1,64}$` 이면 그 값을, 아니면 새 값(`req-<16진 12자>`)을 나가는 호출의 `X-Request-Id` 로.
- *   경로: doc · suggest · chat · chat/history · chat/escalate · owner · 퀴즈(공용 중계) · deploy · deploy/<id> · sync · ops/alert-events · ops/alert-health ·
+ *   경로: doc · doc/sections · suggest · chat · chat/history · chat/escalate · owner · 퀴즈(공용 중계) · deploy · deploy/<id> · sync · ops/alert-events · ops/alert-health ·
  *   history/doc(글의 변경 이력 — backend 를 두 번 부른다: 트리 + 이력. **두 호출 모두 같은 값**).
  * - 중계(deploy · sync): 본문을 **바이트 그대로** 넘긴다. 본문의 `request_id`(일의 ID)를 머리글로 올리지 않는다.
  *   로그 한 줄 `log(<추적 ID>, "deploy relay job=<본문 request_id> -> <상태>")`(sync 는 `sync relay job=…`) —
@@ -52,6 +52,7 @@ interface RouteCase {
 }
 const ROUTES: RouteCase[] = [
   { label: "문서 원문", module: "./doc/route", method: "GET", url: "/api/doc?path=cs/a.md", upstream: TEST_BACKEND_URL },
+  { label: "정리 글의 절", module: "./doc/sections/route", method: "GET", url: "/api/doc/sections?path=cs/a.md", upstream: TEST_BACKEND_URL },
   { label: "검색어 제안", module: "./suggest/route", method: "GET", url: "/api/suggest?q=abc", upstream: TEST_BACKEND_URL },
   { label: "채팅", module: "./chat/route", method: "POST", url: "/api/chat", body: VALID_BODY, upstream: TEST_BACKEND_URL },
   { label: "채팅 이력", module: "./chat/history/route", method: "GET", url: "/api/chat/history?doc_path=cs/a.md", upstream: TEST_BACKEND_URL },

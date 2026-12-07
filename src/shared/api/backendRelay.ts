@@ -59,6 +59,19 @@ async function readRequestBody(body: ReadableStream<Uint8Array>, signal: AbortSi
 }
 
 /**
+ * 글 하나를 묻는 backend 의 고정 경로 `backendPath` 를 `?path=<path>` 로 GET — 문서 원문(`/api/doc`) · 정리 글의 절(`/api/doc/sections`) 중계가 함께 쓴다.
+ * `path` 하나만 옮긴다(`at` 등 다른 질의는 옮기지 않는다 — 옛 판은 서버가 그리는 옛 판 보기만 연다). 머리글은 추적의 ID 와 `X-Caller-Service: front` 뿐(쿠키 없음).
+ * 답의 상태 · 본문(JSON) 그대로. 닿지 못하거나 본문이 JSON 이 아니면 던진다 — 부르는 쪽이 503 `backend_unreachable` 로 답한다.
+ */
+export async function fetchAnswerByPath(backendPath: string, path: string, requestId: string) {
+  const response = await fetch(
+    `${BACKEND_URL}${backendPath}?path=${encodeURIComponent(path)}`,
+    { headers: { "X-Request-Id": requestId, [CALLER_SERVICE_HEADER]: CALLER_SERVICE }, signal: AbortSignal.timeout(BACKEND_TIMEOUT_MS) },
+  );
+  return { status: response.status, body: await response.json() };
+}
+
+/**
  * 요청을 backend 의 고정 경로 `backendPath` 로 옮긴다 — 메서드 · 질의 문자열 · 본문은 그대로,
  * 헤더는 `cookie` · `content-type` 과 `X-Request-Id`(들어온 추적의 ID — 꼴이 틀리면 새 값) · `X-Caller-Service: front` 만. 응답의 상태 코드 · 본문(봉투)과 Set-Cookie(하나씩)를 그대로 돌려준다.
  * 모든 응답에 `Cache-Control: private, no-store`(backend 가 준 값은 버린다).

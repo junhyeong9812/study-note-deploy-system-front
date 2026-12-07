@@ -47,9 +47,12 @@ function escalateMessage(body: { success?: unknown; data?: { answer?: unknown; t
  *  주인 여부는 그려진 뒤 front 의 `/api/owner` 로 묻는다(판정은 backend) — 답을 받기 전 · 실패하면 주인이 아니다. 브라우저에 쥐어 두지 않는다.
  *  fillContainer: 높이를 부모 칸이 정한다(cs 주제 화면의 질문 칸) — 없으면 지금처럼 화면 높이에 붙는다(오른쪽 aside · 드로어 · 하단 시트).
  *  companionDocPath: 함께 보는 글(분할 창의 왼쪽 글) — 있으면 질문 · 넘김의 본문에 `companion_doc_path` 로 싣고, 없으면 그 칸을 싣지 않는다. 기록은 docPath 에 붙는다.
- *  knowsProgress: 이 주제의 퀴즈 기록이 있다(cs 주제 화면이 퀴즈에서 받아 넘긴다) — 입력 칸의 안내 글자만 바꾼다. 요청의 꼴은 그대로(진행은 backend 가 싣는다). */
-export default function ChatPanel({ docPath, companionDocPath, fillContainer = false, knowsProgress = false }: {
+ *  knowsProgress: 이 주제의 퀴즈 기록이 있다(cs 주제 화면이 퀴즈에서 받아 넘긴다) — 입력 칸의 안내 글자만 바꾼다. 요청의 꼴은 그대로(진행은 backend 가 싣는다).
+ *  targetSection: 대상 절(cs 주제 화면의 "이 절에 질문") — 있으면 머리에 `대상: <제목>` 과 "대상 풀기"(onClearTargetSection), 질문 · 넘김의 본문에 `section_id`.
+ *    없으면 그 칸을 싣지 않는다. 대상이 새로 오면(같은 절을 다시 눌러도) 입력 칸으로 초점. 기록은 그대로 docPath 하나에 붙는다. */
+export default function ChatPanel({ docPath, companionDocPath, fillContainer = false, knowsProgress = false, targetSection = null, onClearTargetSection }: {
   docPath: string; companionDocPath?: string; fillContainer?: boolean; knowsProgress?: boolean;
+  targetSection?: { id: string; title: string } | null; onClearTargetSection?: () => void;
 }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
@@ -59,9 +62,17 @@ export default function ChatPanel({ docPath, companionDocPath, fillContainer = f
   const setOwner = (value: boolean) => { ownerRef.current = value; setOwnerState(value); };
   const scrollRef = useRef<HTMLDivElement>(null);
 
+  const inputRef = useRef<HTMLInputElement>(null);
+
   const streamAbortRef = useRef<AbortController | null>(null);
-  const requestBody = (question: string) => JSON.stringify(
-    companionDocPath ? { doc_path: docPath, companion_doc_path: companionDocPath, question } : { doc_path: docPath, question });
+  const requestBody = (question: string) => JSON.stringify({
+    doc_path: docPath, ...(companionDocPath ? { companion_doc_path: companionDocPath } : {}), question,
+    ...(targetSection ? { section_id: targetSection.id } : {}),
+  });
+
+  useEffect(() => {                                    // 대상 절이 오면 입력 칸으로
+    if (targetSection) inputRef.current?.focus();
+  }, [targetSection]);
 
   useEffect(() => {                                    // 페이지(doc)별 이력 로드
     const historyAbort = new AbortController();
@@ -192,6 +203,17 @@ export default function ChatPanel({ docPath, companionDocPath, fillContainer = f
             함께 보는 글: {companionDocPath.replace(/\.md$/, "")}
           </div>
         )}
+        {targetSection && (
+          <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 400, fontSize: "0.72rem", color: "var(--accent)" }}>
+            <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              대상: {targetSection.title}
+            </span>
+            <button type="button" onClick={onClearTargetSection} aria-label="대상 풀기"
+              style={{ border: "none", background: "none", color: "var(--muted)", cursor: "pointer", padding: "0 0.2rem", fontSize: "0.8rem" }}>
+              ✕
+            </button>
+          </div>
+        )}
       </div>
       <div ref={scrollRef} style={{ flex: 1, overflowY: "auto", padding: "0.8rem 1rem",
                                     display: "flex", flexDirection: "column", gap: "0.6rem" }}>
@@ -227,7 +249,7 @@ export default function ChatPanel({ docPath, companionDocPath, fillContainer = f
       <form onSubmit={(event) => { event.preventDefault(); send(); }}
         style={{ display: "flex", gap: 6, padding: "0.7rem 0.9rem",
                  borderTop: "1px solid var(--line)" }}>
-        <input value={input} onChange={(event) => setInput(event.target.value)}
+        <input ref={inputRef} value={input} onChange={(event) => setInput(event.target.value)}
           placeholder={busy ? "답변 생성 중…" : knowsProgress ? "이 주제의 내 답과 진행을 알고 답합니다" : "질문 입력"}
           disabled={busy}
           style={{ flex: 1, padding: "0.5rem 0.8rem", borderRadius: 8,
