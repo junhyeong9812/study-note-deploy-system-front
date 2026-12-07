@@ -1,22 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { incomingRequestId } from "@/shared/api/requestId";
-import { CALLER_SERVICE, CALLER_SERVICE_HEADER } from "@/shared/api/callerService";
+import { fetchAnswerByPath } from "@/shared/api/backendRelay";
 import { backendGet, type TreeData } from "@/shared/api/backend";
 import { findNode } from "@/features/wiki/lib/tree";
 import { representativeDocument } from "@/features/wiki/lib/subjectDocuments";
 
-const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:8090";
-
 const NOT_FOUND_BODY = { success: false, error: { code: "not_found" } };
 
 /** backend `/api/doc` 의 답을 상태 · 본문 그대로 */
-async function fetchDocAnswer(path: string, requestId: string) {
-  const response = await fetch(
-    `${BACKEND_URL}/api/doc?path=${encodeURIComponent(path)}`,
-    { headers: { "X-Request-Id": requestId, [CALLER_SERVICE_HEADER]: CALLER_SERVICE }, signal: AbortSignal.timeout(10_000) },
-  );
-  return { status: response.status, body: await response.json() };
-}
+const fetchDocAnswer = (path: string, requestId: string) => fetchAnswerByPath("/api/doc", path, requestId);
 
 /** `<노드 경로>` 의 대표 글 경로 — 트리를 받지 못하거나 고를 글이 없으면 null(처음의 not_found 로 답한다) */
 async function representativeDocPath(nodePath: string, requestId: string): Promise<string | null> {

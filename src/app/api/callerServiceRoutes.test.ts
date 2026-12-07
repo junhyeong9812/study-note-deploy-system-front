@@ -41,6 +41,7 @@ interface RouteCase {
 }
 const ROUTES: RouteCase[] = [
   { label: "문서 원문", module: "./doc/route", method: "GET", url: "/api/doc?path=cs/a.md", upstream: TEST_BACKEND_URL },
+  { label: "정리 글의 절", module: "./doc/sections/route", method: "GET", url: "/api/doc/sections?path=cs/a.md", upstream: TEST_BACKEND_URL },
   { label: "검색어 제안", module: "./suggest/route", method: "GET", url: "/api/suggest?q=abc", upstream: TEST_BACKEND_URL },
   { label: "채팅(스트림 중계)", module: "./chat/route", method: "POST", url: "/api/chat", body: "{\"doc_path\":\"cs/a.md\",\"question\":\"q\"}", upstream: TEST_BACKEND_URL },
   { label: "채팅 이력", module: "./chat/history/route", method: "GET", url: "/api/chat/history?doc_path=cs/a.md", upstream: TEST_BACKEND_URL },
