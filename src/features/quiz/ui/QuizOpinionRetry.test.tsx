@@ -11,6 +11,7 @@ import QuizOpinion from "./QuizOpinion";
  * 조각 3 · T5a — 의견 칸의 리뷰 반영(메인의 판정 12-06): 오는 중의 원문 줄 · in_progress 와 busy 의 갈림 · 다시 청하기의 초점 ·
  * 채점 줄 하나뿐인 의견의 안내 · 끝 뒤의 몸 비우기 · 실패의 글 · 거절의 판정(상태와 코드를 함께).
  * 칸만 그린다(QuizOpinion — QuizPanel 은 저장된 시도의 번호를 넘길 뿐).
+ * 측정(12-07): 권하는 채점은 보이지 않는다 — 마지막 줄은 끝난 뒤에도 글에서 떼기만 하고, 채점 줄 하나뿐인 의견은 "의견이 비어 있습니다" 한 줄과 안내.
  */
 
 const ATTEMPT_ID = "0b6f2a4e-1c3d-4e5f-8a9b-0c1d2e3f4a5b";
@@ -47,7 +48,8 @@ afterEach(() => {
 });
 
 describe("오는 중의 원문 줄 — 마지막 줄의 권하는 채점은 끝나기 전에도 원문으로 비치지 않는다", () => {
-  it("마지막 줄이 '[권하는 채점:' 의 앞부분이거나 그것으로 시작하면 그 줄을 그리지 않고, 끝나면 배지로", async () => {
+  // 측정(12-07): 권하는 채점은 보이지 않는다
+  it("마지막 줄이 '[권하는 채점:' 의 앞부분이거나 그것으로 시작하면 그 줄을 그리지 않고, 끝나도 그 줄 · 권하는 채점이 보이지 않는다", async () => {
     const stream = manualOpinionStream();
     opinionRoutes([stream.response]);
     render(<QuizOpinion attemptId={ATTEMPT_ID} />);
@@ -59,7 +61,10 @@ describe("오는 중의 원문 줄 — 마지막 줄의 권하는 채점은 끝�
     await stream.send("token", { text: "분]" });
     expect(region().textContent).not.toContain("[권하는 채점");
     await stream.send("done");
-    expect(within(region()).getByText("권하는 채점: 부분")).toBeVisible();
+    // 측정(12-07): 권하는 채점은 보이지 않는다
+    expect(region().textContent).not.toContain("권하는 채점");
+    expect(region()).toHaveTextContent("맞은 점: SYN-ACK.");
+    expect(region()).toHaveTextContent(DISCLAIMER);
   });
 
   it("가운데 줄의 '[권하는 채점: …]' 은 오는 중에도 그대로 보인다", async () => {
@@ -87,7 +92,8 @@ describe("409 in_progress 와 503 busy 를 가른다", () => {
     await waitFor(() => expect(region()).toHaveTextContent("다시 받은 의견"));
     expect(calls).toHaveLength(3);
     expect(calls.every((call) => JSON.parse(call.body).attempt_id === ATTEMPT_ID)).toBe(true);
-    expect(within(region()).getByText("권하는 채점: 부분")).toBeVisible();
+    // 측정(12-07): 권하는 채점은 보이지 않는다
+    expect(region().textContent).not.toContain("권하는 채점");
   });
 
   it("다섯 번 다시 청해도 in_progress 면 그친다 — 여섯 번째 요청 뒤 '의견 다시 청하기' 단추만 남는다", async () => {
@@ -171,11 +177,13 @@ describe("다시 청하기의 초점", () => {
 });
 
 describe("안내 · 실패의 글", () => {
-  it("의견이 채점 줄 하나뿐이어도 '틀릴 수 있습니다' 안내를 보인다", async () => {
+  // 측정(12-07): 권하는 채점은 보이지 않는다
+  it("의견이 채점 줄 하나뿐이면 '의견이 비어 있습니다' 한 줄과 '틀릴 수 있습니다' 안내 — 권하는 채점은 보이지 않는다", async () => {
     opinionRoutes([opinionSse(freshOpinionEvents("[권하는 채점: 맞음]"))]);
     render(<QuizOpinion attemptId={ATTEMPT_ID} />);
-    await waitFor(() => expect(within(region()).getByText("권하는 채점: 맞음")).toBeVisible());
+    await waitFor(() => expect(statusTexts().join(" ")).toMatch(/의견이 비어 있습니다/));
     expect(region()).toHaveTextContent(DISCLAIMER);
+    expect(region().textContent).not.toContain("권하는 채점");
   });
 
   it("답 글자 뒤의 error 면 받던 글을 지우고 실패 한 줄만 — 안내도 없다", async () => {
@@ -188,6 +196,19 @@ describe("안내 · 실패의 글", () => {
     expect(statusTexts().join(" ")).toMatch(/의견을 받지 못했습니다/);
     expect(region().textContent).not.toContain("반쯤 쓴 의견");
     expect(region()).not.toHaveTextContent(DISCLAIMER);
+  });
+});
+
+describe("backend 의 출력 꼴(12-07) — 맞은 점 · 빠졌거나 틀린 점 · 권하는 채점", () => {
+  it("두 줄의 글은 글자 그대로(줄 끝의 공백 둘 포함) 보이고 마지막 줄의 권하는 채점은 보이지 않는다", async () => {
+    const opinion = "맞은 점: SYN-ACK 을 짚었다.  \n빠졌거나 틀린 점: 마지막 ACK 가 빠졌다.  \n[권하는 채점: 부분]";
+    opinionRoutes([opinionSse(freshOpinionEvents(opinion))]);
+    render(<QuizOpinion attemptId={ATTEMPT_ID} />);
+    await waitFor(() => expect(region()).toHaveTextContent(DISCLAIMER));
+    await settle();
+    const paragraphs = Array.from(region().querySelectorAll("p")).map((paragraph) => paragraph.textContent);
+    expect(paragraphs).toContain("맞은 점: SYN-ACK 을 짚었다.  \n빠졌거나 틀린 점: 마지막 ACK 가 빠졌다.");
+    expect(region().textContent).not.toContain("권하는 채점");
   });
 });
 

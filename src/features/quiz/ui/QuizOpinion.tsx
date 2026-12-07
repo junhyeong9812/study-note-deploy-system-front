@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { requestOpinion, splitSuggestedGrade, withoutPendingGradeLine, type OpinionOutcome } from "@/features/quiz/lib/quizOpinion";
+import { requestOpinion, withoutPendingGradeLine, withoutSuggestedGradeLine, type OpinionOutcome } from "@/features/quiz/lib/quizOpinion";
 import styles from "./QuizPanel.module.css";
 
 /** 같은 시도의 의견을 만드는 중(409 in_progress)이면 이만큼 기다려 스스로 다시 청한다 — 이 수만큼 */
@@ -55,9 +55,8 @@ export default function QuizOpinion({ attemptId }: { attemptId: string }) {
     }
   }, [view.phase]);
 
-  const { text, suggested } = view.phase === "done"
-    ? splitSuggestedGrade(view.text)
-    : { text: withoutPendingGradeLine(view.text), suggested: null };
+  // 권하는 채점의 줄은 그리지 않는다(측정 12-07 — 로컬 모델의 권하는 채점이 정확하지 않았다) — 글에서 떼기만 한다
+  const text = view.phase === "done" ? withoutSuggestedGradeLine(view.text) : withoutPendingGradeLine(view.text);
   const showsOpinion = view.phase === "writing" || view.phase === "done";
   // 다시 청한 뒤 쓰는 동안에도 단추를 남겨 둔다(누를 수 없게) — 초점이 <body> 로 떨어지지 않고, 다시 실패해도 그 단추에 있다
   const retryWriting = view.phase === "writing" && round > 0;
@@ -68,8 +67,8 @@ export default function QuizOpinion({ attemptId }: { attemptId: string }) {
       <p className={styles.opinionHead}>모델의 의견</p>
       {view.phase === "writing" && text === "" && <p className={styles.quiet}>의견을 쓰는 중…</p>}
       {showsOpinion && text !== "" && <p className={styles.opinionText}>{text}</p>}
-      {suggested !== null && <p className={styles.suggestedGrade}>{`권하는 채점: ${suggested}`}</p>}
-      {showsOpinion && (text !== "" || suggested !== null) && (
+      {view.phase === "done" && text === "" && <p role="status" className={styles.quiet}>의견이 비어 있습니다.</p>}
+      {showsOpinion && (text !== "" || view.phase === "done") && (
         <p className={styles.opinionDisclaimer}>모델의 의견은 틀릴 수 있습니다 — 채점은 직접 매깁니다.</p>
       )}
       {view.phase === "failed" && <p role="status" className={styles.quiet}>의견을 받지 못했습니다.</p>}

@@ -1,25 +1,22 @@
 /** 채점 의견 — front 의 `POST /api/quiz/opinions` 를 부르고 스트림을 읽는다. 사건의 꼴은 채팅과 같다(`createSseParser`).
- *  의견은 믿을 수 없는 모델의 글이다 — 채점을 고르지 않고 보여 주기만 한다. */
+ *  의견은 믿을 수 없는 모델의 글이다 — 채점을 고르지 않고 보여 주기만 한다.
+ *  마지막 줄의 권하는 채점(`[권하는 채점: X]`)은 보이지 않는다 — 측정(12-07)에서 로컬 모델의 권하는 채점이 정확하지 않았다(서버에는 저장된다). */
 import { createSseParser } from "@/features/chat/lib/chatStream";
 
 /** 의견을 받은 끝 — 끝까지 받음 · 자리가 참(503 busy) · 같은 시도의 의견을 만드는 중(409 in_progress) · 받지 못함 */
 export type OpinionOutcome = "done" | "busy" | "in_progress" | "failed";
 
-export type SuggestedGrade = "맞음" | "부분" | "틀림";
-
 const SUGGESTED_GRADE_MARK = "[권하는 채점:";
-const SUGGESTED_GRADE_LINE = /^\[권하는 채점: (맞음|부분|틀림)\]$/;
+const SUGGESTED_GRADE_LINE = /^\[권하는 채점: (?:맞음|부분|틀림)\]$/;
 
-/** 의견의 마지막 줄이 `[권하는 채점: X]` 꼴이면 그 줄을 뗀 글과 X — 꼴이 아니면 글 그대로와 null. 가운데 줄은 보지 않는다 */
-export function splitSuggestedGrade(opinion: string): { text: string; suggested: SuggestedGrade | null } {
+/** 끝난 의견 — 마지막 줄이 `[권하는 채점: 맞음|부분|틀림]` 꼴이면 그 줄을 뗀 글, 꼴이 아니면 글 그대로. 가운데 줄은 보지 않는다 */
+export function withoutSuggestedGradeLine(opinion: string): string {
   const trimmed = opinion.trimEnd();
   const lastLineStart = trimmed.lastIndexOf("\n") + 1;
-  const matched = SUGGESTED_GRADE_LINE.exec(trimmed.slice(lastLineStart).trim());
-  if (matched === null) return { text: opinion, suggested: null };
-  return { text: trimmed.slice(0, lastLineStart).trimEnd(), suggested: matched[1] as SuggestedGrade };
+  return SUGGESTED_GRADE_LINE.test(trimmed.slice(lastLineStart).trim()) ? trimmed.slice(0, lastLineStart).trimEnd() : opinion;
 }
 
-/** 오는 중의 글 — 마지막 줄이 `[권하는 채점:` 의 앞부분이거나 그것으로 시작하면 그 줄을 뗀다(끝나면 배지로 보인다 — 원문이 잠깐 비치지 않게).
+/** 오는 중의 글 — 마지막 줄이 `[권하는 채점:` 의 앞부분이거나 그것으로 시작하면 그 줄을 뗀다(원문이 잠깐 비치지 않게).
  *  가운데 줄은 그대로 */
 export function withoutPendingGradeLine(opinion: string): string {
   const lastLineStart = opinion.lastIndexOf("\n") + 1;

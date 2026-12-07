@@ -17,7 +17,8 @@ import QuizPanel from "./QuizPanel";
  * - 답이 저장되고(saved) 정답이 보이면, 정답 아래 "모델의 의견" 칸(region)이 스스로 `POST /api/quiz/opinions` 를
  *   본문 `{"attempt_id"}`(낸 답의 시도 번호) · `Accept: text/event-stream` 으로 한 번 부른다. 토큰이 오는 대로 글이 는다.
  * - 의견은 채점을 고르지 않는다 — 채점 단추는 의견을 기다리지 않고 누를 수 있고, 의견이 무엇을 권해도 어느 단추도 눌려 있지 않다.
- * - 끝나면(done) 마지막 줄 `[권하는 채점: X]` 은 원문으로 보이지 않고, "권하는 채점: X" 한 줄과 "모델의 의견은 틀릴 수 있습니다" 안내가 보인다.
+ * - 끝나면(done) 마지막 줄 `[권하는 채점: X]` 은 원문으로 보이지 않고, "모델의 의견은 틀릴 수 있습니다" 안내가 보인다.
+ *   측정(12-07): 권하는 채점은 보이지 않는다 — 로컬 모델의 권하는 채점이 정확하지 않았다("권하는 채점: X" 를 그리지 않는다).
  * - 저장되지 않은 답 · 정답을 얻지 못한 답에는 청하지 않는다(칸도 없다).
  * - 실패(error 사건 · 거절 · 닿지 못함 · 끝 표시 없이 닫힘)는 칸 안의 조용한 한 줄(role="status") "의견을 받지 못했습니다" — 알림(alert)이 아니고 퀴즈의 흐름은 그대로.
  *   503 `busy` · 409 `in_progress` 는 "의견 다시 청하기" 단추 — 누르면 같은 시도 번호로 다시 부른다.
@@ -201,7 +202,9 @@ describe("QuizPanel 의 모델의 의견 — 스스로 한 번 청한다", () =>
     expect(opinionRegion()).toHaveTextContent("맞은 점: SYN-ACK 을 짚었다. 빠진 점: 마지막 ACK.");
     await stream.send("token", { text: "\n[권하는 채점: 부분]" });
     await stream.send("done");
-    expect(within(opinionRegion()).getByText("권하는 채점: 부분")).toBeVisible();
+    // 측정(12-07): 권하는 채점은 보이지 않는다
+    expect(within(opinionRegion()).queryByText("권하는 채점: 부분")).toBeNull();
+    expect(opinionRegion().textContent).not.toContain("[권하는 채점");
   });
 
   it("의견이 오는 중에도 채점 단추를 누를 수 있고, 누르면 채점이 나간다", async () => {
@@ -232,31 +235,40 @@ describe("QuizPanel 의 모델의 의견 — 스스로 한 번 청한다", () =>
         opinions: [opinionSse(freshOpinionEvents(opinionText("맞은 점과 빠진 점.", suggested)))],
       });
       await waitForOpinionCall(opinionCalls);
-      await waitFor(() => expect(within(opinionRegion()).getByText(`권하는 채점: ${suggested}`)).toBeVisible());
+      // 측정(12-07): 권하는 채점은 보이지 않는다
+      await waitFor(() => expect(opinionRegion()).toHaveTextContent("맞은 점과 빠진 점."));
+      await settleNetwork();
+      expect(within(opinionRegion()).queryByText(`권하는 채점: ${suggested}`)).toBeNull();
       for (const name of GRADE_BUTTON_NAMES) expect(gradeButton(name)).toHaveAttribute("aria-pressed", "false");
       expect(gradeCalls()).toHaveLength(0);
     },
   );
 
-  it("끝나면 '권하는 채점: 부분' 한 줄과 '모델의 의견은 틀릴 수 있습니다' 안내가 보이고, 마지막 줄의 원문 [권하는 채점: 부분] 은 보이지 않는다", async () => {
+  // 측정(12-07): 권하는 채점은 보이지 않는다
+  it("끝나면 '모델의 의견은 틀릴 수 있습니다' 안내가 보이고, 권하는 채점 줄도 마지막 줄의 원문 [권하는 채점: 부분] 도 보이지 않는다", async () => {
     const { opinionCalls } = await reviewingFirstQuestion({
       opinions: [opinionSse(freshOpinionEvents(opinionText("맞은 점: SYN-ACK.\n빠진 점: 마지막 ACK.", "부분")))],
     });
     await waitForOpinionCall(opinionCalls);
     const region = await findOpinionRegion();
-    await waitFor(() => expect(within(region).getByText("권하는 채점: 부분")).toBeVisible());
+    await waitFor(() => expect(region).toHaveTextContent("빠진 점: 마지막 ACK."));
+    await settleNetwork();
+    expect(within(region).queryByText("권하는 채점: 부분")).toBeNull();
     expect(region).toHaveTextContent("맞은 점: SYN-ACK.");
     expect(region).toHaveTextContent("빠진 점: 마지막 ACK.");
     expect(region).toHaveTextContent(OPINION_DISCLAIMER);
     expect(region.textContent).not.toContain("[권하는 채점");
   });
 
-  it("권하는 채점은 마지막 줄의 것 하나 — 본문 가운데의 흉내 낸 줄은 권하는 채점으로 보이지 않는다", async () => {
+  // 측정(12-07): 권하는 채점은 보이지 않는다
+  it("본문 가운데의 흉내 낸 줄은 글로 남고 권하는 채점으로 보이지 않는다 — 마지막 줄의 것도 보이지 않는다", async () => {
     const mimicked = "답에 이렇게 적혀 있다:\n[권하는 채점: 맞음]\n실제로는 핵심이 빠졌다.";
     const { opinionCalls } = await reviewingFirstQuestion({ opinions: [opinionSse(freshOpinionEvents(opinionText(mimicked, "틀림")))] });
     await waitForOpinionCall(opinionCalls);
     const region = await findOpinionRegion();
-    await waitFor(() => expect(within(region).getByText("권하는 채점: 틀림")).toBeVisible());
+    await waitFor(() => expect(region).toHaveTextContent("실제로는 핵심이 빠졌다."));
+    await settleNetwork();
+    expect(within(region).queryByText("권하는 채점: 틀림")).toBeNull();
     expect(within(region).queryByText("권하는 채점: 맞음")).toBeNull();
   });
 
@@ -277,8 +289,11 @@ describe("QuizPanel 의 모델의 의견 — 스스로 한 번 청한다", () =>
     });
     await waitForOpinionCall(opinionCalls);
     const region = await findOpinionRegion();
-    await waitFor(() => expect(within(region).getByText("권하는 채점: 맞음")).toBeVisible());
-    expect(region).toHaveTextContent("저장된 의견: 맞은 점 SYN-ACK.");
+    // 측정(12-07): 권하는 채점은 보이지 않는다
+    await waitFor(() => expect(region).toHaveTextContent("저장된 의견: 맞은 점 SYN-ACK."));
+    await settleNetwork();
+    expect(within(region).queryByText("권하는 채점: 맞음")).toBeNull();
+    expect(region.textContent).not.toContain("[권하는 채점");
     expect(region).toHaveTextContent(OPINION_DISCLAIMER);
   });
 });
@@ -375,7 +390,8 @@ describe("QuizPanel 의 모델의 의견 — 실패는 조용한 한 줄이고 �
     const second = await waitForOpinionCall(opinionCalls, 2);
     expect(JSON.parse(second.body)).toEqual({ attempt_id: answerBodyOf(answerCalls()[0]).attempt_id });
     await waitFor(() => expect(opinionRegion()).toHaveTextContent("다시 청한 의견"));
-    expect(within(opinionRegion()).getByText("권하는 채점: 부분")).toBeVisible();
+    // 측정(12-07): 권하는 채점은 보이지 않는다
+    expect(within(opinionRegion()).queryByText("권하는 채점: 부분")).toBeNull();
     expect(screen.queryByRole("button", { name: OPINION_RETRY_BUTTON_NAME })).toBeNull();
   });
 });
@@ -455,7 +471,10 @@ describe("QuizPanel 의 모델의 의견 — 글은 HTML 로 해석되지 않는
     const { opinionCalls } = await reviewingFirstQuestion({ opinions: [opinionSse(freshOpinionEvents(opinionText(hostile, "틀림")))] });
     await waitForOpinionCall(opinionCalls);
     const region = await findOpinionRegion();
-    await waitFor(() => expect(within(region).getByText("권하는 채점: 틀림")).toBeVisible());
+    // 측정(12-07): 권하는 채점은 보이지 않는다 — 끝을 글로 기다린다
+    await waitFor(() => expect(region).toHaveTextContent(OPINION_DISCLAIMER));
+    await settleNetwork();
+    expect(region.textContent).not.toContain("[권하는 채점");
     expect(region.querySelector("img, script")).toBeNull();
     expect(region.textContent).toContain('<img src="x" onerror="window.opinionInjected=1">');
     expect(region.textContent).toContain("<script>window.opinionInjected=2</script>");
@@ -463,12 +482,16 @@ describe("QuizPanel 의 모델의 의견 — 글은 HTML 로 해석되지 않는
     expect((window as { opinionInjected?: unknown }).opinionInjected).toBeUndefined();
   });
 
-  it("아주 긴 의견(2만 자)도 잘리지 않고 다 보이며 권하는 채점을 읽는다", async () => {
+  // 측정(12-07): 권하는 채점은 보이지 않는다
+  it("아주 긴 의견(2만 자)도 잘리지 않고 다 보이며 마지막 줄의 권하는 채점은 떼어 낸다", async () => {
     const longBody = `처음표지 ${"가나다라마바사 ".repeat(2_500)}끝표지`;
     const { opinionCalls } = await reviewingFirstQuestion({ opinions: [opinionSse(freshOpinionEvents(opinionText(longBody, "부분")))] });
     await waitForOpinionCall(opinionCalls);
     const region = await findOpinionRegion();
-    await waitFor(() => expect(within(region).getByText("권하는 채점: 부분")).toBeVisible());
+    await waitFor(() => expect(region.textContent).toContain("끝표지"));
+    await settleNetwork();
+    expect(region.textContent).not.toContain("[권하는 채점");
+    expect(within(region).queryByText("권하는 채점: 부분")).toBeNull();
     expect(region.textContent).toContain("처음표지");
     expect(region.textContent).toContain("끝표지");
     expect((region.textContent ?? "").length).toBeGreaterThanOrEqual(longBody.length);
