@@ -39,3 +39,12 @@
   border-left: 4px solid var(--accent); background: var(--accent-bg);
   padding: var(--space-2) var(--space-3); font-size: var(--text-sm);
 }
+
+/* 모델의 의견 — 얇은 테두리의 상자. 채점 단추 아래에 두어 늦게 와도 단추가 움직이지 않는다 */
+.opinion {
+  display: flex; flex-direction: column; gap: var(--space-2);
+  border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3);
+}
+.opinionHead { font-size: var(--text-xs); color: var(--muted); font-weight: 700; }
+.opinionText { white-space: pre-wrap; overflow-wrap: break-word; font-size: var(--text-sm); line-height: 1.55; }
+.opinionDisclaimer { font-size: var(--text-xs); color: var(--muted); }
