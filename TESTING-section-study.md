@@ -27,7 +27,7 @@
 | 목차 | 정리 영역 안, 첫 절보다 앞의 `role="navigation"` 이름 "목차"(`<nav aria-label="목차">`) |
 | 목차의 링크 | intro 가 아닌 절마다 `<a href="#s-<id>">` 글자 = 절의 `title`, 절의 차례대로. intro 는 목차에 없다 |
 | 들여쓰기 | level 3 절의 링크의 `li` 는 부모 level 2 절의 `li` 안의 목록(`ul`/`ol`)에 있다. level 2 의 `li` 는 다른 `li` 안에 들지 않는다 |
-| 목차 접기 | 목차(`nav`) 안의 `button`, 이름에 "목차" 가 든다, `aria-expanded`. 접으면 목차의 링크가 접근성 트리에 없다(`hidden` 등). 처음 상태(펼침 · 접힘)는 테스트가 보지 않는다 |
+| 목차 접기 | 목차(`nav`) 안의 `button`, 이름에 "목차" 가 든다, `aria-expanded`. 접으면 목차의 링크가 접근성 트리에 없다(`hidden` 등). 처음 상태는 **접힘**(서버의 HTML 부터 · 기억하지 않는다)이고 단추의 이름은 `목차 (<intro 가 아닌 절의 수>)` — 이 파일의 테스트는 처음 상태를 보지 않고(펼쳐 두고 본다) `sectionStudyReview.test.tsx` 가 본다 |
 | 이 절에 질문 | intro 가 아닌 절마다 그 절 안의 `button`, 이름 정확히 `이 절에 질문: <title>`(글자가 보이지 않으면 `aria-label`) |
 | 채팅의 대상 | 영역 "문서에게 질문" 의 글에 `대상: <title>` 이 든다(제목은 글자로 — HTML 이어도 요소를 만들지 않는다). 대상이 없으면 그 영역의 글에 `대상:` 이 없다 |
 | 대상 풀기 | 영역 "문서에게 질문" 안의 `button`, 이름 정확히 "대상 풀기"(글자가 ✕ 면 `aria-label`). 대상이 없으면 없다 |
@@ -47,6 +47,8 @@
 | `src/app/api/doc/sections/docSectionsRelay.test.ts` (새) | 중계 17 | **빨강** — `./route` 가 없다(테스트마다 `Cannot find module`) |
 | `src/app/wiki/[...slug]/sectionStudy.test.tsx` (새) | 절로 그리기 8 · 목차 6 · 이 절에 질문 · 대상 9(대상이 없는 본문 · 주제를 옮김 포함) · HTML 제목 1 · 가리기 · B 창 2 | **빨강** 26 — 절을 부르지 않는다(모두 "절이 보일 때까지" 의 기다림에서) |
 | 〃 | 받지 못하면 한 덩어리 5 · 꼴의 검사 10 · 범위 밖 4 | 초록 19(지금 동작의 잠금 — 구현 뒤에도 지켜야 하는 것) |
+| `src/app/wiki/[...slug]/sectionStudyReview.test.tsx` (리뷰 반영) | 목차의 처음(접힘 · 서버 HTML · 절의 수) · 첫 `##` 앞의 `###` · 누른 자리를 잃지 않음(preventScroll · 알림 · "질문 칸으로 가기") · 초점(같은 절 · 글이 있는 입력 칸 · 대상 풀기 · 답을 받는 중 · B 창) · 주소의 조각 `#s-…` · 원문을 두 번 싣지 않음 · 실습 자리의 key 17 | — |
+| `src/features/quiz/lib/summarySections.test.ts` (리뷰 반영) | 꼴의 검사(겹치는 id · 빈 id · 빈 제목 · intro 의 자리) · 절 조회의 기한 1,500ms 와 조용한 not_found · 단추의 대비 4.5:1 · 높이 24px 12 | — |
 
 ## 돌리는 법
 `export PATH=$HOME/.nvm/versions/node/v20.19.6/bin:$PATH && npx vitest run`

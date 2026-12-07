@@ -7,7 +7,7 @@ import QuizChatTabs from "@/features/wiki/ui/QuizChatTabs";
 import { useLayout } from "@/features/layout/ui/LayoutContext";
 import DocHistory from "@/features/history/ui/DocHistory";
 import type { SummarySection } from "@/features/quiz/lib/summarySections";
-import SectionedSummary, { type ChatTargetSection } from "./SectionedSummary";
+import SectionedSummary, { type ChatTargetSection } from "@/features/quiz/ui/SectionedSummary";
 import { readSummaryOpen, saveSummaryOpen } from "@/features/quiz/lib/summaryFold";
 import { QuizRecordContext } from "./QuizRecordContext";
 import styles from "./CsTopicView.module.css";
@@ -37,7 +37,27 @@ export default function CsTopicView({ title, summary, sections, quiz, chatDocPat
   // 서버 HTML · 첫 하이드레이션은 펼침 — 저장된 접힘은 마운트 뒤에 읽는다
   // 단순화: 접어 둔 채 새로 고치면 첫 순간 펼친 글이 보였다가 접힌다(트리 · 채팅의 열림과 같은 한계) — 깜빡임이 거슬리면 쿠키로 서버에 알린다
   const [summaryOpen, setSummaryOpen] = useState(true);
-  useEffect(() => { setSummaryOpen(readSummaryOpen(browserStorage())); }, []);
+  // 주소의 조각이 있는 절(`#s-<id>`)이면 — 마운트할 때와 조각이 바뀔 때 — 저장된 접힘을 무시하고 펼친 뒤 그 절로 간다(저장된 값은 그대로)
+  const [hashSectionId, setHashSectionId] = useState<string | null>(null);
+  const sectionsRef = useRef(sections);
+  useEffect(() => { sectionsRef.current = sections; });
+  useEffect(() => {
+    setSummaryOpen(readSummaryOpen(browserStorage()));
+    const openHashSection = () => {
+      const id = window.location.hash.startsWith("#s-") ? window.location.hash.slice("#s-".length) : "";
+      if (id === "" || !sectionsRef.current?.some((section) => section.id === id)) return;
+      setSummaryOpen(true);
+      setHashSectionId(id);
+    };
+    openHashSection();
+    window.addEventListener("hashchange", openHashSection);
+    return () => window.removeEventListener("hashchange", openHashSection);
+  }, []);
+  useEffect(() => {   // 펼친 뒤에 — 가려 둔 동안은 브라우저가 그 절로 가지 못했다
+    if (hashSectionId === null) return;
+    document.getElementById(`s-${hashSectionId}`)?.scrollIntoView?.({ block: "start" });   // scrollIntoView 가 없는 환경(jsdom)은 건너뛴다
+    setHashSectionId(null);
+  }, [hashSectionId]);
 
   // B 창 — 요청 경로(없으면 닫힘). 글은 요청 경로를 키로 쥐고, 그리는 경로는 실제 글(답의 data.path)
   const [paneRequest, setPaneRequest] = useState<string | null>(null);
@@ -110,12 +130,22 @@ export default function CsTopicView({ title, summary, sections, quiz, chatDocPat
     setChatTargetDocPath(chatDocPath);
     setChatTargetSection(null);
   }
+  // 질문 칸의 입력 칸에 초점을 달라는 요청(누를 때마다 하나씩 — 같은 절을 다시 눌러도). 화면은 옮기지 않는다(읽던 자리를 잃지 않게)
+  const [chatFocusRequest, setChatFocusRequest] = useState(0);
+  const chatId = useId();
+  const chatRef = useRef<HTMLElement>(null);
   // B 창이 열려 있으면 닫고 원래 질문 칸으로 — 닫을 때 연 링크로 포커스를 돌려주지 않는다(질문 칸의 입력 칸이 받는다)
   const askSection = useCallback((section: ChatTargetSection) => {
     openerLinkIndexRef.current = -1;
     closePane();
     setChatTargetSection(section);
+    setChatFocusRequest((count) => count + 1);
   }, [closePane]);
+  // "질문 칸으로 가기" — 이때만 질문 칸으로 스크롤한다
+  const goToChat = useCallback(() => {
+    chatRef.current?.scrollIntoView?.({ block: "nearest" });
+    setChatFocusRequest((count) => count + 1);
+  }, []);
   const clearChatTarget = useCallback(() => setChatTargetSection(null), []);
 
   const toggleSummary = () => {
@@ -142,7 +172,8 @@ export default function CsTopicView({ title, summary, sections, quiz, chatDocPat
                  clickedSummaryLinkIndexRef.current = link ? Array.from(event.currentTarget.querySelectorAll("a")).indexOf(link) : -1;
                }}>
         {summary && sections
-          ? <SectionedSummary sections={sections} docPath={summary.path} onOpenDoc={openPaneFromSummary} onAskSection={askSection} />
+          ? <SectionedSummary sections={sections} docPath={summary.path} onOpenDoc={openPaneFromSummary} onAskSection={askSection}
+                              targetSectionId={chatTargetSection?.id ?? null} chatHref={`#${chatId}`} onGoToChat={goToChat} />
           : summary
           ? <ClientMarkdown markdown={summary.markdown || "*아직 작성 전*"} docPath={summary.path} onOpenDoc={openPaneFromSummary} />
           : <p className={styles.empty}>아직 작성 전 — push하면 이곳에 나타난다.</p>}
@@ -153,10 +184,10 @@ export default function CsTopicView({ title, summary, sections, quiz, chatDocPat
           <QuizRecordContext.Provider value={reportQuizRecord}>{quiz}</QuizRecordContext.Provider>
         </section>
         {practice}
-        <section aria-label="문서에게 질문" className={styles.chat}>
+        <section id={chatId} ref={chatRef} aria-label="문서에게 질문" className={styles.chat}>
           {chatDocPath
             ? <ChatPanel docPath={chatDocPath} fillContainer knowsProgress={quizRecordDocPath === chatDocPath}
-                         targetSection={chatTargetSection} onClearTargetSection={clearChatTarget} />
+                         targetSection={chatTargetSection} onClearTargetSection={clearChatTarget} focusRequest={chatFocusRequest} />
             : <p className={styles.empty}>정리 문서가 없어 질문할 수 없습니다.</p>}
         </section>
       </div>

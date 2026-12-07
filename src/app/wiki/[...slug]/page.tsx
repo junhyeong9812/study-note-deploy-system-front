@@ -111,13 +111,14 @@ export default async function WikiPage({ params, searchParams }: WikiPageProps) 
       summaryRef ? loadSummarySections(summaryRef.path, requestId) : null,
       loadTopicPlace(quizTopic, requestId),
     ]);
+    // 절을 받았으면 정리 글의 원문은 싣지 않는다(절들의 markdown 을 이은 것과 같은 글 — 쪽에 두 번 실리지 않게) · 경로는 채팅 · B 창이 쓴다
     body = (
       <CsTopicView title={node.name}
                    pathLine={topicPlace ? <TopicPathLine place={topicPlace} /> : null}
-                   summary={summary ? { path: summary.path, markdown: summary.markdown } : null}
+                   summary={summary ? { path: summary.path, markdown: summarySections ? "" : summary.markdown } : null}
                    sections={summary ? summarySections : null}
                    quiz={<QuizPanel topic={quizTopic} />}
-                   practice={<PracticeList topic={quizTopic} />}
+                   practice={<PracticeList key="practice" topic={quizTopic} />}
                    chatDocPath={summary?.path ?? null} />
     );
     wide = true;

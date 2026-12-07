@@ -49,10 +49,14 @@ function escalateMessage(body: { success?: unknown; data?: { answer?: unknown; t
  *  companionDocPath: 함께 보는 글(분할 창의 왼쪽 글) — 있으면 질문 · 넘김의 본문에 `companion_doc_path` 로 싣고, 없으면 그 칸을 싣지 않는다. 기록은 docPath 에 붙는다.
  *  knowsProgress: 이 주제의 퀴즈 기록이 있다(cs 주제 화면이 퀴즈에서 받아 넘긴다) — 입력 칸의 안내 글자만 바꾼다. 요청의 꼴은 그대로(진행은 backend 가 싣는다).
  *  targetSection: 대상 절(cs 주제 화면의 "이 절에 질문") — 있으면 머리에 `대상: <제목>` 과 "대상 풀기"(onClearTargetSection), 질문 · 넘김의 본문에 `section_id`.
- *    없으면 그 칸을 싣지 않는다. 대상이 새로 오면(같은 절을 다시 눌러도) 입력 칸으로 초점. 기록은 그대로 docPath 하나에 붙는다. */
-export default function ChatPanel({ docPath, companionDocPath, fillContainer = false, knowsProgress = false, targetSection = null, onClearTargetSection }: {
+ *    없으면 그 칸을 싣지 않는다. 기록은 그대로 docPath 하나에 붙는다.
+ *  focusRequest: 바뀔 때마다 입력 칸에 초점(화면은 옮기지 않는다 — 부르는 쪽이 정한다). "대상 풀기" 뒤에도 입력 칸으로.
+ *    답을 받는 중(입력 칸이 잠김)이면 답이 끝난 뒤에 준다. */
+export default function ChatPanel({
+  docPath, companionDocPath, fillContainer = false, knowsProgress = false, targetSection = null, onClearTargetSection, focusRequest = 0,
+}: {
   docPath: string; companionDocPath?: string; fillContainer?: boolean; knowsProgress?: boolean;
-  targetSection?: { id: string; title: string } | null; onClearTargetSection?: () => void;
+  targetSection?: { id: string; title: string } | null; onClearTargetSection?: () => void; focusRequest?: number;
 }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
@@ -70,9 +74,20 @@ export default function ChatPanel({ docPath, companionDocPath, fillContainer = f
     ...(targetSection ? { section_id: targetSection.id } : {}),
   });
 
-  useEffect(() => {                                    // 대상 절이 오면 입력 칸으로
-    if (targetSection) inputRef.current?.focus();
-  }, [targetSection]);
+  // 입력 칸의 초점 — 잠겨 있으면(답을 받는 중) 미뤄 두었다가 풀리면 준다
+  const focusWaitingRef = useRef(false);
+  const focusInput = () => {
+    const inputElement = inputRef.current;
+    if (inputElement === null || inputElement.disabled) { focusWaitingRef.current = true; return; }
+    focusWaitingRef.current = false;
+    inputElement.focus({ preventScroll: true });
+  };
+  useEffect(() => {
+    if (focusRequest > 0) focusInput();
+  }, [focusRequest]);
+  useEffect(() => {
+    if (!busy && focusWaitingRef.current) focusInput();
+  }, [busy]);
 
   useEffect(() => {                                    // 페이지(doc)별 이력 로드
     const historyAbort = new AbortController();
@@ -208,7 +223,7 @@ export default function ChatPanel({ docPath, companionDocPath, fillContainer = f
             <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               대상: {targetSection.title}
             </span>
-            <button type="button" onClick={onClearTargetSection} aria-label="대상 풀기"
+            <button type="button" onClick={() => { onClearTargetSection?.(); focusInput(); }} aria-label="대상 풀기"
               style={{ border: "none", background: "none", color: "var(--muted)", cursor: "pointer", padding: "0 0.2rem", fontSize: "0.8rem" }}>
               ✕
             </button>
