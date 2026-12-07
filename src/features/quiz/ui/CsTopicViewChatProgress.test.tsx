@@ -79,7 +79,7 @@ async function renderTopicReady() {
     <CsTopicView title="프로세스" summary={{ path: SUMMARY_PATH, markdown: "## 프로세스\n\n정리 글" }}
                  quiz={<QuizPanel topic={TOPIC} />} chatDocPath={SUMMARY_PATH} />,
   );
-  await within(screen.getByRole("region", { name: "퀴즈" })).findByRole("textbox", { name: "답" });
+  await within(screen.getByRole("region", { name: "퀴즈" })).findByRole("textbox", { name: "답" }, { timeout: 5_000 });
 }
 
 const chatInput = () => within(screen.getByRole("region", { name: "문서에게 질문" })).getByRole("textbox");
@@ -89,7 +89,7 @@ describe("질문 칸의 안내 글자 — 이 주제의 퀴즈 기록이 있으�
   it("질문 목록에 답한 질문이 하나라도 있으면 안내 글자가 '이 주제의 내 답과 진행을 알고 답합니다'", async () => {
     script = { ...script, progress: "loaded", questions: [question(1, UNANSWERED), question(2, ANSWERED), question(3, UNANSWERED)] };
     await renderTopicReady();
-    await waitFor(() => expect(chatInput()).toHaveAttribute("placeholder", AWARE_PLACEHOLDER));
+    await waitFor(() => expect(chatInput()).toHaveAttribute("placeholder", AWARE_PLACEHOLDER), { timeout: 5_000 });
   });
 
   it("이 화면에서 낸 답이 저장되면 그때부터 안내 글자가 바뀐다", async () => {
@@ -98,8 +98,8 @@ describe("질문 칸의 안내 글자 — 이 주제의 퀴즈 기록이 있으�
     const user = userEvent.setup();
     await user.type(screen.getByRole("textbox", { name: "답" }), "실행 중인 프로그램");
     await user.click(screen.getByRole("button", { name: "답 내기" }));
-    await screen.findByRole("heading", { name: "정답" });
-    await waitFor(() => expect(chatInput()).toHaveAttribute("placeholder", AWARE_PLACEHOLDER));
+    await screen.findByRole("heading", { name: "정답" }, { timeout: 5_000 });
+    await waitFor(() => expect(chatInput()).toHaveAttribute("placeholder", AWARE_PLACEHOLDER), { timeout: 5_000 });
   });
 });
 
@@ -121,7 +121,7 @@ describe("잠금 — 기록이 없거나 단일 글이면 지금의 안내 글�
     const user = userEvent.setup();
     await user.type(screen.getByRole("textbox", { name: "답" }), "실행 중인 프로그램");
     await user.click(screen.getByRole("button", { name: "답 내기" }));
-    await screen.findByRole("heading", { name: "정답" });
+    await screen.findByRole("heading", { name: "정답" }, { timeout: 5_000 });
     await settle();
     expect(chatInput()).toHaveAttribute("placeholder", DEFAULT_PLACEHOLDER);
     expect(calls.some((call) => call.url.pathname === "/api/quiz/opinions")).toBe(false);

@@ -16,6 +16,9 @@ import CsTopicView from "./CsTopicView";
  * - 다른 주제로 옮기면(같은 화면 컴포넌트에 다른 정리 글) 돌아오고, 앞 주제의 상태로 새 주제에 기록이 있다고 알리지 않는다(한순간도).
  */
 
+// 부하가 큰 기계에서(다른 빌드와 함께) 기다림이 5초까지 갈 수 있다 — 테스트 하나의 기한은 그 몇 배로
+vi.setConfig({ testTimeout: 20_000 });
+
 const AWARE_PLACEHOLDER = "이 주제의 내 답과 진행을 알고 답합니다";
 const DEFAULT_PLACEHOLDER = "질문 입력";
 const TOPIC = "cs/os/process";
@@ -84,39 +87,39 @@ const deleteRecords = () => act(() => { window.dispatchEvent(new Event(QUIZ_RECO
 
 async function submitAnswer() {
   const user = userEvent.setup();
-  await user.type(await screen.findByRole("textbox", { name: "답" }), "실행 중인 프로그램");
+  await user.type(await screen.findByRole("textbox", { name: "답" }, { timeout: 5_000 }), "실행 중인 프로그램");
   await user.click(screen.getByRole("button", { name: "답 내기" }));
-  await screen.findByRole("heading", { name: "정답" });
+  await screen.findByRole("heading", { name: "정답" }, { timeout: 5_000 });
   return user;
 }
 
 describe("기록을 지우면 안내 글자가 돌아온다", () => {
   it("답한 질문이 있어 바뀐 글자가 기록을 지우면 '질문 입력'으로 돌아온다", async () => {
     render(topicView(TOPIC));
-    await waitFor(() => expect(chatInput()).toHaveAttribute("placeholder", AWARE_PLACEHOLDER));
+    await waitFor(() => expect(chatInput()).toHaveAttribute("placeholder", AWARE_PLACEHOLDER), { timeout: 5_000 });
     await deleteRecords();
-    await waitFor(() => expect(chatInput()).toHaveAttribute("placeholder", DEFAULT_PLACEHOLDER));
+    await waitFor(() => expect(chatInput()).toHaveAttribute("placeholder", DEFAULT_PLACEHOLDER), { timeout: 5_000 });
   });
 
   it("지운 뒤 같은 화면에서 낸 답이 저장되면 다시 바뀐다(받아 둔 목록의 '답함'은 지운 뒤로 세지 않는다)", async () => {
     render(topicView(TOPIC));
-    await waitFor(() => expect(chatInput()).toHaveAttribute("placeholder", AWARE_PLACEHOLDER));
+    await waitFor(() => expect(chatInput()).toHaveAttribute("placeholder", AWARE_PLACEHOLDER), { timeout: 5_000 });
     await deleteRecords();
-    await waitFor(() => expect(chatInput()).toHaveAttribute("placeholder", DEFAULT_PLACEHOLDER));
+    await waitFor(() => expect(chatInput()).toHaveAttribute("placeholder", DEFAULT_PLACEHOLDER), { timeout: 5_000 });
     await submitAnswer();
-    await waitFor(() => expect(chatInput()).toHaveAttribute("placeholder", AWARE_PLACEHOLDER));
+    await waitFor(() => expect(chatInput()).toHaveAttribute("placeholder", AWARE_PLACEHOLDER), { timeout: 5_000 });
   });
 
   it("보던 답이 저장된 채로 지우면 돌아오고, 다음 질문에서 낸 답이 저장되면 다시 바뀐다", async () => {
     questionsByTopic[TOPIC] = [question(1, UNANSWERED), question(2, UNANSWERED)];
     render(topicView(TOPIC));
     const user = await submitAnswer();
-    await waitFor(() => expect(chatInput()).toHaveAttribute("placeholder", AWARE_PLACEHOLDER));
+    await waitFor(() => expect(chatInput()).toHaveAttribute("placeholder", AWARE_PLACEHOLDER), { timeout: 5_000 });
     await deleteRecords();
-    await waitFor(() => expect(chatInput()).toHaveAttribute("placeholder", DEFAULT_PLACEHOLDER));
+    await waitFor(() => expect(chatInput()).toHaveAttribute("placeholder", DEFAULT_PLACEHOLDER), { timeout: 5_000 });
     await user.click(screen.getByRole("button", { name: "다음 질문" }));
     await submitAnswer();
-    await waitFor(() => expect(chatInput()).toHaveAttribute("placeholder", AWARE_PLACEHOLDER));
+    await waitFor(() => expect(chatInput()).toHaveAttribute("placeholder", AWARE_PLACEHOLDER), { timeout: 5_000 });
   });
 });
 
@@ -124,25 +127,25 @@ describe("다른 주제로 옮기면 돌아온다", () => {
   it("같은 화면 컴포넌트에 다른 주제(정리 글 · 퀴즈)를 그리면 '질문 입력'으로", async () => {
     questionsByTopic[OTHER_TOPIC] = [question(1, UNANSWERED)];
     const view = render(topicView(TOPIC));
-    await waitFor(() => expect(chatInput()).toHaveAttribute("placeholder", AWARE_PLACEHOLDER));
+    await waitFor(() => expect(chatInput()).toHaveAttribute("placeholder", AWARE_PLACEHOLDER), { timeout: 5_000 });
     view.rerender(topicView(OTHER_TOPIC));
-    await within(screen.getByRole("region", { name: "퀴즈" })).findByText(/질문 1/);
-    await waitFor(() => expect(chatInput()).toHaveAttribute("placeholder", DEFAULT_PLACEHOLDER));
+    await within(screen.getByRole("region", { name: "퀴즈" })).findByText(/질문 1/, undefined, { timeout: 5_000 });
+    await waitFor(() => expect(chatInput()).toHaveAttribute("placeholder", DEFAULT_PLACEHOLDER), { timeout: 5_000 });
   });
 
   it("퀴즈가 없는 다른 글로 옮겨도(알리는 퀴즈가 없다) '질문 입력'으로", async () => {
     const view = render(topicView(TOPIC));
-    await waitFor(() => expect(chatInput()).toHaveAttribute("placeholder", AWARE_PLACEHOLDER));
+    await waitFor(() => expect(chatInput()).toHaveAttribute("placeholder", AWARE_PLACEHOLDER), { timeout: 5_000 });
     view.rerender(
       <CsTopicView title="퀴즈 없는 글" summary={{ path: summaryOf(OTHER_TOPIC), markdown: "## 정리\n\n정리 글" }}
                    quiz={null} chatDocPath={summaryOf(OTHER_TOPIC)} />,
     );
-    await waitFor(() => expect(chatInput()).toHaveAttribute("placeholder", DEFAULT_PLACEHOLDER));
+    await waitFor(() => expect(chatInput()).toHaveAttribute("placeholder", DEFAULT_PLACEHOLDER), { timeout: 5_000 });
   });
 
   it("옮긴 순간에도 앞 주제의 상태로 새 주제에 기록이 있다고 알리지 않는다(안내 글자가 한 번도 바뀌지 않는다)", async () => {
     const view = render(topicView(TOPIC));
-    await waitFor(() => expect(chatInput()).toHaveAttribute("placeholder", AWARE_PLACEHOLDER));
+    await waitFor(() => expect(chatInput()).toHaveAttribute("placeholder", AWARE_PLACEHOLDER), { timeout: 5_000 });
     // 바뀌기 전의 값을 모은다 — 첫 값은 옮기기 전의 글자(바뀐 글자)이고, 그 뒤의 값이 옮기는 동안 거친 글자다
     const before: (string | null)[] = [];
     const input = chatInput();

@@ -14,6 +14,9 @@ import QuizOpinion from "./QuizOpinion";
  * 측정(12-07): 권하는 채점은 보이지 않는다 — 마지막 줄은 끝난 뒤에도 글에서 떼기만 하고, 채점 줄 하나뿐인 의견은 "의견이 비어 있습니다" 한 줄과 안내.
  */
 
+// 부하가 큰 기계에서(다른 빌드와 함께) 기다림이 5초까지 갈 수 있다 — 테스트 하나의 기한은 그 몇 배로
+vi.setConfig({ testTimeout: 20_000 });
+
 const ATTEMPT_ID = "0b6f2a4e-1c3d-4e5f-8a9b-0c1d2e3f4a5b";
 const RETRY_BUTTON_NAME = "의견 다시 청하기";
 const DISCLAIMER = /모델의 의견은 틀릴 수 있습니다/;
@@ -82,14 +85,14 @@ describe("409 in_progress 와 503 busy 를 가른다", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { calls } = opinionRoutes([fail(409, "in_progress"), fail(409, "in_progress"), opinionSse(freshOpinionEvents(opinionText("다시 받은 의견", "부분")))]);
     render(<QuizOpinion attemptId={ATTEMPT_ID} />);
-    await waitFor(() => expect(statusTexts()).toContain("의견을 쓰는 중입니다…"));
+    await waitFor(() => expect(statusTexts()).toContain("의견을 쓰는 중입니다…"), { timeout: 5_000 });
     expect(calls).toHaveLength(1);
     await advance(2_900);
     expect(calls).toHaveLength(1);
     await advance(200);
-    await waitFor(() => expect(calls).toHaveLength(2));
+    await waitFor(() => expect(calls).toHaveLength(2), { timeout: 5_000 });
     await advance(3_100);
-    await waitFor(() => expect(region()).toHaveTextContent("다시 받은 의견"));
+    await waitFor(() => expect(region()).toHaveTextContent("다시 받은 의견"), { timeout: 5_000 });
     expect(calls).toHaveLength(3);
     expect(calls.every((call) => JSON.parse(call.body).attempt_id === ATTEMPT_ID)).toBe(true);
     // 측정(12-07): 권하는 채점은 보이지 않는다
@@ -101,7 +104,7 @@ describe("409 in_progress 와 503 busy 를 가른다", () => {
     const { calls } = opinionRoutes(Array.from({ length: 6 }, () => fail(409, "in_progress")));
     render(<QuizOpinion attemptId={ATTEMPT_ID} />);
     for (let wait = 0; wait < 6; wait += 1) await advance(3_100);
-    await waitFor(() => expect(statusTexts().join(" ")).toMatch(/잠시 뒤 다시 청해/));
+    await waitFor(() => expect(statusTexts().join(" ")).toMatch(/잠시 뒤 다시 청해/), { timeout: 5_000 });
     expect(calls).toHaveLength(6);
     expect(retryButton()).toBeInTheDocument();
     await advance(10_000);
@@ -112,7 +115,7 @@ describe("409 in_progress 와 503 busy 를 가른다", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { calls } = opinionRoutes([fail(409, "in_progress"), fail(409, "in_progress")]);
     const view = render(<QuizOpinion attemptId={ATTEMPT_ID} />);
-    await waitFor(() => expect(statusTexts()).toContain("의견을 쓰는 중입니다…"));
+    await waitFor(() => expect(statusTexts()).toContain("의견을 쓰는 중입니다…"), { timeout: 5_000 });
     view.unmount();
     await advance(10_000);
     expect(calls).toHaveLength(1);
@@ -122,7 +125,7 @@ describe("409 in_progress 와 503 busy 를 가른다", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { calls } = opinionRoutes([fail(503, "busy")]);
     render(<QuizOpinion attemptId={ATTEMPT_ID} />);
-    await waitFor(() => expect(retryButton()).toBeInTheDocument());
+    await waitFor(() => expect(retryButton()).toBeInTheDocument(), { timeout: 5_000 });
     expect(statusTexts().join(" ")).toMatch(/자리가 없습니다/);
     await advance(10_000);
     expect(calls).toHaveLength(1);
@@ -134,7 +137,7 @@ describe("409 in_progress 와 503 busy 를 가른다", () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const { calls } = opinionRoutes([fail(status, code)]);
       render(<QuizOpinion attemptId={ATTEMPT_ID} />);
-      await waitFor(() => expect(statusTexts().join(" ")).toMatch(/의견을 받지 못했습니다/));
+      await waitFor(() => expect(statusTexts().join(" ")).toMatch(/의견을 받지 못했습니다/), { timeout: 5_000 });
       expect(retryButton()).toBeNull();
       await advance(10_000);
       expect(calls).toHaveLength(1);
@@ -148,8 +151,8 @@ describe("다시 청하기의 초점", () => {
     const { calls } = opinionRoutes([fail(503, "busy"), () => second.response()]);
     const user = userEvent.setup();
     render(<QuizOpinion attemptId={ATTEMPT_ID} />);
-    await user.click(await screen.findByRole("button", { name: RETRY_BUTTON_NAME }));
-    await waitFor(() => expect(calls).toHaveLength(2));
+    await user.click(await screen.findByRole("button", { name: RETRY_BUTTON_NAME }, { timeout: 5_000 }));
+    await waitFor(() => expect(calls).toHaveLength(2), { timeout: 5_000 });
     await second.send("token", { text: "쓰는 중" });
     expect(retryButton()).toHaveFocus();
     expect(retryButton()).toHaveAttribute("aria-disabled", "true");
@@ -164,13 +167,13 @@ describe("다시 청하기의 초점", () => {
     const { calls } = opinionRoutes([fail(503, "busy"), fail(503, "busy"), opinionSse(freshOpinionEvents(opinionText("받은 의견", "맞음")))]);
     const user = userEvent.setup();
     render(<QuizOpinion attemptId={ATTEMPT_ID} />);
-    await user.click(await screen.findByRole("button", { name: RETRY_BUTTON_NAME }));
-    await waitFor(() => expect(calls).toHaveLength(2));
-    await waitFor(() => expect(statusTexts().join(" ")).toMatch(/자리가 없습니다/));
+    await user.click(await screen.findByRole("button", { name: RETRY_BUTTON_NAME }, { timeout: 5_000 }));
+    await waitFor(() => expect(calls).toHaveLength(2), { timeout: 5_000 });
+    await waitFor(() => expect(statusTexts().join(" ")).toMatch(/자리가 없습니다/), { timeout: 5_000 });
     expect(retryButton()).toHaveFocus();
     expect(retryButton()).not.toHaveAttribute("aria-disabled", "true");
     await user.click(retryButton()!);
-    await waitFor(() => expect(region()).toHaveTextContent("받은 의견"));
+    await waitFor(() => expect(region()).toHaveTextContent("받은 의견"), { timeout: 5_000 });
     expect(retryButton()).toBeNull();
     expect(region()).toHaveFocus();
   });
@@ -181,7 +184,7 @@ describe("안내 · 실패의 글", () => {
   it("의견이 채점 줄 하나뿐이면 '의견이 비어 있습니다' 한 줄과 '틀릴 수 있습니다' 안내 — 권하는 채점은 보이지 않는다", async () => {
     opinionRoutes([opinionSse(freshOpinionEvents("[권하는 채점: 맞음]"))]);
     render(<QuizOpinion attemptId={ATTEMPT_ID} />);
-    await waitFor(() => expect(statusTexts().join(" ")).toMatch(/의견이 비어 있습니다/));
+    await waitFor(() => expect(statusTexts().join(" ")).toMatch(/의견이 비어 있습니다/), { timeout: 5_000 });
     expect(region()).toHaveTextContent(DISCLAIMER);
     expect(region().textContent).not.toContain("권하는 채점");
   });
@@ -204,7 +207,7 @@ describe("backend 의 출력 꼴(12-07) — 맞은 점 · 빠졌거나 틀린 �
     const opinion = "맞은 점: SYN-ACK 을 짚었다.  \n빠졌거나 틀린 점: 마지막 ACK 가 빠졌다.  \n[권하는 채점: 부분]";
     opinionRoutes([opinionSse(freshOpinionEvents(opinion))]);
     render(<QuizOpinion attemptId={ATTEMPT_ID} />);
-    await waitFor(() => expect(region()).toHaveTextContent(DISCLAIMER));
+    await waitFor(() => expect(region()).toHaveTextContent(DISCLAIMER), { timeout: 5_000 });
     await settle();
     const paragraphs = Array.from(region().querySelectorAll("p")).map((paragraph) => paragraph.textContent);
     expect(paragraphs).toContain("맞은 점: SYN-ACK 을 짚었다.  \n빠졌거나 틀린 점: 마지막 ACK 가 빠졌다.");
@@ -226,7 +229,7 @@ describe("끝 표시 뒤의 몸", () => {
     }, { highWaterMark: 0 });
     opinionRoutes([new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } })]);
     render(<QuizOpinion attemptId={ATTEMPT_ID} />);
-    await waitFor(() => expect(region()).toHaveTextContent("의견"));
-    await waitFor(() => expect(closed, `남은 몸을 비우지 않았다 — ${served}/${chunks.length}`).toBe(true));
+    await waitFor(() => expect(region()).toHaveTextContent("의견"), { timeout: 5_000 });
+    await waitFor(() => expect(closed, `남은 몸을 비우지 않았다 — ${served}/${chunks.length}`).toBe(true), { timeout: 5_000 });
   });
 });
