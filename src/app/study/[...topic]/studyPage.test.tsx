@@ -92,6 +92,12 @@ async function renderStudyPageOnServer(segments?: string[]): Promise<RenderedStu
 }
 
 const pathnamesCalled = () => calls.map((call) => call.url.pathname);
+/** 학습 화면의 본문(main) — 사이트 머리띠 밖. 학습 화면 안의 칸은 여기서 찾는다 */
+function studyMain(container: HTMLElement): HTMLElement {
+  const main = container.querySelector("main");
+  expect(main, "학습 화면에 main 이 없다").not.toBeNull();
+  return main as HTMLElement;
+}
 /** 서버가 부른 학습 API(GET /api/study/topic) 하나 — 부르지 않았으면 그 규칙으로 실패한다 */
 function studyTopicCall(): SiteCall {
   const studyCall = calls.find((call) => call.url.pathname === "/api/study/topic");
@@ -202,7 +208,7 @@ describe("쪽 /study/<주제> — 학습 콘텐츠가 없거나 받지 못할 �
     const { container } = await renderStudyPageOnServer();
     expect(container.textContent).toMatch(/단계로 공부할 수 없/);
     expect(within(container).getByRole("link", { name: "주제 화면으로 가기" })).toHaveProperty("pathname", wikiHref);
-    expect(within(container).queryByRole("textbox")).toBeNull();
+    expect(within(studyMain(container)).queryByRole("textbox")).toBeNull();
     expect(container.textContent).not.toContain("생각의 실마리");
   });
 
@@ -211,7 +217,7 @@ describe("쪽 /study/<주제> — 학습 콘텐츠가 없거나 받지 못할 �
     const { container } = await renderStudyPageOnServer();
     expect(container.textContent).toMatch(/불러오지 못했/);
     expect(within(container).getByRole("link", { name: "주제 화면으로 가기" })).toHaveProperty("pathname", wikiHref);
-    expect(within(container).queryByRole("textbox")).toBeNull();
+    expect(within(studyMain(container)).queryByRole("textbox")).toBeNull();
   });
 
   it.each([[404, "not_found"], [422, "invalid_request"]])("backend 가 주제를 %i %s 로 거절하면 notFound()", async (status, code) => {
@@ -223,6 +229,81 @@ describe("쪽 /study/<주제> — 학습 콘텐츠가 없거나 받지 못할 �
     studyTopicReply = () => envelope({ ...studyTopicAt("start"), sections: "절" });
     const { container } = await renderStudyPageOnServer();
     expect(within(container).getByRole("link", { name: "주제 화면으로 가기" })).toHaveProperty("pathname", wikiHref);
-    expect(within(container).queryByRole("textbox")).toBeNull();
+    expect(within(studyMain(container)).queryByRole("textbox")).toBeNull();
+  });
+});
+
+// ---- 리뷰 루프 1회차 뒤(명세 "조각 3a 의 계약 — 고침 2" 의 8 과 고장 내도 통과하던 것) ----
+
+describe("고침 2 — 검색 칸이 없는 사이트 머리띠", () => {
+  it.each([
+    ["학습 화면", () => envelope(studyTopicAt("start"))],
+    ["학습 콘텐츠가 없는 안내", () => envelope(unavailableStudyTopic())],
+  ])("%s 에 사이트 머리띠(banner · 'study-note' 로고 링크 → /)가 있고 검색 칸('노트 검색')은 없다", async (_label, reply) => {
+    studyTopicReply = reply;
+    const { container } = await renderStudyPageOnServer();
+    const banner = within(container).getByRole("banner");
+    expect(within(banner).getByRole("link", { name: "study-note" })).toHaveProperty("pathname", "/");
+    expect(within(container).queryByPlaceholderText("노트 검색")).toBeNull();
+    expect(within(container).queryByRole("button", { name: "검색" })).toBeNull();
+    expect(banner.compareDocumentPosition(studyMain(container)) & Node.DOCUMENT_POSITION_FOLLOWING, "머리띠가 본문 앞에 없다").toBeTruthy();
+  });
+
+  it("브라우저에서 그려 학습 화면의 칸에 글을 써도 자동완성(/api/suggest)을 부르지 않는다", async () => {
+    const { render, cleanup } = await import("@testing-library/react");
+    const userEvent = (await import("@testing-library/user-event")).default;
+    vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
+    if (typeof Element.prototype.scrollTo !== "function") Element.prototype.scrollTo = () => {};
+    const view = render(await studyPage());
+    const user = userEvent.setup();
+    try {
+      expect(view.container.querySelector("main"), "학습 화면에 main 이 없다").not.toBeNull();
+      for (const box of within(view.container).queryAllByRole("textbox")) {
+        await user.click(box);
+        await user.paste("프로세스 문맥 교환");
+      }
+      await new Promise((resolve) => setTimeout(resolve, 400));   // 자동완성의 기다림(200ms)보다 길게
+      expect(pathnamesCalled()).not.toContain("/api/suggest");
+    } finally {
+      cleanup();
+    }
+  });
+});
+
+describe("고침 2 — /study 는 noindex", () => {
+  it("쪽의 metadata(또는 generateMetadata)의 robots 가 색인을 막는다", async () => {
+    const pageModule = studyPageModule as { metadata?: { robots?: unknown }; generateMetadata?: (props: unknown) => Promise<{ robots?: unknown }> };
+    const metadata = pageModule.generateMetadata
+      ? await pageModule.generateMetadata({ params: Promise.resolve({ topic: STUDY_TOPIC.split("/") }), searchParams: Promise.resolve({}) })
+      : pageModule.metadata;
+    expect(metadata, "쪽이 metadata 를 내보내지 않는다").toBeDefined();
+    const robots = metadata!.robots;
+    if (typeof robots === "string") expect(robots).toMatch(/noindex/);
+    else expect(robots).toMatchObject({ index: false });
+  });
+});
+
+describe("리뷰 1회차 — 쪽이 받는 꼴(고장 내도 통과하던 것)", () => {
+  it("backend 의 절이 차례대로 오지 않아도 HTML 은 order 의 차례다", async () => {
+    const data = studyTopicAt("contrasted2");
+    studyTopicReply = () => envelope({ ...data, sections: [...data.sections].reverse() });
+    const { html } = await renderStudyPageOnServer();
+    const positions = [truthOf(0).bodyMark, truthOf(1).bodyMark, truthOf(2).bodyMark, truthOf(3).preReadingQuestion!].map((text) => html.indexOf(text));
+    expect(positions.every((position) => position >= 0), String(positions)).toBe(true);
+    expect([...positions].sort((left, right) => left - right)).toEqual(positions);
+  });
+
+  it.each<[string, () => unknown]>([
+    ["같은 차례가 둘", () => { const data = studyTopicAt("start"); return { ...data, sections: [...data.sections, { ...data.sections[1] }] }; }],
+    ["예측 차례(PREDICT) 절에 읽기 전 질문이 없음", () => {
+      const data = studyTopicAt("start");
+      return { ...data, sections: data.sections.map((section) => (section.state === "PREDICT" ? { order: section.order, kind: section.kind, state: section.state, id: section.id } : section)) };
+    }],
+  ])("꼴이 틀린 답(%s)은 받지 못한 것과 같다 — 안내와 주제 화면 링크 · 쓰기 칸 없음", async (_label, data) => {
+    studyTopicReply = () => envelope(data());
+    const { container } = await renderStudyPageOnServer();
+    expect(container.textContent).toMatch(/불러오지 못했/);
+    expect(within(container).getByRole("link", { name: "주제 화면으로 가기" })).toHaveProperty("pathname", `/wiki/${STUDY_TOPIC}`);
+    expect(within(studyMain(container)).queryByRole("textbox")).toBeNull();
   });
 });

@@ -94,6 +94,13 @@ const contrastSubmitButton = () => screen.getByRole("button", { name: "대조 �
 const explanationBox = () => screen.getByRole("textbox", { name: "어디서 왜 달랐나 (한 줄)" });
 const chatRegion = () => screen.getByRole("region", { name: "문서에게 질문" });
 const tableOfContents = () => screen.getByRole("navigation", { name: "목차" });
+/** 목차의 접는 단추 — 목차(nav) 안의 button, 이름에 "목차" */
+const contentsToggle = () => within(tableOfContents()).getByRole("button", { name: /목차/ });
+/** 목차를 펼쳐 둔다(처음은 접힘 — 고침 2 의 8) */
+async function openTableOfContents(user: ReturnType<typeof userEvent.setup>) {
+  if (contentsToggle().getAttribute("aria-expanded") !== "true") await user.click(contentsToggle());
+  expect(contentsToggle()).toHaveAttribute("aria-expanded", "true");
+}
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 
 const postsTo = (pathname: string) =>
@@ -471,7 +478,9 @@ describe("단계 학습 화면 — 다시 오면 서버의 상태대로", () => 
 
 describe("단계 학습 화면 — 목차는 열린 절의 제목만", () => {
   it("처음 — 열린 절(머리말 제외)은 제목의 링크(#s-<id>), 닫힌 절은 '절 N' 글자(링크 아님)로 차례대로", async () => {
+    const user = userEvent.setup();
     renderAt("start");
+    await openTableOfContents(user);
     const toc = tableOfContents();
     const links = within(toc).getAllByRole("link");
     expect(links.map((link) => link.textContent)).toEqual(["해결하는 문제"]);
@@ -489,6 +498,7 @@ describe("단계 학습 화면 — 목차는 열린 절의 제목만", () => {
   it("예측을 내 절이 열리면 목차에 그 제목의 링크가 더해진다", async () => {
     const user = userEvent.setup();
     renderAt("start");
+    await openTableOfContents(user);
     await predictSection2(user);
     await waitFor(() => expect(within(tableOfContents()).getAllByRole("link").map((link) => link.textContent))
       .toEqual(["해결하는 문제", truthOf(2).title]), WAIT);
@@ -604,5 +614,229 @@ describe("단계 학습 화면 — 접근성", () => {
     await waitFor(() => expect(postsTo("/api/study/contrasts")).toHaveLength(1), WAIT);
     await waitFor(() => expect(within(sectionRegion(3)).getByRole("textbox", { name: "내 예측" })).toBeInTheDocument(), WAIT);
     await tabTo(() => within(sectionRegion(3)).getByRole("textbox", { name: "내 예측" }));
+  });
+});
+
+// ---- 리뷰 루프 1회차 뒤(명세 "조각 3a 의 계약 — 고침 2" 의 3 · 8 과 고장 내도 통과하던 것) ----
+
+/** 그 차례의 절을 바꾼 상태 — 판이 바뀌어 같은 차례에 다른 절(다른 id)이 온 것 등 */
+function withSection(data: StudyTopicData, order: number, change: Partial<StudyTopicData["sections"][number]>): StudyTopicData {
+  return { ...data, sections: data.sections.map((section) => (section.order === order ? { ...section, ...change } : section)) };
+}
+const NEW_EDITION_ID = "e5e5e5e5";
+const NEW_EDITION_QUESTION = "새판질문표지: 판이 바뀐 뒤의 읽기 전 질문";
+
+describe("고침 2 — 목차는 처음에 접힌다", () => {
+  it("목차의 접는 단추는 처음 aria-expanded=false 이고 링크가 접근성 트리에 없다 — 누르면 펼쳐져 열린 절의 링크만 보인다", async () => {
+    const user = userEvent.setup();
+    renderAt("predicted2");
+    expect(contentsToggle()).toHaveAttribute("aria-expanded", "false");
+    expect(within(tableOfContents()).queryAllByRole("link")).toEqual([]);
+    await user.click(contentsToggle());
+    expect(contentsToggle()).toHaveAttribute("aria-expanded", "true");
+    expect(within(tableOfContents()).getAllByRole("link").map((link) => link.textContent)).toEqual(["해결하는 문제", truthOf(2).title]);
+    await user.click(contentsToggle());
+    expect(within(tableOfContents()).queryAllByRole("link")).toEqual([]);
+  });
+});
+
+describe("고침 2 — 낸 뒤 초점은 다음 단계의 제목으로", () => {
+  it("예측을 내면 초점이 그 절의 '대조' 단계 제목에 있다", async () => {
+    const user = userEvent.setup();
+    renderAt("start");
+    await predictSection2(user);
+    await waitFor(() => expect(document.activeElement).toBe(within(sectionRegion(2)).getByRole("heading", { name: /^대조/ })), WAIT);
+  });
+
+  it("대조를 내면 초점이 다음 절의 '예측' 단계 제목에 있다", async () => {
+    const user = userEvent.setup();
+    renderAt("predicted2");
+    await user.click(screen.getByRole("button", { name: "같았다" }));
+    await user.click(contrastSubmitButton());
+    await waitFor(() => expect(document.activeElement).toBe(within(sectionRegion(3)).getByRole("heading", { name: /^예측/ })), WAIT);
+  });
+});
+
+describe("고침 2 — 예측 칸의 상태는 절의 id 에 묶인다", () => {
+  it("409 뒤 다시 받은 상태에서 같은 차례의 PREDICT 절 id 가 다르면 쓰던 글이 비고, 다음 제출은 새 prediction_id 와 새 section_id", async () => {
+    let attempts = 0;
+    predictionReply = () => {
+      attempts += 1;
+      return attempts === 1
+        ? backendRejection(409, "not_current")
+        : submitted(withSection(studyTopicAt("predicted2", { prediction2: MY_PREDICTION }), 2, { id: NEW_EDITION_ID }));
+    };
+    topicReply = () => ok(withSection(studyTopicAt("start"), 2, { id: NEW_EDITION_ID, pre_reading_question: NEW_EDITION_QUESTION }));
+    const user = userEvent.setup();
+    renderAt("start");
+    await predictSection2(user);
+    await waitFor(() => expect(sectionRegion(2).textContent).toContain(NEW_EDITION_QUESTION), WAIT);
+    expect(predictionBox()).toHaveValue("");
+    await writePrediction(user, MY_PREDICTION);   // 같은 글이어도 다른 절이다
+    await user.click(predictButton());
+    await waitFor(() => expect(postsTo("/api/study/predictions")).toHaveLength(2), WAIT);
+    const [first, second] = postsTo("/api/study/predictions");
+    expect(first.section_id).toBe(truthOf(2).id);
+    expect(second.section_id).toBe(NEW_EDITION_ID);
+    expect(second.prediction_id).toMatch(UUID);
+    expect(second.prediction_id).not.toBe(first.prediction_id);
+  });
+
+  it("다시 받은 상태에서 같은 절(같은 id)이 여전히 예측 차례면 쓰던 글이 남는다", async () => {
+    predictionReply = () => backendRejection(409, "not_current");
+    topicReply = () => ok(studyTopicAt("start"));
+    const user = userEvent.setup();
+    renderAt("start");
+    await predictSection2(user);
+    await expectNotice(/다시 불러왔/);
+    expect(predictionBox()).toHaveValue(MY_PREDICTION);
+  });
+});
+
+describe("고침 2 — 다시 받은 상태에서 대상 절이 닫히면 채팅의 대상을 푼다", () => {
+  it("대상으로 고른 열린 절이 409 뒤 다시 받은 상태에서 닫힌 절이면 채팅 머리의 대상이 사라지고 본문에 section_id 가 없다", async () => {
+    contrastReply = () => backendRejection(409, "not_current");
+    topicReply = () => ok(studyTopicAt("start"));   // 판이 바뀌어 절 2 가 다시 예측 차례(닫힘)
+    const user = userEvent.setup();
+    renderAt("predicted2");
+    await user.click(screen.getByRole("button", { name: `이 절에 질문: ${truthOf(2).title}` }));
+    await waitFor(() => expect(chatRegion().textContent).toContain(`대상: ${truthOf(2).title}`), WAIT);
+    await user.click(screen.getByRole("button", { name: "같았다" }));
+    await user.click(contrastSubmitButton());
+    await waitFor(() => expect(sectionRegion(2)).toHaveAccessibleName("절 2"), WAIT);
+    await waitFor(() => expect(chatRegion().textContent).not.toContain("대상:"), WAIT);
+    expect(chatRegion().textContent).not.toContain(truthOf(2).titleMark);
+    await user.type(within(chatRegion()).getByRole("textbox"), "무엇인가?");
+    await user.click(within(chatRegion()).getByRole("button", { name: "보내기" }));
+    await waitFor(() => expect(postsTo("/api/chat")).toHaveLength(1), WAIT);
+    expect(postsTo("/api/chat")[0]).not.toHaveProperty("section_id");
+  });
+
+  it("대상 절이 다시 받은 상태에서도 열린 절이면 대상이 남는다", async () => {
+    contrastReply = () => backendRejection(409, "not_current");
+    topicReply = () => ok(studyTopicAt("contrasted2"));
+    const user = userEvent.setup();
+    renderAt("predicted2");
+    await user.click(screen.getByRole("button", { name: `이 절에 질문: ${truthOf(2).title}` }));
+    await user.click(screen.getByRole("button", { name: "같았다" }));
+    await user.click(contrastSubmitButton());
+    await expectNotice(/다시 불러왔/);
+    expect(chatRegion().textContent).toContain(`대상: ${truthOf(2).title}`);
+  });
+});
+
+describe("고침 2 의 3 — 공백 · 제어 글자(backend 와 같은 집합)", () => {
+  const NINE = ["가", "나", "다", "라", "마", "바", "사", "아", "자"];
+  it.each([
+    ["U+0085 는 공백 — 9자를 U+0085 로 이으면 공백을 뺀 9자", true, NINE.join("\u0085")],
+    ["U+FEFF 는 공백이 아니다 — 9자 + U+FEFF 는 10자", false, NINE.join("") + "﻿"],
+    ["C0 제어 글자 U+0001 이 있으면", true, NINE.join("") + "차카\u0001"],
+    ["C0 제어 글자 U+001C 가 있으면", true, NINE.join("") + "차카\u001c"],
+    ["U+000B(세로 탭) 가 있으면", true, NINE.join("") + "차카\u000b"],
+    ["U+007F 가 있으면", true, NINE.join("") + "차카\u007f"],
+    ["홀로 선 서로게이트가 있으면", true, NINE.join("") + "차카\ud800"],
+    ["탭 · 줄바꿈(LF · CR)은 받는다", false, NINE.join("\t") + "\r\n차"],
+    ["코드 포인트 4,000(그림 글자)은 받는다", false, "😀".repeat(4_000)],
+    ["코드 포인트 4,001 이면", true, "😀".repeat(4_001)],
+  ])("예측: %s → '예측 내기' 잠김 = %s", async (_label, locked, text) => {
+    const user = userEvent.setup();
+    renderAt("start");
+    await writePrediction(user, text);
+    if (!text.includes("\r")) expect(predictionBox()).toHaveValue(text);   // 그 글자가 칸에 실제로 들어갔다(CR 은 칸이 LF 로 고칠 수 있다)
+    if (locked) expect(predictButton()).toBeDisabled();
+    else expect(predictButton()).toBeEnabled();
+  });
+
+  it.each([
+    ["U+000B", true, "권한만으로는\u000b부족했다"],
+    ["U+000C", true, "권한만으로는\u000c부족했다"],
+    ["U+2028", true, "권한만으로는 부족했다"],
+    ["U+0085", true, "권한만으로는\u0085부족했다"],
+    ["U+0001", true, "권한만으로는\u0001부족했다"],
+    ["코드 포인트 1,000(그림 글자)", false, "😀".repeat(1_000)],
+    ["코드 포인트 1,001", true, "😀".repeat(1_001)],
+  ])("대조 설명: %s → '대조 내기' 잠김 = %s", async (_label, locked, text) => {
+    const user = userEvent.setup();
+    renderAt("predicted2");
+    await user.click(screen.getByRole("button", { name: "달랐다" }));
+    await user.click(explanationBox());
+    await user.paste(text);
+    expect(explanationBox()).toHaveValue(text);
+    if (locked) expect(contrastSubmitButton()).toBeDisabled();
+    else expect(contrastSubmitButton()).toBeEnabled();
+  });
+});
+
+describe("리뷰 1회차 — 고장 내도 통과하던 것", () => {
+  it("응답의 절이 차례대로 오지 않아도 화면은 order 의 차례로 그린다", async () => {
+    const shuffled = studyTopicAt("predicted2", { prediction2: MY_PREDICTION });
+    predictionReply = () => submitted({ ...shuffled, sections: [...shuffled.sections].reverse() });
+    const user = userEvent.setup();
+    renderAt("start");
+    await predictSection2(user);
+    await waitFor(() => expect(sectionRegion(2).textContent).toContain(truthOf(2).bodyMark), WAIT);
+    const regions = [1, 2, 3, 4].map(sectionRegion);
+    for (let index = 1; index < regions.length; index += 1) {
+      expect(regions[index - 1].compareDocumentPosition(regions[index]) & Node.DOCUMENT_POSITION_FOLLOWING, `절 ${index + 1}`).toBeTruthy();
+    }
+  });
+
+  it.each<[string, (data: StudyTopicData) => unknown]>([
+    ["같은 차례가 둘", (data) => ({ ...data, sections: [...data.sections, { ...data.sections[3] }] })],
+    ["sections 가 배열이 아님", (data) => ({ ...data, sections: "절" })],
+    ["예측 차례(PREDICT) 절에 읽기 전 질문이 없음", (data) => withSection(data, 3, { pre_reading_question: undefined })],
+  ])("POST 응답의 꼴이 틀리면(%s) 그 답으로 그리지 않고 주제 상태를 다시 받아 그린다", async (_label, broken) => {
+    contrastReply = () => backendResponse(200, { success: true, data: { ...(broken(studyTopicAt("contrasted2")) as object), already: false } });
+    topicReply = () => ok(studyTopicAt("contrasted2"));
+    const user = userEvent.setup();
+    renderAt("predicted2");
+    await user.click(screen.getByRole("button", { name: "같았다" }));
+    await user.click(contrastSubmitButton());
+    await waitFor(() => expect(getsTo("/api/study/topic").length).toBeGreaterThanOrEqual(1), WAIT);
+    await waitFor(() => expect(sectionRegion(3).textContent).toContain(truthOf(3).preReadingQuestion!), WAIT);
+    expect(screen.getAllByRole("region", { name: /^절 3(: |$)/ })).toHaveLength(1);
+  });
+
+  it("대조가 닿지 못한 뒤 같은 갈래 · 같은 글로 다시 내면 같은 contrast_id", async () => {
+    let attempts = 0;
+    contrastReply = () => {
+      attempts += 1;
+      return attempts === 1 ? backendRejection(503, "storage_unavailable") : submitted(studyTopicAt("contrasted2"));
+    };
+    const user = userEvent.setup();
+    renderAt("predicted2");
+    await user.click(screen.getByRole("button", { name: "같았다" }));
+    await user.click(contrastSubmitButton());
+    await expectNotice(/잠시 뒤/);
+    await user.click(contrastSubmitButton());
+    await waitFor(() => expect(postsTo("/api/study/contrasts")).toHaveLength(2), WAIT);
+    const [first, second] = postsTo("/api/study/contrasts");
+    expect(second.contrast_id).toBe(first.contrast_id);
+  });
+
+  it.each([
+    ["예측", "/api/study/predictions", "prediction_id"],
+    ["대조", "/api/study/contrasts", "contrast_id"],
+  ])("%s가 409 id_taken 이면 다음 제출은 새 id 를 쓴다", async (kind, path, idName) => {
+    let attempts = 0;
+    const reply: Reply = () => {
+      attempts += 1;
+      return attempts === 1 ? backendRejection(409, "id_taken")
+        : submitted(kind === "예측" ? studyTopicAt("predicted2", { prediction2: MY_PREDICTION }) : studyTopicAt("contrasted2"));
+    };
+    if (kind === "예측") predictionReply = reply; else contrastReply = reply;
+    const user = userEvent.setup();
+    renderAt(kind === "예측" ? "start" : "predicted2");
+    const submitButton = () => (kind === "예측" ? predictButton() : contrastSubmitButton());
+    if (kind === "예측") await writePrediction(user, MY_PREDICTION);
+    else await user.click(screen.getByRole("button", { name: "같았다" }));
+    await user.click(submitButton());
+    await waitFor(() => expect(postsTo(path)).toHaveLength(1), WAIT);
+    await waitFor(() => expect(submitButton()).toBeEnabled(), WAIT);
+    await user.click(submitButton());
+    await waitFor(() => expect(postsTo(path)).toHaveLength(2), WAIT);
+    const [first, second] = postsTo(path);
+    expect(second[idName]).toMatch(UUID);
+    expect(second[idName]).not.toBe(first[idName]);
   });
 });

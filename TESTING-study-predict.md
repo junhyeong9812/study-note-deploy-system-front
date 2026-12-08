@@ -79,3 +79,20 @@
 
 ## 돌리는 법
 `export PATH=$HOME/.nvm/versions/node/v20.19.6/bin:$PATH && npx vitest run`
+
+## 리뷰 루프 1회차 뒤 — 명세 "조각 3a 의 계약 — 고침 2"(3 · 8)의 테스트
+
+구현(`3807918`)을 보고 썼다(블라인드 아님) — 리뷰어가 고장 내도 통과한 것을 막는다.
+
+| 것 | 약속(구현이 따른다) | 테스트 |
+|---|---|---|
+| 기록 중계 | `GET /api/chat/history?study_topic=x` → backend 질의 `study_topic=x` 하나(둘 다 와도) · `doc_path` 만이면 지금처럼 | `src/app/api/chat/history/studyHistoryRoute.test.ts` 4 |
+| 검색 칸 없는 머리띠 | `/study` 의 모든 응답(학습 화면 · 안내)에 사이트 머리띠 `<header>`(banner — 링크 "study-note" → `/`)가 본문 `<main>` 앞에. 검색 칸(placeholder "노트 검색")과 "검색" 단추 · `/api/suggest` 호출이 없다. 권장: `Header({ search = true }: { search?: boolean })` → `<Header search={false} />`(기존 `Header()` 의 호출은 그대로) | `studyPage.test.tsx` 3 |
+| 학습 본문 | 학습 화면 · 안내 모두 `<main>` 하나 안 — 학습 칸(textbox)은 그 안에서 찾는다 | 기존 셋을 `main` 으로 좁힘 |
+| 목차 | `nav "목차"` 안의 button(이름에 "목차") · `aria-expanded` · 처음 `false`(서버 HTML 부터) · 접으면 링크가 접근성 트리에 없다(`hidden`) · 펼치면 열린 절만 링크 | `StudyTopicView.test.tsx` 새 1 + 기존 2 를 펼쳐 두고 보게 고침 |
+| 초점 | 예측 저장 → 그 절의 heading "대조…"(`tabIndex=-1` 로 초점) · 대조 저장 → 다음 절의 heading "예측…" (`document.activeElement`) | 2 |
+| 예측 칸의 열쇠 | 쓰던 글과 요청 id 는 절의 `id` 에 묶는다(예: `<PredictionForm key={section.id}>`) — 다시 받은 상태에서 같은 차례의 PREDICT 절 id 가 바뀌면 칸이 비고 다음 제출은 새 `prediction_id` · 새 `section_id`. id 가 같으면 쓰던 글이 남는다 | 2 |
+| 채팅 대상 | 상태가 바뀔 때(다시 받음 포함) 대상 절의 id 가 열린 절에 없으면 대상을 푼다(머리의 `대상:` 이 사라지고 본문에 `section_id` 없음) · 여전히 열려 있으면 남는다 | 2 |
+| 공백 · 제어 글자 | "공백" = White_Space(U+0009 ~ U+000D · U+0020 · U+0085 · U+00A0 · U+1680 · U+2000 ~ U+200A · U+2028 · U+2029 · U+202F · U+205F · U+3000) — JS `\s` 가 아니다(U+0085 를 빠뜨리고 U+FEFF 를 넣는다). 예측 · 설명에 C0(탭 · LF · CR 밖 — U+000B · U+000C 포함) · U+007F · 홀로 선 서로게이트가 있으면 단추 잠김. 설명은 줄을 바꾸는 공백(U+000A ~ U+000D · U+0085 · U+2028 · U+2029)이 있으면 잠김. 상한 4,000 · 1,000 코드 포인트(경계 둘) | 17 |
+| noindex | `export const metadata = { robots: { index: false, follow: false } }`(또는 `generateMetadata`) | 1 |
+| 받는 꼴 | 절은 `order` 로 정렬 · 같은 차례 둘 · PREDICT 에 읽기 전 질문 없음 = 꼴이 틀림(쪽: 안내 · POST 응답: `GET /api/study/topic` 으로 다시 받아 그린다) · 대조 실패 뒤 같은 갈래 · 같은 글은 같은 `contrast_id` · `id_taken` 뒤에는 새 id(예측 · 대조) | 10 |
