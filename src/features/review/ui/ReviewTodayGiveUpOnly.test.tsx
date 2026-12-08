@@ -104,3 +104,37 @@ describe("고침 2 의 3 — 포기의 재전송이 200 · already 면 처음 �
     expect(wholeText()).not.toContain(REVIEW_TRUTHS.plain.text);
   });
 });
+
+describe("고침 3 의 2 — give_up_only 포기 뒤의 알림 · 빈 목록", () => {
+  /** give_up_only 항목을 포기한다(확인 한 번) */
+  async function giveUpPending(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole("button", { name: "포기하고 정답 보기" }));
+    await user.click(screen.getByRole("button", { name: "확인: 포기하고 정답 보기" }));
+    await waitFor(() => expect(postsTo("/api/review/give-ups")).toHaveLength(1), WAIT);
+  }
+  const onlyGiveUpOnly = () => reviewTodayOf(JSON.parse(JSON.stringify(reviewTodayData([giveUpOnlyItemAt("elements", "CONFIRM", PENDING_ID)]))))
+    ?? reviewTodayData([giveUpOnlyItemAt("elements", "CONFIRM", PENDING_ID)]);
+
+  it("응답에서 그 항목이 빠지고 목록이 비면 '오늘 복습 끝' · '내용이 바뀐 … 위키' 알림 · 정답 글은 없다", async () => {
+    replies["/api/review/give-ups"] = () => ok(submittedReviewToday(reviewTodayData([])));
+    const user = userEvent.setup();
+    render(<ReviewTodayView initialData={onlyGiveUpOnly()} />);
+    await giveUpPending(user);
+    await waitFor(() => expect(wholeText()).toContain("오늘 복습 끝"), WAIT);
+    expect(wholeText()).toContain("내용이 바뀐");
+    expect(wholeText()).toContain("위키");
+    expect(wholeText()).not.toContain(REVIEW_TRUTHS.elements.answerText.split(":")[0]);
+    expect(wholeText()).not.toContain("정답을 보이고");
+  });
+
+  it("응답에서 그 항목만 빠지고 다른 문제가 남으면 — 일반 포기의 알림 대신 '내용이 바뀐 … 위키' 알림 · 정답 글은 없다", async () => {
+    replies["/api/review/give-ups"] = () => ok(submittedReviewToday(reviewTodayData([reviewItemAt("plain", "ANSWER")])));
+    const user = userEvent.setup();
+    render(<ReviewTodayView initialData={listWithGiveUpOnly("elements", "CONFIRM")} />);
+    await giveUpPending(user);
+    await waitFor(() => expect(wholeText()).toContain("내용이 바뀐"), WAIT);
+    expect(wholeText()).toContain("위키");
+    expect(wholeText()).not.toContain("정답을 보이고");
+    expect(wholeText()).not.toContain(REVIEW_TRUTHS.elements.answerText.split(":")[0]);
+  });
+});
