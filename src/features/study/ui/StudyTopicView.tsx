@@ -252,6 +252,7 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
   const dataRef = useRef<StudyTopicData | null>(initialData);
   const requestedSuggestions = useRef(new Set<string>());
   const [submittedAnswers, setSubmittedAnswers] = useState<Record<string, string>>({});
+  const [contentChangedAttempts, setContentChangedAttempts] = useState<ReadonlySet<string>>(new Set());
 
   /** 새 주제 상태로 다시 그린다 — 채팅의 대상 절이 더 이상 열린 절이 아니면 대상을 푼다 */
   const showData = useCallback((next: StudyTopicData) => {
@@ -313,7 +314,7 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
       const code = typeof envelope?.error?.code === "string" ? envelope.error.code : "";
       if (response.status === 409 && (code === "not_current" || code === "content_changed")) {
         await reload();
-        return "failed";
+        return code === "content_changed" ? "content_changed" : "failed";
       }
       if (code === "daily_limit") setNotice(NOTICE.dailyLimit);
       else if (code === "invalid_request") setNotice(NOTICE.invalid);
@@ -359,7 +360,7 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
   }, []);
 
   const quizActions: QuizActions = {
-    saving, submittedAnswers, requestSuggestion,
+    saving, submittedAnswers, contentChangedAttempts, requestSuggestion,
     openHint: (body) => submit("/api/study/hints", { ...body, topic }, () => ({ notice: NOTICE.hintOpened, focus: null })),
     submitAnswer: async (body) => {
       const outcome = await submit("/api/study/answers", { ...body, topic },
@@ -370,12 +371,16 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
       }
       return outcome;
     },
-    confirm: (name, body) => submit("/api/study/confirmations", body, (next) => {
-      const question = findQuestion(next, name)?.question;
-      const word = question?.grade ? GRADE_WORDS[question.grade] : "";
-      const retry = question?.state === "RETRY" ? " — 정답을 읽은 뒤 도움 없이 한 번 더 써 보세요." : "";
-      return { notice: `확정했습니다 — 결과: ${word}${retry}`, focus: questionFocusOf(next, name) };
-    }),
+    confirm: async (name, body) => {
+      const outcome = await submit("/api/study/confirmations", body, (next) => {
+        const question = findQuestion(next, name)?.question;
+        const word = question?.grade ? GRADE_WORDS[question.grade] : "";
+        const retry = question?.state === "RETRY" ? " — 정답을 읽은 뒤 도움 없이 한 번 더 써 보세요." : "";
+        return { notice: `확정했습니다 — 결과: ${word}${retry}`, focus: questionFocusOf(next, name) };
+      });
+      if (outcome === "content_changed") setContentChangedAttempts((current) => new Set(current).add(body.attempt_id));
+      return outcome;
+    },
     submitConnections: (body) => submit("/api/study/connections", { ...body, topic },
       (next) => ({ notice: NOTICE.connectionSaved, focus: focusTargetOf(next) })),
   };

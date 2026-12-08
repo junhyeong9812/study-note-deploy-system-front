@@ -9,8 +9,9 @@ import styles from "./StudyTopicView.module.css";
 /* 단계 학습 3b(인출 → 통합)의 칸 — 질문 하나의 흐름(답 · 힌트 · 포기 → 확정 → 결과 · 도움 없이 한 번 더) · 통합(연결 쓰기 → 통합 퀴즈) · 단계 표시.
  * 칸은 받은 상태(`studyTopicOf` 로 거른 것)만 그린다 — 상태를 스스로 짐작하지 않고, 낸 뒤의 새 상태는 `StudyTopicView` 가 응답으로 다시 넘긴다. */
 
-/** 낸 결과 — 저장(또는 이미 낸 것을 받음) · 실패(쓴 글을 두고 같은 id 로 다시 낼 수 있다) · 남의 id(새 id 로 다시) */
-export type SubmitOutcome = "saved" | "failed" | "id_taken";
+/** 낸 결과 — 저장(또는 이미 낸 것을 받음) · 실패(쓴 글을 두고 같은 id 로 다시 낼 수 있다) · 남의 id(새 id 로 다시) ·
+ *  판이 바뀜(409 content_changed — 확정할 수 없다 · 확정 칸에 포기의 길이 열린다) */
+export type SubmitOutcome = "saved" | "failed" | "id_taken" | "content_changed";
 
 /** 화면이 질문 · 통합에서 내는 일 — `StudyTopicView` 가 요청 · 새 상태 그리기 · 알림 · 초점을 맡는다 */
 export interface QuizActions {
@@ -23,6 +24,8 @@ export interface QuizActions {
   requestSuggestion: (question: string, attemptId: string) => void;
   /** 이 화면에서 마지막으로 낸 답의 글(확정 칸에서 견주어 보게) — 새로 고친 뒤에는 없다 */
   submittedAnswers: Record<string, string>;
+  /** 확정이 409 content_changed 를 받은 시도 — 그 확정 칸에 포기의 길을 둔다(화면 상태로 기억 · 고침 4 의 1) */
+  contentChangedAttempts: ReadonlySet<string>;
 }
 
 /** 힌트를 열 초안의 하한 · 답 · 연결 쓰기의 상한(코드 포인트 — backend 의 입력 검사와 같은 값) */
@@ -54,15 +57,31 @@ function useAttemptId() {
   };
 }
 
+/** 포기 — 처음 누름은 확인을 묻고 "확인: 포기하고 정답 보기"로 새 시도 id 의 `give_up` 을 낸다(실패 뒤 다시 누르면 같은 id) */
+function GiveUp({ question, actions }: { question: StudyQuizQuestion; actions: QuizActions }) {
+  const [confirming, setConfirming] = useState(false);
+  const giveUpId = useAttemptId();
+  const giveUp = async () => {
+    if (actions.saving) return;
+    giveUpId.settle(await actions.submitAnswer({ attempt_id: giveUpId.idFor("give_up"), question: question.question, give_up: true }));
+  };
+  return confirming ? (
+    <>
+      <button type="button" className={styles.verdict} disabled={actions.saving} onClick={giveUp}>확인: 포기하고 정답 보기</button>
+      <button type="button" className={styles.verdict} onClick={() => setConfirming(false)}>취소</button>
+    </>
+  ) : (
+    <button type="button" className={styles.verdict} onClick={() => setConfirming(true)}>포기하고 정답 보기</button>
+  );
+}
+
 /** 답 칸(ANSWER · 도움 없이 한 번 더) — 질문 · 연 힌트(도움 있는 때만) · 내 답 · 힌트 보기(도움 있는 때만) · 답 내기 · 포기(확인 한 번) */
 function AnswerForm({ question, assisted, actions }: { question: StudyQuizQuestion; assisted: boolean; actions: QuizActions }) {
   const fieldId = useId();
   const [text, setText] = useState("");
   const [hintDraft, setHintDraft] = useState<string | null>(null);   // 마지막으로 힌트를 연 초안 — 같은 글로는 다음 힌트를 열지 않는다
-  const [confirmingGiveUp, setConfirmingGiveUp] = useState(false);
   const answerId = useAttemptId();
   const hintId = useAttemptId();
-  const giveUpId = useAttemptId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (!assisted) headingRef.current?.focus();   // "도움 없이 한 번 더"를 누른 뒤 — 새 답 칸의 제목으로
@@ -81,10 +100,6 @@ function AnswerForm({ question, assisted, actions }: { question: StudyQuizQuesti
   const submitAnswer = async () => {
     if (!answerReady || actions.saving) return;
     answerId.settle(await actions.submitAnswer({ attempt_id: answerId.idFor(text), question: question.question, answer: text }));
-  };
-  const giveUp = async () => {
-    if (actions.saving) return;
-    giveUpId.settle(await actions.submitAnswer({ attempt_id: giveUpId.idFor("give_up"), question: question.question, give_up: true }));
   };
   return (
     <div className={styles.step}>
@@ -110,14 +125,7 @@ function AnswerForm({ question, assisted, actions }: { question: StudyQuizQuesti
           <button type="button" className={styles.verdict} disabled={!hintReady || actions.saving} onClick={openHint}>힌트 보기</button>
         )}
         <button type="button" className={styles.submit} disabled={!answerReady || actions.saving} onClick={submitAnswer}>답 내기</button>
-        {confirmingGiveUp ? (
-          <>
-            <button type="button" className={styles.verdict} disabled={actions.saving} onClick={giveUp}>확인: 포기하고 정답 보기</button>
-            <button type="button" className={styles.verdict} onClick={() => setConfirmingGiveUp(false)}>취소</button>
-          </>
-        ) : (
-          <button type="button" className={styles.verdict} onClick={() => setConfirmingGiveUp(true)}>포기하고 정답 보기</button>
-        )}
+        <GiveUp question={question} actions={actions} />
       </div>
     </div>
   );
@@ -173,7 +181,13 @@ function ConfirmForm({ question, actions }: { question: StudyQuizQuestion; actio
           </div>
         );
       })}
-      <button type="button" className={styles.submit} disabled={!ready || actions.saving} onClick={confirm}>확정하기</button>
+      <div className={styles.actions}>
+        <button type="button" className={styles.submit} disabled={!ready || actions.saving} onClick={confirm}>확정하기</button>
+        {actions.contentChangedAttempts.has(attemptId) && <GiveUp question={question} actions={actions} />}
+      </div>
+      {actions.contentChangedAttempts.has(attemptId) && (
+        <p className={styles.hint}>정리 글이 바뀌어 이 답을 확정할 수 없습니다 — 포기하고 정답을 보면 이 질문을 끝냅니다.</p>
+      )}
     </div>
   );
 }
