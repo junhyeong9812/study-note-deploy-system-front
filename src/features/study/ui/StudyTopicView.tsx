@@ -47,6 +47,19 @@ const NOTICE = {
   retryLater: "저장하지 못했습니다 — 잠시 뒤 다시 내 주세요.",
 } as const;
 
+/** 초점을 줄 곳 — 열린 절의 제목 · 지금 할 일(예측 · 대조)의 단계 제목 · 알림 줄 */
+type FocusTarget = { sectionId: string } | { step: "PREDICT" | "CONTRAST" } | "status";
+
+/** 새 상태에서 초점을 줄 곳 — 방금 예측해 열린 절(`openedSectionId`)이 열려 있으면 그 절의 제목,
+ *  아니면 지금 할 일(PREDICT · CONTRAST 절 — 열린 범위의 끝이라 많아야 하나)의 단계 제목, 할 일이 없으면 알림 줄 */
+function focusTargetOf(data: StudyTopicData, openedSectionId?: string): FocusTarget {
+  if (openedSectionId !== undefined && data.sections.some((section) => section.id === openedSectionId && !isClosedSection(section))) {
+    return { sectionId: openedSectionId };
+  }
+  const work = data.sections.find((section) => section.state === "PREDICT" || section.state === "CONTRAST");
+  return work ? { step: work.state as "PREDICT" | "CONTRAST" } : "status";
+}
+
 /** 받지 못함 · 학습 콘텐츠 없음의 안내 — 원래 주제 화면으로 가는 링크 */
 function StudyUnavailable({ topic, message }: { topic: string; message: string }) {
   return (
@@ -163,14 +176,23 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
   const [chatFocusRequest, setChatFocusRequest] = useState(0);
   const [contentsOpen, setContentsOpen] = useState(false);   // 목차는 처음 접힘 — 서버의 HTML 부터 같다
   const contentsListId = useId();
-  // 낸 뒤 초점을 줄 다음 단계(예측 → 그 절의 대조 · 대조 → 다음 절의 예측) — 새 상태를 그린 뒤에 그 단계의 제목으로
-  const [focusStep, setFocusStep] = useState<{ step: "PREDICT" | "CONTRAST" } | null>(null);
+  // 낸 뒤 · 다시 받은 뒤 초점을 줄 곳 — 새 상태(`focusTargetOf`)로 정하고, 그 상태를 그린 뒤에 준다(BODY 에 남지 않게)
+  const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const mainRef = useRef<HTMLElement>(null);
+  const statusRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
-    if (focusStep === null) return;
-    mainRef.current?.querySelector<HTMLElement>(`[data-step="${focusStep.step}"]`)?.focus();
-    setFocusStep(null);
-  }, [focusStep]);
+    if (focusTarget === null) return;
+    setFocusTarget(null);
+    let element: HTMLElement | null = null;
+    if (focusTarget !== "status" && "sectionId" in focusTarget) {
+      // 열린 그 절의 제목(마크다운의 머리 줄) — 글의 첫머리가 보이게. 초점을 받을 수 있게 tabindex=-1 을 단다
+      element = document.getElementById(`s-${focusTarget.sectionId}`)?.querySelector<HTMLElement>("h1, h2, h3, h4, h5, h6") ?? null;
+      element?.setAttribute("tabindex", "-1");
+    } else if (focusTarget !== "status") {
+      element = mainRef.current?.querySelector<HTMLElement>(`[data-step="${focusTarget.step}"]`) ?? null;
+    }
+    (element ?? statusRef.current)?.focus();
+  }, [focusTarget]);
   const summaryPath = `${topic}/2-summary.md`;
 
   /** 새 주제 상태로 다시 그린다 — 채팅의 대상 절이 더 이상 열린 절이 아니면 대상을 푼다 */
@@ -192,13 +214,14 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
       }
       showData(next);
       setNotice(NOTICE.reloaded);
+      setFocusTarget(focusTargetOf(next));
     } catch {
       setNotice(NOTICE.retryLater);
     }
   }, [topic, showData]);
 
   /** 예측 · 대조를 낸다 — 성공이면 응답의 주제 상태로 다시 그린다. 실패면 알림만(쓴 글은 칸에 남는다) */
-  const submit = useCallback(async (path: string, body: Record<string, unknown>, savedNotice: string, nextStep: "PREDICT" | "CONTRAST"): Promise<SubmitOutcome> => {
+  const submit = useCallback(async (path: string, body: Record<string, unknown>, savedNotice: string, openedSectionId?: string): Promise<SubmitOutcome> => {
     if (savingRef.current) return "failed";
     savingRef.current = true;
     setSaving(true);
@@ -221,7 +244,7 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
         }
         showData(next);
         setNotice(next.already === true ? NOTICE.already : savedNotice);
-        setFocusStep({ step: nextStep });
+        setFocusTarget(next.already === true ? "status" : focusTargetOf(next, openedSectionId));
         return "saved";
       }
       const code = typeof envelope?.error?.code === "string" ? envelope.error.code : "";
@@ -240,9 +263,9 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
   }, [topic, reload, showData]);
 
   const submitPrediction = useCallback((body: Record<string, unknown>) =>
-    submit("/api/study/predictions", body, NOTICE.predictionSaved, "CONTRAST"), [submit]);
+    submit("/api/study/predictions", body, NOTICE.predictionSaved, body.section_id as string), [submit]);
   const submitContrast = useCallback((body: Record<string, unknown>) =>
-    submit("/api/study/contrasts", body, NOTICE.contrastSaved, "PREDICT"), [submit]);
+    submit("/api/study/contrasts", body, NOTICE.contrastSaved), [submit]);
 
   const askSection = (section: ChatTargetSection) => {
     setChatTarget(section);
@@ -260,7 +283,7 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
       <div className={styles.head}>
         <h1 className={styles.title}>단계로 공부하기: {topicName}</h1>
         <p className={styles.back}><Link href={`/wiki/${topic}`}>주제 화면으로 가기</Link></p>
-        <p role="status" className={styles.status}>{notice}</p>
+        <p role="status" ref={statusRef} tabIndex={-1} className={styles.status}>{notice}</p>
       </div>
       <div className={styles.columns}>
         <div className={styles.study}>
