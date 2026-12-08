@@ -51,12 +51,14 @@ function escalateMessage(body: { success?: unknown; data?: { answer?: unknown; t
  *  targetSection: 대상 절(cs 주제 화면의 "이 절에 질문") — 있으면 머리에 `대상: <제목>` 과 "대상 풀기"(onClearTargetSection), 질문 · 넘김의 본문에 `section_id`.
  *    없으면 그 칸을 싣지 않는다. 기록은 그대로 docPath 하나에 붙는다.
  *  focusRequest: 바뀔 때마다 입력 칸에 초점(화면은 옮기지 않는다 — 부르는 쪽이 정한다). "대상 풀기" 뒤에도 입력 칸으로.
- *    답을 받는 중(입력 칸이 잠김)이면 답이 끝난 뒤에 준다. */
+ *    답을 받는 중(입력 칸이 잠김)이면 답이 끝난 뒤에 준다.
+ *  studyTopic: 단계 학습 화면(`/study/<주제>`)의 채팅 — 있으면 질문 · 넘김의 본문에 `study_topic`(함께 보는 글은 싣지 않는다 — backend 가 422) ·
+ *    기록은 `GET /api/chat/history?study_topic=<주제>`(위키 채팅의 기록과 다른 키 — `doc_path` 없이). 없으면 지금 그대로. */
 export default function ChatPanel({
-  docPath, companionDocPath, fillContainer = false, knowsProgress = false, targetSection = null, onClearTargetSection, focusRequest = 0,
+  docPath, companionDocPath, fillContainer = false, knowsProgress = false, targetSection = null, onClearTargetSection, focusRequest = 0, studyTopic,
 }: {
   docPath: string; companionDocPath?: string; fillContainer?: boolean; knowsProgress?: boolean;
-  targetSection?: { id: string; title: string } | null; onClearTargetSection?: () => void; focusRequest?: number;
+  targetSection?: { id: string; title: string } | null; onClearTargetSection?: () => void; focusRequest?: number; studyTopic?: string;
 }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
@@ -70,8 +72,9 @@ export default function ChatPanel({
 
   const streamAbortRef = useRef<AbortController | null>(null);
   const requestBody = (question: string) => JSON.stringify({
-    doc_path: docPath, ...(companionDocPath ? { companion_doc_path: companionDocPath } : {}), question,
+    doc_path: docPath, ...(companionDocPath && !studyTopic ? { companion_doc_path: companionDocPath } : {}), question,
     ...(targetSection ? { section_id: targetSection.id } : {}),
+    ...(studyTopic ? { study_topic: studyTopic } : {}),
   });
 
   // 입력 칸의 초점 — 잠겨 있으면(답을 받는 중) 미뤄 두었다가 풀리면 준다
@@ -89,10 +92,11 @@ export default function ChatPanel({
     if (!busy && focusWaitingRef.current) focusInput();
   }, [busy]);
 
-  useEffect(() => {                                    // 페이지(doc)별 이력 로드
+  useEffect(() => {                                    // 페이지(doc)별 이력 로드 — 단계 학습의 채팅은 주제별(위키 채팅의 기록을 보이지 않는다)
     const historyAbort = new AbortController();
     setMessages([]);
-    fetch(`/api/chat/history?doc_path=${encodeURIComponent(docPath)}`, { signal: historyAbort.signal })
+    const historyQuery = studyTopic ? `study_topic=${encodeURIComponent(studyTopic)}` : `doc_path=${encodeURIComponent(docPath)}`;
+    fetch(`/api/chat/history?${historyQuery}`, { signal: historyAbort.signal })
       .then((response) => response.json())
       .then((body) => { if (body.success) setMessages((body.data.messages ?? []).map(historyMessage)); })
       .catch(() => {});
@@ -104,7 +108,7 @@ export default function ChatPanel({
       streamAbortRef.current = null;
       setBusy(false);
     };
-  }, [docPath]);
+  }, [docPath, studyTopic]);
 
   useEffect(() => {                                    // 주인인가 — 패널을 그리거나 문서를 옮길 때마다 한 번
     const ownerAbort = new AbortController();

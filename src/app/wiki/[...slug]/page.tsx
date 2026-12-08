@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import WikiView, { FolderView, SubjectView } from "@/features/wiki/ui/WikiView";
 import Markdown from "@/features/wiki/ui/Markdown";
@@ -11,6 +12,7 @@ import CsTopicView from "@/features/quiz/ui/CsTopicView";
 import { loadSummarySections } from "@/features/quiz/lib/loadSummarySections";
 import { loadTopicPlace, type TopicPlace } from "@/features/learning/lib/learningPaths";
 import TopicPathLine from "@/features/learning/ui/TopicPathLine";
+import { studyTopicAvailable } from "@/features/study/lib/loadStudyTopic";
 import ReadingMarkButton from "@/features/learning/ui/ReadingMarkButton";
 import QuizPanel from "@/features/quiz/ui/QuizPanel";
 import PracticeList from "@/features/practice/ui/PracticeList";
@@ -104,17 +106,25 @@ export default async function WikiPage({ params, searchParams }: WikiPageProps) 
   } else if (node && quizTopic !== null) {
     // cs 주제 = 정리 글 · 퀴즈 · 질문 칸. 정리 문서만 가져온다 — 질문은 퀴즈가 내고, 정답은 답을 낸 뒤에만 퀴즈가 보인다.
     // 채팅은 CsTopicView 안의 질문 칸 하나 — LayoutShell 에는 넘기지 않는다(넘기면 오른쪽 aside 와 둘이 된다).
-    // 경로 줄(학습 경로에서 이 주제의 자리) — 경로 밖 · 조회 실패면 없다. 정리 글의 절 — 받지 못하면 글을 한 덩어리로. 셋을 함께 기다린다
+    // 경로 줄(학습 경로에서 이 주제의 자리) — 경로 밖 · 조회 실패면 없다. 정리 글의 절 — 받지 못하면 글을 한 덩어리로.
+    // 단계 학습(`/study/<주제>`) — 학습 콘텐츠가 있다고 답했을 때만 링크(그 밖은 링크 없이 지금 화면). 넷을 함께 기다린다
     const [summaryRef] = documentsToLoad(node);
-    const [summary, summarySections, topicPlace] = await Promise.all([
+    const [summary, summarySections, topicPlace, studyAvailable] = await Promise.all([
       summaryRef ? fetchDoc(summaryRef.path).catch(() => null) : null,
       summaryRef ? loadSummarySections(summaryRef.path, requestId) : null,
       loadTopicPlace(quizTopic, requestId),
+      studyTopicAvailable(quizTopic, requestId),
     ]);
+    const pathLine = topicPlace || studyAvailable ? (
+      <>
+        {topicPlace && <TopicPathLine place={topicPlace} />}
+        {studyAvailable && <p><Link href={`/study/${quizTopic}`}>단계로 공부하기</Link></p>}
+      </>
+    ) : null;
     // 절을 받았으면 정리 글의 원문은 싣지 않는다(절들의 markdown 을 이은 것과 같은 글 — 쪽에 두 번 실리지 않게) · 경로는 채팅 · B 창이 쓴다
     body = (
       <CsTopicView title={node.name}
-                   pathLine={topicPlace ? <TopicPathLine place={topicPlace} /> : null}
+                   pathLine={pathLine}
                    summary={summary ? { path: summary.path, markdown: summarySections ? "" : summary.markdown } : null}
                    sections={summary ? summarySections : null}
                    quiz={<QuizPanel topic={quizTopic} />}

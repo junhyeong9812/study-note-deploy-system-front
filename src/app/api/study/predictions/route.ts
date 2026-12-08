@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
+import { relayToBackend } from "@/shared/api/backendRelay";
 
-/** 예측 내기(`/api/study/predictions`) — 빈 껍데기(테스트 워커가 둠). 구현 워커가 backend 의 같은 경로로 옮기게 채운다(TESTING-study-predict.md) */
-export async function POST(_request: NextRequest): Promise<Response> {
-  return new Response(null, { status: 501 });
+/** 단계 학습 — 예측 내기(응답 = 갱신된 주제 상태) — backend 의 같은 경로로 옮긴다 */
+export function POST(request: NextRequest): Promise<Response> {
+  return relayToBackend(request, "/api/study/predictions");
 }

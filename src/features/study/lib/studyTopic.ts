@@ -1,7 +1,7 @@
 /** 단계 학습(S3a — 예측 → 대조)의 주제 상태 — backend `GET /api/study/topic?topic=` 의 `data` 와
  *  `POST /api/study/predictions` · `POST /api/study/contrasts` 의 응답(갱신된 주제 상태 + `already: false|true`)의 꼴. 칸의 꼴은 backend 의 `TESTING-study-predict.md` 와 같다.
  *  정본: 명세(study-note) `docs/cross-cutting/plans/2026-12-07/section-study-process/requirement-spec.md` 의 "조각 3a 의 계약"과 "고침 1".
- *  빈 껍데기 — 테스트 워커(S3a-front-test)가 타입만 두었다. 꼴의 검사 · 닫힌 절을 걸러 내는 함수 · 서버에서 부르는 함수는 구현 워커가 채운다(TESTING-study-predict.md). */
+ *  서버(쪽 — `loadStudyTopic.ts`)와 브라우저(화면 — 예측 · 대조의 응답)가 함께 쓴다 — 서버 쪽 모듈을 끌어오지 않는다. */
 
 export type StudySectionKind = "STAGED" | "READ_ONLY";
 /** 열린 절 = CONTRAST · CONTRASTED · OPEN / 닫힌 절 = LOCKED · PREDICT */
@@ -32,4 +32,65 @@ export interface StudyTopicData {
   sections: StudySection[];
   thinking_prompts: string[];
   already?: boolean;
+}
+
+const SECTION_KINDS: readonly unknown[] = ["STAGED", "READ_ONLY"];
+const SECTION_STATES: readonly unknown[] = ["LOCKED", "PREDICT", "CONTRAST", "CONTRASTED", "OPEN"];
+const CONTRAST_VERDICTS: readonly unknown[] = ["SAME", "SAME_DIRECTION", "DIFFERENT"];
+const UNAVAILABLE_REASONS: readonly unknown[] = ["no_content", "malformed", null];
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+const isText = (value: unknown): value is string => typeof value === "string";
+
+/** 닫힌 절 — 제목 · 글을 화면에 싣지 않는다(LOCKED 는 번호만 · PREDICT 는 + 예측을 보낼 `id` 와 읽기 전 질문) */
+export function isClosedSection(section: StudySection): boolean {
+  return section.state === "LOCKED" || section.state === "PREDICT";
+}
+
+/** 절 하나를 상태로 거른다 — 그 상태가 가질 칸만 골라 새로 만든다(backend 가 닫힌 절에 제목 · 글을 잘못 실어 보내도 싣지 않는다).
+ *  그 상태에 있어야 할 칸의 꼴이 틀리면 null */
+function filteredSection(value: unknown): StudySection | null {
+  if (!isObject(value) || !Number.isInteger(value.order) || !SECTION_KINDS.includes(value.kind) || !SECTION_STATES.includes(value.state)) return null;
+  const base = { order: value.order as number, kind: value.kind as StudySectionKind, state: value.state as StudySectionState };
+  if (base.state === "LOCKED") return base;
+  if (!isText(value.id) || value.id === "") return null;
+  const question = isText(value.pre_reading_question) ? { pre_reading_question: value.pre_reading_question } : {};
+  if (base.state === "PREDICT") return isText(value.pre_reading_question) ? { ...base, id: value.id, ...question } : null;
+  if (!isText(value.title) || !isText(value.markdown)) return null;
+  const open: StudySection = { ...base, id: value.id, title: value.title, markdown: value.markdown, ...question };
+  if (base.state === "CONTRAST" || base.state === "CONTRASTED") {
+    const prediction = value.prediction;
+    if (!isObject(prediction) || !isText(prediction.text)) return null;
+    open.prediction = { text: prediction.text, submitted_at: isText(prediction.submitted_at) ? prediction.submitted_at : "" };
+  }
+  if (base.state === "CONTRASTED") {
+    const contrast = value.contrast;
+    if (!isObject(contrast) || !CONTRAST_VERDICTS.includes(contrast.verdict) || !(contrast.explanation === null || isText(contrast.explanation) || contrast.explanation === undefined)) return null;
+    open.contrast = {
+      verdict: contrast.verdict as StudyContrastVerdict, explanation: isText(contrast.explanation) ? contrast.explanation : null,
+      submitted_at: isText(contrast.submitted_at) ? contrast.submitted_at : "",
+    };
+  }
+  return open;
+}
+
+/** 답의 `data`(주제 상태 · POST 의 응답) → 화면이 그릴 주제 상태 — 절은 상태로 걸러(닫힌 절의 제목 · 글 · LOCKED 의 id 를 버린다) 차례(`order`)대로.
+ *  꼴이 틀리면(칸이 없음 · 모르는 상태 · 그 상태에 있어야 할 칸이 없음 · 같은 차례가 둘) null — 받지 못한 것과 같다 */
+export function studyTopicOf(data: unknown): StudyTopicData | null {
+  if (!isObject(data) || !isText(data.topic) || typeof data.available !== "boolean" || !Array.isArray(data.sections)) return null;
+  if (!Array.isArray(data.thinking_prompts) || !data.thinking_prompts.every(isText)) return null;
+  const sections: StudySection[] = [];
+  for (const item of data.sections) {
+    const section = filteredSection(item);
+    if (section === null) return null;
+    sections.push(section);
+  }
+  if (new Set(sections.map((section) => section.order)).size !== sections.length) return null;
+  sections.sort((left, right) => left.order - right.order);
+  return {
+    topic: data.topic, available: data.available,
+    unavailable_reason: UNAVAILABLE_REASONS.includes(data.unavailable_reason) ? data.unavailable_reason as StudyTopicData["unavailable_reason"] : null,
+    sections, thinking_prompts: data.thinking_prompts as string[],
+    ...(typeof data.already === "boolean" ? { already: data.already } : {}),
+  };
 }
