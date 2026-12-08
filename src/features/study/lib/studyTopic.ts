@@ -11,6 +11,35 @@ export type StudyContrastVerdict = "SAME" | "SAME_DIRECTION" | "DIFFERENT";
 export interface StudyPrediction { text: string; submitted_at: string }
 export interface StudyContrast { verdict: StudyContrastVerdict; explanation: string | null; submitted_at: string }
 
+// ---- 조각 3b(인출 → 통합)의 꼴 — 명세 "조각 3b 의 계약"과 "고침 1"의 5(테스트 워커가 정한 칸은 TESTING-study-retrieve.md) ----
+export type StudyQuizState = "LOCKED" | "ANSWER" | "CONFIRM" | "RETRY" | "DONE";
+export type StudyGrade = "CORRECT" | "PARTIAL" | "WRONG";
+/** Claude 의 제안 — 요소마다 있음/없음과 근거 구절(제안하지 않은 요소는 null) · 실패 · 한도 · busy 면 `manual: true` */
+export interface StudyElementSuggestion { present: boolean; quote: string | null }
+export interface StudySuggestion { manual: boolean; elements?: (StudyElementSuggestion | null)[] }
+/** 질문 하나의 학습 흐름 상태 — 상태마다 칸이 더해진다(LOCKED · ANSWER 에는 요소 · 정답 글이 없다) */
+export interface StudyQuizQuestion {
+  question: number;
+  question_text: string;
+  state: StudyQuizState;
+  hints_opened: number;
+  hint_texts: string[];
+  attempt_id?: string;
+  attempt_ordinal?: number;
+  elements?: string[];
+  suggestion?: StudySuggestion;
+  answer_text?: string;
+  grade?: StudyGrade;
+  gave_up?: boolean;
+}
+export type StudyIntegrationState = "LOCKED" | "CONNECT" | "QUIZ" | "DONE";
+export interface StudyIntegration {
+  state: StudyIntegrationState;
+  connecting_questions: string[];
+  connections?: string[];
+  quiz: StudyQuizQuestion[];
+}
+
 /** 절 하나 — 열린 절(CONTRAST · CONTRASTED · OPEN)에 `id` · `title` · `markdown`(intro 의 title 은 "").
  *  닫힌 절: LOCKED = `order` · `kind` · `state` 만 · PREDICT = + `id` · `pre_reading_question`(제목 · 글 없음 — 고침 1 의 덧붙임) */
 export interface StudySection {
@@ -23,6 +52,7 @@ export interface StudySection {
   pre_reading_question?: string;
   prediction?: StudyPrediction;
   contrast?: StudyContrast;
+  quiz?: StudyQuizQuestion[];   // 3b — 열린 네 단계 절의 퀴즈(없거나 빈 배열 = 퀴즈 없는 절)
 }
 
 export interface StudyTopicData {
@@ -32,6 +62,7 @@ export interface StudyTopicData {
   sections: StudySection[];
   thinking_prompts: string[];
   already?: boolean;
+  integration?: StudyIntegration;   // 3b — 없으면 통합이 없는 주제(3a 의 응답)
 }
 
 /** 공백 = 유니코드 White_Space 속성(U+FEFF 는 아니다 — JS 의 `\s` 와 다르다) — backend 의 입력 검사와 같은 집합(명세 "고침 2" 의 3) */

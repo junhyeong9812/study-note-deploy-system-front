@@ -1,0 +1,65 @@
+# 절 단위 학습 — 조각 3b(S3b · 인출 → 통합) — front 의 테스트
+
+정본: 명세 `docs/cross-cutting/plans/2026-12-07/section-study-process/requirement-spec.md`(study-note)의 **"조각 3b 의 계약"** 과 **"조각 3b 의 계약 — 고침 1"**(뒤가 이긴다 — 특히 4 · 5 · 9 · 10 · 11 · 19). 3a 의 약속(`TESTING-study-predict.md`)은 그대로다.
+3b 의 구현보다 먼저 썼다. 칸 이름이 계약에 없는 곳은 테스트 워커가 정했다 — **[정함]**. backend 의 `TESTING-study-retrieve.md` 가 생기면 그쪽에 맞춘다(바꿀 곳은 `src/features/study/lib/studyRetrievalFixtures.testing.ts` 와 아래 본문 셋).
+
+## 꼴 (`src/features/study/lib/studyTopic.ts` 에 타입을 더했다)
+
+- 열린 네 단계 절에 `quiz: StudyQuizQuestion[]`(없거나 빈 배열 = 퀴즈 없는 절 — 3a 의 응답 그대로 읽힌다) · 주제에 `integration?: StudyIntegration`(없으면 통합이 없다).
+- 질문 `{ question: <기존 질문 번호 — 수>, question_text **[정함]**, state: LOCKED|ANSWER|CONFIRM|RETRY|DONE, hints_opened, hint_texts(연 칸만) }`
+  + CONFIRM: `attempt_id, attempt_ordinal, elements: string[], suggestion?: { manual: boolean, elements?: ({present, quote: string|null} | null)[] }` **[정함 — 제안의 꼴]**
+  + RETRY: `elements, answer_text(정답 글), grade: CORRECT|PARTIAL|WRONG`
+  + DONE: + `gave_up`.
+- 통합 `{ state: LOCKED|CONNECT|QUIZ|DONE **[정함]**, connecting_questions: string[], connections?: string[], quiz: [...] }`.
+- **절의 상태 이름은 3a 그대로**: 대조를 낸 절은 `CONTRASTED` 이고 퀴즈의 진행은 `quiz` 의 상태로 본다 **[정함 — 고침 1 의 6 이 "CONTRAST · QUIZ · DONE" 이라 적었으나 새 절 상태를 만들지 않았다. backend 가 새 상태를 쓰면 맞춘다]**.
+- **인출 중(그 절의 질문에 ANSWER · CONFIRM · RETRY)인 열린 절에는 `markdown` 이 없다**(고침 1 의 4) — 지금의 `studyTopicOf` 는 열린 절에 `markdown` 이 없으면 꼴이 틀렸다고 본다 → **고쳐야 한다**(`markdown` 이 없으면 제목만 그린다).
+- 화면 · 쪽은 상태로 거른다(3a 의 방어와 같게): ANSWER · LOCKED 질문의 `elements` · `answer_text` · `hint_texts` 의 `hints_opened` 뒤 칸 · 인출 중인 절의 `markdown` 은 받았어도 버린다.
+
+## 중계 다섯 (`src/app/api/study/studyRetrievalRoutes.test.ts`)
+`POST /api/study/{hints,answers,suggestions,confirmations,connections}` → `relayToBackend(request, "/api/study/<이름>")` — 3a 의 관례 그대로(본문 · cookie · no-store · 상태와 봉투 그대로 · 503). 포기는 answers 의 `give_up: true`(고침 1 의 10). **suggestions 는 Claude 를 부른다(마감 60초) — 중계의 기한을 그보다 길게(`relayToBackend(…, { requestBodyLimitBytes, timeoutMs: 70_000 })` 류) — 테스트하지 않았다(아래).**
+
+## 보내는 본문 [정함 — 3a 의 관례: 응답 data = 갱신된 주제 상태 + already]
+| 길 | 본문 |
+|---|---|
+| hints | `{ hint_id: UUID, topic, question, draft }` |
+| answers | `{ attempt_id: UUID, topic, question, answer }` · 포기 `{ attempt_id, topic, question, give_up: true }`(answer 없음) |
+| suggestions | `{ attempt_id }` — 확정 칸이 서면(답의 응답이 CONFIRM 이고 저장된 `suggestion` 이 없으면) 한 번 |
+| confirmations | `{ attempt_id, elements: boolean[] }`(있음 = true) |
+| connections | `{ connection_id: UUID, topic, texts: string[] }` |
+
+제안의 실패: 429 · 503(봉투에 `data.manual: true` 가 있든 없든) · 닿지 못함 · 성공이지만 `suggestion.manual` → 직접 고르기.
+
+## 화면 (`src/features/study/ui/StudyRetrieval.test.tsx` — `StudyTopicView` 안)
+
+| 것 | 역할 · 이름 · 글 |
+|---|---|
+| 인출 | 대조를 낸 절의 region 안 · heading 이름이 "인출" 로 시작 · 질문의 글(`question_text`) · textbox **"내 답"** · button **"힌트 보기"** · **"답 내기"** · **"포기하고 정답 보기"** |
+| 힌트 보기 | 칸의 글이 공백을 뺀 10자 아래 · 마지막으로 힌트를 연 초안과 글이 같음 · 세 칸을 다 엶 → 잠김(셋째는 없어도 됨). 연 힌트들의 글이 보인다. 힌트를 연 뒤 칸의 글은 남는다 |
+| 답 내기 | 칸이 비면(공백뿐) 잠김 |
+| 포기 | 처음 누름은 요청 없이 button **"확인: 포기하고 정답 보기"** 를 보인다(그것으로 보낸다). DONE 의 `gave_up` 이면 글에 "포기" |
+| 확정 | heading "확정…" · 요소마다 **`radiogroup` 이름 = 요소의 글** · 그 안의 radio **"있음" · "없음"** · 근거 구절을 그 group 안의 글로 · button **"확정하기"**(모든 요소를 골라야) · 제안을 기다리는 동안 알림 "…살피는…" · 실패면 알림 "…직접 골라…" · 제안은 **학습자가 아직 고르지 않은 group 만** 채운다 · 저장된 `suggestion` 이 있으면(새로 고침) 그것으로 채운다 · 확정 뒤에 온 제안은 무시 |
+| 결과 | heading "결과…" · 글 "맞음" / "부분" / "틀림" · RETRY 와 DONE 에 정답 글 · RETRY 에 button **"도움 없이 한 번 더"** |
+| 한 번 더 | 누르면 새 "내 답"(빈 칸) — **그 절의 화면에 정답 글 · 힌트 글 · "힌트 보기"가 없다** · 새 `attempt_id` |
+| 차례 | 절의 질문이 모두 DONE 이어야 다음 절(서버의 상태 그대로 그린다) |
+| 통합 | `region` **"통합"** · 연결 물음 · textbox **"연결 쓰기 1"**(물음이 둘이면 "연결 쓰기 2") · button **"연결 쓰기 내기"**(칸마다 공백을 뺀 10자 이상) · QUIZ 면 그 region 안에 절의 퀴즈와 같은 칸 |
+| 단계 표시 | `<ol aria-label="학습 단계">`(role list) — li 넷 "① 예측" · "② 대조" · "③ 인출" · "④ 통합", 지금 단계에 `aria-current="step"` 하나. 지금 단계 = 처음으로 끝나지 않은 네 단계 절의 차례(PREDICT → 예측 · CONTRAST → 대조 · 퀴즈가 남음 → 인출) · 모든 네 단계 절이 끝났으면 통합. 글 **"네 단계 절 N 가운데 M"**(M = 대조 ∧ 퀴즈 모두 DONE 인 네 단계 절의 수) · **"끝낸 주제"라는 말을 쓰지 않는다** |
+| 의견 | 학습 화면에 의견 단추가 없다 |
+| 초점 · 알림 | 대조를 내 그 절의 퀴즈가 열림 → heading "인출…" · 답을 냄 → heading "확정…" · 확정해 RETRY → heading "결과…"(알림에 "부분" 등 결과의 낱말) · 확정해 다음 절이 PREDICT → 그 절의 heading "예측…" · 409 `not_current` → 다시 받아 그리고 "다시 불러왔" |
+
+## 쪽 (`studyPage.test.tsx` 끝의 "3b" 두 묶음)
+- ANSWER — HTML · props 에 요소 · 정답 글 · 열지 않은 힌트 · 인출 중인 절의 글이 없다(backend 가 잘못 실어도) · 질문 · 연 힌트 · "내 답" 은 있다.
+- 통합 퀴즈가 인출 중이면 모든 네 단계 절의 글이 없다.
+- 새로 고침으로 이어 가기: CONFIRM(저장된 제안으로 채운 radio · "확정하기") · RETRY(정답 글 · "부분" · "도움 없이 한 번 더") · DONE(맞음 · 정답 글 · 다음 절의 "내 예측").
+
+## 테스트의 수(지금 — 3b 구현 전)
+| 파일 | 빨강 / 초록 |
+|---|---|
+| `src/app/api/study/studyRetrievalRoutes.test.ts` | 56 / 1(route 마다 POST 하나 — 껍데기의 꼴) |
+| `src/features/study/ui/StudyRetrieval.test.tsx` | 48 / 0 |
+| `src/app/study/[...topic]/studyPage.test.tsx` 의 3b | 6 / 1(그린 위장 막기) |
+
+## 확인하지 않은 것
+- suggestions 중계의 기한(60초를 넘겨 기다리는가) — 가짜 시계로 재지 않았다.
+- 판이 바뀐 뒤(409 `content_changed`)의 화면 · 하루 상한의 알림(3a 의 "오늘" 그대로라고 본다).
+- 통합의 연결 물음이 둘인 주제 · 통합에 퀴즈가 없는 주제(고침 1 의 17).
+- 학습 채팅의 3b 몫(backend 만 — 화면은 바뀌지 않는다).

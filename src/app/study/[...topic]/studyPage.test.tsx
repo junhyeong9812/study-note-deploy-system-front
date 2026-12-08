@@ -7,6 +7,9 @@ import {
   SECTION_TRUTHS, STUDY_SUMMARY_PATH, STUDY_TOPIC, WHOLE_SUMMARY_MARKDOWN, PREDICTION_OF_2, closedMarksAt, studyTopicAt, truthOf,
   unavailableStudyTopic,
 } from "@/features/study/lib/studyFixtures.testing";
+import {
+  QUESTION_TRUTHS, SUGGESTED_Q1, bodyMarkOf, hiddenMarksBeforeAttempt, integrationAt, questionAt, quizOnSection2,
+} from "@/features/study/lib/studyRetrievalFixtures.testing";
 import * as studyPageModule from "./page";
 
 /*
@@ -305,5 +308,78 @@ describe("리뷰 1회차 — 쪽이 받는 꼴(고장 내도 통과하던 것)",
     expect(container.textContent).toMatch(/불러오지 못했/);
     expect(within(container).getByRole("link", { name: "주제 화면으로 가기" })).toHaveProperty("pathname", `/wiki/${STUDY_TOPIC}`);
     expect(within(studyMain(container)).queryByRole("textbox")).toBeNull();
+  });
+});
+
+// ---- 조각 3b(인출 → 통합) — 새로 고침(서버 렌더)으로 이어 가기 · 시도 전에 가릴 것 ----
+
+describe("3b 쪽 — 서버 렌더에 시도 전의 요소 · 정답 글 · 열지 않은 힌트 · 인출 중인 절의 글이 없다", () => {
+  it("(그린 위장 막기) 학습 API 가 아닌 가짜 답에는 인출 중인 절의 글이 있다", async () => {
+    const text = await (await NON_STUDY_REPLIES["/api/doc"](new URL("http://x/"))).text();
+    expect(text).toContain(bodyMarkOf(2));
+  });
+
+  it("ANSWER(힌트 하나 연) — HTML · props 에 요소 · 정답 글 · 둘째 셋째 힌트 · 절 2 의 글이 없고 질문 · 첫 힌트 · 답 칸은 있다", async () => {
+    studyTopicReply = () => envelope(quizOnSection2(questionAt(1, "ANSWER", { hintsOpened: 1 })));
+    const { html, payload, container } = await renderStudyPageOnServer();
+    expect(html).toContain(QUESTION_TRUTHS[1].text);
+    expect(html).toContain(QUESTION_TRUTHS[1].hints[0]);
+    expect(within(studyMain(container)).getByRole("textbox", { name: "내 답" })).toBeTruthy();
+    for (const mark of [...hiddenMarksBeforeAttempt(1, 1), bodyMarkOf(2)]) {
+      expect(html, `HTML 에 ${mark}`).not.toContain(mark);
+      expect(payload, `props 에 ${mark}`).not.toContain(mark);
+    }
+  });
+
+  it("backend 가 시도 전 질문에 요소 · 정답 글 · 모든 힌트 · 인출 중인 절의 글을 잘못 실어도 쪽은 상태로 걸러 HTML · props 에 싣지 않는다", async () => {
+    const leaky = quizOnSection2({
+      ...questionAt(1, "ANSWER", { hintsOpened: 1 }), elements: QUESTION_TRUTHS[1].elements,
+      answer_text: QUESTION_TRUTHS[1].answerText, hint_texts: QUESTION_TRUTHS[1].hints,
+    });
+    leaky.sections = leaky.sections.map((section) => (section.order === 2 ? { ...section, markdown: truthOf(2).markdown } : section));
+    studyTopicReply = () => envelope(leaky);
+    const { html, payload } = await renderStudyPageOnServer();
+    expect(html).toContain(QUESTION_TRUTHS[1].text);
+    for (const mark of [...hiddenMarksBeforeAttempt(1, 1), bodyMarkOf(2)]) {
+      expect(html, `HTML 에 ${mark}`).not.toContain(mark);
+      expect(payload, `props 에 ${mark}`).not.toContain(mark);
+    }
+  });
+
+  it("통합 퀴즈가 인출 중이면 HTML 에 모든 네 단계 절의 글이 없다", async () => {
+    studyTopicReply = () => envelope(integrationAt("QUIZ"));
+    const { html } = await renderStudyPageOnServer();
+    expect(html).toContain(QUESTION_TRUTHS[3].text);
+    for (const mark of [bodyMarkOf(2), bodyMarkOf(3), ...hiddenMarksBeforeAttempt(3)]) expect(html, mark).not.toContain(mark);
+  });
+});
+
+describe("3b 쪽 — 새로 고침으로 CONFIRM · RETRY · DONE 을 이어 간다", () => {
+  it("CONFIRM — 요소마다 '있음' · '없음'(저장된 제안으로 채워짐)과 '확정하기'", async () => {
+    studyTopicReply = () => envelope(quizOnSection2(questionAt(1, "CONFIRM", { suggestion: SUGGESTED_Q1 })));
+    const { container } = await renderStudyPageOnServer();
+    const main = studyMain(container);
+    for (const element of QUESTION_TRUTHS[1].elements) expect(within(main).getByRole("radiogroup", { name: element })).toBeTruthy();
+    const firstGroup = within(main).getByRole("radiogroup", { name: QUESTION_TRUTHS[1].elements[0] });
+    expect((within(firstGroup).getByRole("radio", { name: "있음" }) as HTMLInputElement).checked).toBe(true);
+    expect(within(main).getByRole("button", { name: "확정하기" })).toBeTruthy();
+  });
+
+  it("RETRY — 결과 · 정답 글과 '도움 없이 한 번 더'", async () => {
+    studyTopicReply = () => envelope(quizOnSection2(questionAt(1, "RETRY", { grade: "PARTIAL" })));
+    const { container } = await renderStudyPageOnServer();
+    const main = studyMain(container);
+    expect(main.textContent).toContain(QUESTION_TRUTHS[1].answerText);
+    expect(main.textContent).toContain("부분");
+    expect(within(main).getByRole("button", { name: "도움 없이 한 번 더" })).toBeTruthy();
+  });
+
+  it("DONE — 결과 '맞음' · 정답 글 · 다음 절의 예측 칸", async () => {
+    studyTopicReply = () => envelope(quizOnSection2(questionAt(1, "DONE", { grade: "CORRECT" })));
+    const { container } = await renderStudyPageOnServer();
+    const main = studyMain(container);
+    expect(main.textContent).toContain("맞음");
+    expect(main.textContent).toContain(QUESTION_TRUTHS[1].answerText);
+    expect(within(main).getByRole("textbox", { name: "내 예측" })).toBeTruthy();
   });
 });
