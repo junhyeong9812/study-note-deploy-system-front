@@ -5,7 +5,7 @@
 
 export type StudySectionKind = "STAGED" | "READ_ONLY";
 /** 열린 절 = CONTRAST · QUIZ · CONTRASTED · OPEN / 닫힌 절 = LOCKED · PREDICT */
-export type StudySectionState = "LOCKED" | "PREDICT" | "CONTRAST" | "QUIZ" | "CONTRASTED" | "OPEN";   // QUIZ(3b) = 대조 뒤 퀴즈가 남은 절 · CONTRASTED = 퀴즈까지 끝난(또는 퀴즈 없는) 절
+export type StudySectionState = "LOCKED" | "PREDICT" | "REVIEW_LOCKED" | "CONTRAST" | "QUIZ" | "CONTRASTED" | "OPEN";   // QUIZ(3b) = 대조 뒤 퀴즈가 남은 절 · CONTRASTED = 퀴즈까지 끝난(또는 퀴즈 없는) 절
 export type StudyContrastVerdict = "SAME" | "SAME_DIRECTION" | "DIFFERENT";
 
 export interface StudyPrediction { text: string; submitted_at: string }
@@ -66,7 +66,11 @@ export interface StudyTopicData {
   thinking_prompts: string[];
   already?: boolean;
   integration?: StudyIntegration;   // 3b — 없으면 통합이 없는 주제(3a 의 응답)
+  review_gate?: StudyReviewGate;    // S4 — 오늘 복습의 잠금(껍데기: 타입만 — 파서는 아직 싣지 않는다)
 }
+
+/** S4 — 오늘 복습이 남은 수(DONE 이 아닌 항목 수) · 계산 실패면 `{pending: null, unavailable: true}`(잠그지 않는다) — 명세 "조각 4 의 계약 — 고침 1" 의 10 */
+export interface StudyReviewGate { pending: number | null; unavailable?: true }
 
 /** 공백 = 유니코드 White_Space 속성(U+FEFF 는 아니다 — JS 의 `\s` 와 다르다) — backend 의 입력 검사와 같은 집합(명세 "고침 2" 의 3) */
 const WHITE_SPACE = /[\u0009-\u000D\u0020\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]/gu;
