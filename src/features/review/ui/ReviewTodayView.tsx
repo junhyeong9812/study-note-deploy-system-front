@@ -27,6 +27,8 @@ const NOTICE = {
   answerSaved: "답을 저장했습니다.",
   confirmAnswerSaved: "답을 저장했습니다 — 정답의 요소마다 내 답에 있는지 골라 확정해 주세요.",
   gaveUp: "포기했습니다 — 정답을 보이고 틀림으로 남깁니다.",
+  // give_up_only 의 포기 — 옛 판의 결과는 목록에서 빠질 수 있다(고침 3 의 2)
+  gaveUpChanged: "내용이 바뀐 문제라 틀림으로 남겼습니다 — 정답은 위키에서 볼 수 있습니다.",
   already: "이미 낸 기록이 있어 처음 낸 것을 보입니다.",
   reloaded: "오늘의 복습이 바뀌어 지금 목록을 다시 불러왔습니다.",
   dailyLimit: "오늘 낼 수 있는 수를 다 썼습니다 — 내일 이어 가세요.",
@@ -167,6 +169,7 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
   const dataRef = useRef<ReviewTodayData | null>(data);
   const [currentKey, setCurrentKey] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
+  const [submittedHere, setSubmittedHere] = useState(false);   // 이 화면에서 낸 것이 있다 — 목록이 비어도 "오늘 복습 끝"
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);   // 같은 순간에 두 번 눌러도 요청은 하나
   const [submittedAnswers, setSubmittedAnswers] = useState<Record<string, string>>({});
@@ -226,6 +229,7 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
           return "saved";
         }
         showData(next);
+        setSubmittedHere(true);
         setCurrentKey(keyOf(item));
         setNotice(next.already === true ? NOTICE.already : savedNotice);
         setFocusRequest((count) => count + 1);
@@ -299,7 +303,10 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
     submittedAnswers: myAnswer !== undefined ? { [item.question]: myAnswer } : {},
     submitAnswer: async (body) => {
       const target = { topic: item.topic, question: item.question, question_hash: item.question_hash, variant: item.variant };
-      if (body.give_up === true) return submit(item, "/api/review/give-ups", { attempt_id: body.attempt_id, ...target }, NOTICE.gaveUp);
+      if (body.give_up === true) {
+        return submit(item, "/api/review/give-ups", { attempt_id: body.attempt_id, ...target },
+          item.give_up_only === true ? NOTICE.gaveUpChanged : NOTICE.gaveUp);
+      }
       const answer = body.answer ?? "";
       const outcome = await submit(item, "/api/review/answers", { attempt_id: body.attempt_id, ...target, answer },
         item.mode === "elements" ? NOTICE.confirmAnswerSaved : NOTICE.answerSaved);
@@ -331,7 +338,7 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
       {item === null || actions === null ? (
         <div className={styles.step}>
           <p className={styles.notice} tabIndex={-1} data-step="END">
-            {total > 0 ? "오늘 복습 끝 — 오늘 할 복습을 모두 마쳤습니다." : "오늘 복습할 것이 없습니다."}
+            {total > 0 || submittedHere ? "오늘 복습 끝 — 오늘 할 복습을 모두 마쳤습니다." : "오늘 복습할 것이 없습니다."}
           </p>
           <p><Link href="/">처음 화면으로 가기</Link></p>
         </div>
