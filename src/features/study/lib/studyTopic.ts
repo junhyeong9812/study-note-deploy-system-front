@@ -34,6 +34,22 @@ export interface StudyTopicData {
   already?: boolean;
 }
 
+/** 공백 = 유니코드 White_Space 속성(U+FEFF 는 아니다 — JS 의 `\s` 와 다르다) — backend 의 입력 검사와 같은 집합(명세 "고침 2" 의 3) */
+const WHITE_SPACE = /[\u0009-\u000D\u0020\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]/gu;
+/** 받지 않는 글자 — C0 제어 글자(탭 · LF · CR 밖) · U+007F · 홀로 선 서로게이트(u 깃발에서는 짝을 이룬 서로게이트에 걸리지 않는다) */
+const FORBIDDEN_CHARACTER = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]|[\uD800-\uDFFF]/u;
+/** 줄을 바꾸는 공백 — 대조의 설명(한 줄)에 있으면 안 된다 */
+const LINE_BREAK = /[\u000A-\u000D\u0085\u2028\u2029]/u;
+
+/** 코드 포인트 수 */
+export const codePointLength = (text: string) => [...text].length;
+/** 공백(White_Space)을 뺀 코드 포인트 수 */
+export const lengthWithoutSpaces = (text: string) => codePointLength(text.replace(WHITE_SPACE, ""));
+/** backend 가 422 로 거절할 글자가 있는가 */
+export const hasForbiddenCharacter = (text: string) => FORBIDDEN_CHARACTER.test(text);
+/** 줄을 바꾸는 공백이 있는가 */
+export const hasLineBreak = (text: string) => LINE_BREAK.test(text);
+
 const SECTION_KINDS: readonly unknown[] = ["STAGED", "READ_ONLY"];
 const SECTION_STATES: readonly unknown[] = ["LOCKED", "PREDICT", "CONTRAST", "CONTRASTED", "OPEN"];
 const CONTRAST_VERDICTS: readonly unknown[] = ["SAME", "SAME_DIRECTION", "DIFFERENT"];

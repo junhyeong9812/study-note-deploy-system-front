@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import ChatPanel from "@/features/chat/ui/ChatPanel";
@@ -7,7 +7,8 @@ import ClientMarkdown from "@/features/wiki/ui/ClientMarkdown";
 import type { ChatTargetSection } from "@/features/quiz/ui/SectionedSummary";
 import { INTRO_SECTION_ID } from "@/features/quiz/lib/summarySections";
 import {
-  isClosedSection, studyTopicOf, type StudyContrastVerdict, type StudySection, type StudyTopicData,
+  codePointLength, hasForbiddenCharacter, hasLineBreak, isClosedSection, lengthWithoutSpaces, studyTopicOf,
+  type StudyContrastVerdict, type StudySection, type StudyTopicData,
 } from "@/features/study/lib/studyTopic";
 import styles from "./StudyTopicView.module.css";
 
@@ -19,7 +20,7 @@ export interface StudyTopicViewProps {
   initialData: StudyTopicData | null;
 }
 
-/** 예측의 하한 — 유니코드 공백(`\s` — 전각 공백 · NBSP · 탭 · 줄바꿈 포함)을 뺀 코드 포인트 수 */
+/** 예측의 하한 — 유니코드 공백(White_Space — `studyTopic.ts`)을 뺀 코드 포인트 수 */
 const PREDICTION_MIN_LENGTH = 10;
 /** 예측 · 대조의 설명의 상한(코드 포인트) — backend 의 입력 검사와 같은 값(넘으면 422) */
 const PREDICTION_MAX_LENGTH = 4_000;
@@ -32,8 +33,6 @@ const VERDICTS: { verdict: StudyContrastVerdict; text: string }[] = [
 ];
 const verdictText = (verdict: StudyContrastVerdict) => VERDICTS.find((entry) => entry.verdict === verdict)?.text ?? verdict;
 
-const codePointLength = (text: string) => [...text].length;
-const lengthWithoutSpaces = (text: string) => codePointLength(text.replace(/\s/gu, ""));
 
 /** 낸 결과 — 저장(또는 이미 낸 것을 받음) · 실패(쓴 글을 두고 같은 id 로 다시 낼 수 있다) · 남의 id(새 id 로 다시) */
 type SubmitOutcome = "saved" | "failed" | "id_taken";
@@ -68,7 +67,7 @@ function PredictionForm({ section, thinkingPrompts, saving, onSubmit }: {
   // 마지막으로 낸 글과 그 id — 실패 뒤 같은 글로 다시 내면 같은 id(backend 가 처음 결과를 돌려준다 — 멱등)
   const attemptRef = useRef<{ text: string; id: string } | null>(null);
   const length = lengthWithoutSpaces(text);
-  const ready = length >= PREDICTION_MIN_LENGTH && codePointLength(text) <= PREDICTION_MAX_LENGTH;
+  const ready = length >= PREDICTION_MIN_LENGTH && codePointLength(text) <= PREDICTION_MAX_LENGTH && !hasForbiddenCharacter(text);
   const submit = async () => {
     if (!ready || saving) return;
     if (attemptRef.current?.text !== text) attemptRef.current = { text, id: crypto.randomUUID() };
@@ -77,7 +76,7 @@ function PredictionForm({ section, thinkingPrompts, saving, onSubmit }: {
   };
   return (
     <div className={styles.step}>
-      <h3 className={styles.stepTitle}>예측 — 읽기 전에 생각해 보기</h3>
+      <h3 className={styles.stepTitle} tabIndex={-1} data-step="PREDICT">예측 — 읽기 전에 생각해 보기</h3>
       <p className={styles.question}>{section.pre_reading_question}</p>
       <details className={styles.hints}>
         <summary>생각의 실마리</summary>
@@ -103,7 +102,8 @@ function ContrastForm({ section, saving, onSubmit }: {
   const [verdict, setVerdict] = useState<StudyContrastVerdict | null>(null);
   const [explanation, setExplanation] = useState("");
   const attemptRef = useRef<{ key: string; id: string } | null>(null);
-  const explained = explanation.trim() !== "" && codePointLength(explanation) <= EXPLANATION_MAX_LENGTH;
+  const explained = lengthWithoutSpaces(explanation) > 0 && codePointLength(explanation) <= EXPLANATION_MAX_LENGTH &&
+    !hasForbiddenCharacter(explanation) && !hasLineBreak(explanation);
   const ready = verdict !== null && (verdict !== "DIFFERENT" || explained);
   const submit = async () => {
     if (!ready || saving) return;
@@ -115,7 +115,7 @@ function ContrastForm({ section, saving, onSubmit }: {
   };
   return (
     <div className={styles.step}>
-      <h3 className={styles.stepTitle}>대조 — 내 예측과 견주기</h3>
+      <h3 className={styles.stepTitle} tabIndex={-1} data-step="CONTRAST">대조 — 내 예측과 견주기</h3>
       <p className={styles.label}>내 예측</p>
       <blockquote className={styles.prediction}>{section.prediction?.text}</blockquote>
       <div role="group" aria-label="내 예측은 이 절의 글과" className={styles.verdicts}>
@@ -161,7 +161,24 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
   const savingRef = useRef(false);   // 같은 순간에 두 번 눌러도 요청은 하나(그리기 전의 두 번째 누름)
   const [chatTarget, setChatTarget] = useState<ChatTargetSection | null>(null);
   const [chatFocusRequest, setChatFocusRequest] = useState(0);
+  const [contentsOpen, setContentsOpen] = useState(false);   // 목차는 처음 접힘 — 서버의 HTML 부터 같다
+  const contentsListId = useId();
+  // 낸 뒤 초점을 줄 다음 단계(예측 → 그 절의 대조 · 대조 → 다음 절의 예측) — 새 상태를 그린 뒤에 그 단계의 제목으로
+  const [focusStep, setFocusStep] = useState<{ step: "PREDICT" | "CONTRAST" } | null>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (focusStep === null) return;
+    mainRef.current?.querySelector<HTMLElement>(`[data-step="${focusStep.step}"]`)?.focus();
+    setFocusStep(null);
+  }, [focusStep]);
   const summaryPath = `${topic}/2-summary.md`;
+
+  /** 새 주제 상태로 다시 그린다 — 채팅의 대상 절이 더 이상 열린 절이 아니면 대상을 푼다 */
+  const showData = useCallback((next: StudyTopicData) => {
+    setData(next);
+    setChatTarget((target) =>
+      target !== null && next.sections.some((section) => !isClosedSection(section) && section.id === target.id) ? target : null);
+  }, []);
 
   /** 409 not_current — 다른 탭 · 판의 변화로 지금 절이 바뀌었다. 지금 상태를 다시 받아 그린다 */
   const reload = useCallback(async () => {
@@ -173,15 +190,15 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
         setNotice(NOTICE.retryLater);
         return;
       }
-      setData(next);
+      showData(next);
       setNotice(NOTICE.reloaded);
     } catch {
       setNotice(NOTICE.retryLater);
     }
-  }, [topic]);
+  }, [topic, showData]);
 
   /** 예측 · 대조를 낸다 — 성공이면 응답의 주제 상태로 다시 그린다. 실패면 알림만(쓴 글은 칸에 남는다) */
-  const submit = useCallback(async (path: string, body: Record<string, unknown>, savedNotice: string): Promise<SubmitOutcome> => {
+  const submit = useCallback(async (path: string, body: Record<string, unknown>, savedNotice: string, nextStep: "PREDICT" | "CONTRAST"): Promise<SubmitOutcome> => {
     if (savingRef.current) return "failed";
     savingRef.current = true;
     setSaving(true);
@@ -202,8 +219,9 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
           await reload();
           return "saved";
         }
-        setData(next);
+        showData(next);
         setNotice(next.already === true ? NOTICE.already : savedNotice);
+        setFocusStep({ step: nextStep });
         return "saved";
       }
       const code = typeof envelope?.error?.code === "string" ? envelope.error.code : "";
@@ -219,12 +237,12 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
       savingRef.current = false;
       setSaving(false);
     }
-  }, [topic, reload]);
+  }, [topic, reload, showData]);
 
   const submitPrediction = useCallback((body: Record<string, unknown>) =>
-    submit("/api/study/predictions", body, NOTICE.predictionSaved), [submit]);
+    submit("/api/study/predictions", body, NOTICE.predictionSaved, "CONTRAST"), [submit]);
   const submitContrast = useCallback((body: Record<string, unknown>) =>
-    submit("/api/study/contrasts", body, NOTICE.contrastSaved), [submit]);
+    submit("/api/study/contrasts", body, NOTICE.contrastSaved, "PREDICT"), [submit]);
 
   const askSection = (section: ChatTargetSection) => {
     setChatTarget(section);
@@ -238,7 +256,7 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
 
   const topicName = topic.split("/").pop() ?? topic;
   return (
-    <main className={styles.page}>
+    <main ref={mainRef} className={styles.page}>
       <div className={styles.head}>
         <h1 className={styles.title}>단계로 공부하기: {topicName}</h1>
         <p className={styles.back}><Link href={`/wiki/${topic}`}>주제 화면으로 가기</Link></p>
@@ -247,7 +265,11 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
       <div className={styles.columns}>
         <div className={styles.study}>
           <nav aria-label="목차" className={styles.contents}>
-            <ul>
+            <button type="button" className={styles.contentsToggle} aria-expanded={contentsOpen} aria-controls={contentsListId}
+                    onClick={() => setContentsOpen((open) => !open)}>
+              <span aria-hidden="true">{contentsOpen ? "▾ " : "▸ "}</span>목차
+            </button>
+            <ul id={contentsListId} hidden={!contentsOpen}>
               {data.sections.filter((section) => section.id !== INTRO_SECTION_ID).map((section) => (
                 <li key={section.order}>
                   {isClosedSection(section) ? `절 ${section.order}` : <a href={`#s-${section.id}`}>{section.title}</a>}
@@ -275,9 +297,9 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
                   </>
                 )}
                 {section.state === "PREDICT" && (
-                  <PredictionForm section={section} thinkingPrompts={data.thinking_prompts} saving={saving} onSubmit={submitPrediction} />
+                  <PredictionForm key={section.id} section={section} thinkingPrompts={data.thinking_prompts} saving={saving} onSubmit={submitPrediction} />
                 )}
-                {section.state === "CONTRAST" && <ContrastForm section={section} saving={saving} onSubmit={submitContrast} />}
+                {section.state === "CONTRAST" && <ContrastForm key={section.id} section={section} saving={saving} onSubmit={submitContrast} />}
                 {section.state === "CONTRASTED" && <ContrastRecord section={section} />}
               </section>
             );

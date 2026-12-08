@@ -58,3 +58,9 @@
 .submit { margin-top: var(--space-2); border-color: var(--accent); color: var(--accent); font-weight: 700; }
 .submit:disabled { cursor: default; opacity: 0.6; }
 .record { font-size: var(--text-sm); }
+/* 주의: 목차의 ul 에 display 를 지정하지 않는다 — hidden 속성(UA display:none)이 접힘을 담당한다 */
+.contentsToggle {
+  border: none; background: none; color: var(--fg); cursor: pointer;
+  padding: 0; min-height: 24px; font-size: var(--text-sm); font-weight: 700;
+}
+.contents ul { margin-top: var(--space-2); }
