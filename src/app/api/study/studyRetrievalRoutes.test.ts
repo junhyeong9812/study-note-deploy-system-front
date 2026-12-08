@@ -135,3 +135,44 @@ describe("단계 학습 3b 의 중계 — front /api/study/… → backend /api/
     expect((await handler(browserRequest(name))).headers.get("cache-control")).toBe(NO_STORE);
   });
 });
+
+describe("고침 2 의 6 — 마감: backend 의 제안 60초 < front 중계 70초 < 러너 120초", () => {
+  /** 걸린 기한마다 손으로 끝낼 수 있는 신호를 준다 — 어느 기한이 backend 호출을 끊는지 본다 */
+  function controllableDeadlines() {
+    const deadlines: { milliseconds: number; controller: AbortController }[] = [];
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((milliseconds: number) => {
+      const controller = new AbortController();
+      deadlines.push({ milliseconds, controller });
+      return controller.signal;
+    });
+    return deadlines;
+  }
+  /** 기한이 끝날 때까지 답하지 않는 backend */
+  function silentBackend() {
+    const signals: AbortSignal[] = [];
+    vi.stubGlobal("fetch", vi.fn((_input: unknown, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      const signal = init?.signal;
+      if (signal) {
+        signals.push(signal);
+        signal.addEventListener("abort", () => reject(new DOMException("timed out", "TimeoutError")), { once: true });
+      }
+    })));
+    return signals;
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  it("POST /api/study/suggestions 의 backend 호출은 70초 기한에 끊긴다 — 60초 · 10초 기한은 걸려 있지 않다", async () => {
+    const handler = await handlerOf("suggestions");
+    const deadlines = controllableDeadlines();
+    const signals = silentBackend();
+    const pending = handler(browserRequest("suggestions"));
+    await vi.waitFor(() => expect(signals).toHaveLength(1));
+    expect(deadlines.map((deadline) => deadline.milliseconds)).toContain(70_000);
+    for (const deadline of deadlines) expect(deadline.milliseconds, "70초보다 짧은 기한").toBeGreaterThanOrEqual(70_000);
+    expect(signals[0].aborted).toBe(false);
+    deadlines.find((deadline) => deadline.milliseconds === 70_000)!.controller.abort();
+    const response = await pending;
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ success: false, error: { code: "backend_unreachable" } });
+  });
+});

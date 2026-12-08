@@ -60,20 +60,38 @@ export function questionAt(number: number, state: StudyQuizState, options: Quest
 /** 인출 중(ANSWER · CONFIRM · RETRY)인가 — 그 절의 글은 응답에 없다(고침 1 의 4) */
 const retrieving = (quiz: StudyQuizQuestion[]) => quiz.some((question) => question.state !== "DONE" && question.state !== "LOCKED");
 
-/** 절 하나에 퀴즈를 얹는다 — 인출 중이면 글(markdown)을 뺀다(제목은 남는다) */
+/** 글을 가리는 범위의 DONE 질문 — 요소 · 정답 글을 싣지 않는다(고침 2 의 4 · RETRY 는 자신의 정답 글을 그대로 싣는다) */
+export function withoutTruth(question: StudyQuizQuestion): StudyQuizQuestion {
+  if (question.state !== "DONE") return question;
+  const stripped = { ...question };
+  delete stripped.elements;
+  delete stripped.answer_text;
+  return stripped;
+}
+
+/** 절 하나에 퀴즈를 얹는다 — 인출 중이면 글(markdown)과 그 절의 DONE 질문의 요소 · 정답 글을 뺀다(제목은 남는다) */
 function withQuiz(section: StudySection, quiz: StudyQuizQuestion[]): StudySection {
   // 대조 뒤 퀴즈가 남았으면 QUIZ · 모두 DONE 이면 CONTRASTED(backend 의 TESTING-study-retrieve.md)
-  const next: StudySection = { ...section, quiz, state: quiz.every((question) => question.state === "DONE") ? "CONTRASTED" : "QUIZ" };
-  if (retrieving(quiz)) delete next.markdown;
+  const hiding = retrieving(quiz);
+  const next: StudySection = {
+    ...section, quiz: hiding ? quiz.map(withoutTruth) : quiz,
+    state: quiz.every((question) => question.state === "DONE") ? "CONTRASTED" : "QUIZ",
+  };
+  if (hiding) delete next.markdown;
   return next;
 }
 const locked = (section: StudySection): StudySection => ({ order: section.order, kind: section.kind, state: "LOCKED" });
 
-const integrationOf = (state: StudyIntegration["state"], quiz: StudyQuizQuestion[] = [], connections?: string[]): StudyIntegration => ({
+/** 낸 연결 쓰기 한 칸 — backend 의 꼴(고침 2 의 1): slot 은 1 부터 */
+export interface StudyConnectionTruth { slot: number; text: string; submitted_at: string }
+
+// 단순화: 구현의 `StudyIntegration.connections` 타입이 아직 string[] 이라 가짜를 고침 2 의 꼴로 만들고 타입을 넘는다 — 구현이 타입을 고치면 이 변환은 아무 일도 하지 않는다
+const integrationOf = (state: StudyIntegration["state"], quiz: StudyQuizQuestion[] = [], connections?: StudyConnectionTruth[]): StudyIntegration => ({
   state, connecting_questions: CONNECTING_QUESTIONS, ...(connections ? { connections } : {}), quiz,
-});
+}) as unknown as StudyIntegration;
 
 export const MY_CONNECTION = "연결글표지: 모드가 막고 정해진 길이 허락해서 둘이 짝을 이룬다";
+export const MY_CONNECTIONS: StudyConnectionTruth[] = [{ slot: 1, text: MY_CONNECTION, submitted_at: "2026-12-08T21:50:00+09:00" }];
 
 /**
  * 절 2 의 Q1 을 그 상태로 둔 주제 상태 — 절 2 는 대조까지 냈다(CONTRASTED).
@@ -107,15 +125,16 @@ export function quizOnSection3(q2: StudyQuizQuestion): StudyTopicData {
 export function integrationAt(state: "CONNECT" | "QUIZ" | "DONE", q3: StudyQuizQuestion = questionAt(3, state === "DONE" ? "DONE" : state === "QUIZ" ? "ANSWER" : "LOCKED")): StudyTopicData {
   const data = quizOnSection3(questionAt(2, "DONE"));
   const hideStaged = state === "QUIZ" && retrieving([q3]);
+  // 통합의 인출 중에는 모든 네 단계 절이 범위 — 글과 DONE 질문의 요소 · 정답 글을 뺀다(고침 1 의 4 · 고침 2 의 4)
   const sections = hideStaged
     ? data.sections.map((section) => {
       if (section.kind !== "STAGED") return section;
-      const hidden = { ...section };
+      const hidden = { ...section, ...(section.quiz ? { quiz: section.quiz.map(withoutTruth) } : {}) };
       delete hidden.markdown;
       return hidden;
     })
     : data.sections;
-  return { ...data, sections, integration: integrationOf(state, [q3], state === "CONNECT" ? undefined : [MY_CONNECTION]) };
+  return { ...data, sections, integration: integrationOf(state, [q3], state === "CONNECT" ? undefined : MY_CONNECTIONS) };
 }
 
 /** 시도 전의 질문에서 화면 · HTML 에 없어야 하는 글자 — 요소 · 정답 글 · 열지 않은 힌트 칸 */

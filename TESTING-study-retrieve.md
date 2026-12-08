@@ -10,13 +10,14 @@
   + CONFIRM: `attempt_id, attempt_ordinal, elements: string[], suggestion?`
   + RETRY: `elements, answer_text, grade: CORRECT|PARTIAL|WRONG` · DONE: + `gave_up`.
 - `suggestion`: 성공 `{ elements: [{ present: true|false|null, quote: string|null }] }`(null 이면 채우지 않는다) · 실패 `{ manual: true }`.
-- 통합 `data.integration = { state: LOCKED|CONNECT|QUIZ|DONE, connecting_questions, connections?, quiz }`.
+- 통합 `data.integration = { state: LOCKED|CONNECT|QUIZ|DONE, connecting_questions, connections?, quiz }` · `connections = [{ slot(1부터), text, submitted_at }]`(명세 "조각 3b 의 계약 — 고침 2" 의 1).
+- 글을 가리는 범위(그 절 · 통합이면 모든 네 단계 절)의 DONE 질문은 `elements` · `answer_text` 가 없다 · RETRY 는 자신의 정답 글이 있다(고침 2 의 4) — 가짜 `withoutTruth`.
 - 한 절에 질문이 여럿이면 **함께 열린다**(모두 ANSWER — 고침 1 의 덧붙임 (나)) → 화면은 질문마다 `role="group"` 이름 **"질문 <이름>"**(예 "질문 Q2") 안에 그 질문의 칸을 둔다.
 - **인출 중(그 절의 질문에 ANSWER · CONFIRM · RETRY)인 절에는 `markdown` 이 없다**(통합 퀴즈가 그 상태면 모든 네 단계 절) — 지금의 `studyTopicOf` 는 열린 절에 `markdown` 이 없으면 꼴이 틀렸다고 본다 → **고쳐야 한다**(제목만 그린다). `QUIZ` 도 열린 절로 다룬다(`isClosedSection` 밖).
 - 화면 · 쪽은 상태로 거른다(3a 의 방어와 같게): ANSWER · LOCKED 질문의 `elements` · `answer_text` · `hint_texts` 의 `hints_opened` 뒤 칸 · 인출 중인 절의 `markdown` 은 받았어도 버린다.
 
 ## 중계 다섯 (`src/app/api/study/studyRetrievalRoutes.test.ts`)
-`POST /api/study/{hints,answers,suggestions,confirmations,connections}` → `relayToBackend(request, "/api/study/<이름>")` — 3a 의 관례 그대로(본문 · cookie · no-store · 상태와 봉투 그대로 · 503). 포기는 answers 의 `give_up: true`(고침 1 의 10). **suggestions 는 Claude 를 부른다(마감 60초) — 중계의 기한을 그보다 길게(`relayToBackend(…, { requestBodyLimitBytes, timeoutMs: 70_000 })` 류) — 테스트하지 않았다(아래).**
+`POST /api/study/{hints,answers,suggestions,confirmations,connections}` → `relayToBackend(request, "/api/study/<이름>")` — 3a 의 관례 그대로(본문 · cookie · no-store · 상태와 봉투 그대로 · 503). 포기는 answers 의 `give_up: true`(고침 1 의 10). **suggestions 중계의 기한 = 70초(고침 2 의 6 — backend 60초 < 70초 < 러너 120초)** — `AbortSignal.timeout` 을 가로채 70초 신호가 backend 호출을 끊고, 70초보다 짧은 기한이 걸려 있지 않은지 본다.
 
 ## 보내는 본문 [정함 — 3a 의 관례: 응답 data = 갱신된 주제 상태 + already]
 | 길 | 본문 |
@@ -51,7 +52,12 @@
 - 통합 퀴즈가 인출 중이면 모든 네 단계 절의 글이 없다.
 - 새로 고침으로 이어 가기: CONFIRM(저장된 제안으로 채운 radio · "확정하기") · RETRY(정답 글 · "부분" · "도움 없이 한 번 더") · DONE(맞음 · 정답 글 · 다음 절의 "내 예측").
 
-## 테스트의 수(지금 — 3b 구현 전)
+## 고침 2 (`studyTopic.test.ts` 새 파일 · `StudyRetrieval.test.tsx` 끝의 "고침 2" 묶음)
+- `studyTopicOf` 가 connections 객체 · 범위의 DONE 질문(요소 · 정답 글 없음)을 받는다(null 아님).
+- 화면: 통합 QUIZ · DONE 에 낸 연결 쓰기의 글 · 답 칸은 공백을 뺀 1자면 "답 내기"가 켜진다(고침 2 의 5) · 범위의 DONE 질문은 결과의 낱말("맞음")만 · RETRY 는 자신의 정답 글.
+- backend 표본(`topic-contract.json`)을 복사해 파서에 넣는 테스트 — 표본이 아직 없어 뒤로 미뤘다.
+
+## 테스트의 수(3b 구현 전 — 첫 커밋 때)
 | 파일 | 빨강 / 초록 |
 |---|---|
 | `src/app/api/study/studyRetrievalRoutes.test.ts` | 56 / 1(route 마다 POST 하나 — 껍데기의 꼴) |
@@ -59,7 +65,6 @@
 | `src/app/study/[...topic]/studyPage.test.tsx` 의 3b | 6 / 1(그린 위장 막기) |
 
 ## 확인하지 않은 것
-- suggestions 중계의 기한(60초를 넘겨 기다리는가) — 가짜 시계로 재지 않았다.
 - 판이 바뀐 뒤(409 `content_changed`)의 화면 · 하루 상한의 알림(3a 의 "오늘" 그대로라고 본다).
 - 통합의 연결 물음이 둘인 주제 · 통합에 퀴즈가 없는 주제(고침 1 의 17).
 - 학습 채팅의 3b 몫(backend 만 — 화면은 바뀌지 않는다).

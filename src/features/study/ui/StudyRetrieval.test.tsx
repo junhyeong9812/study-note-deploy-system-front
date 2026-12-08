@@ -549,3 +549,53 @@ describe("backend 의 꼴 — 절의 상태 QUIZ", () => {
     expect(confirmButton()).toBeDisabled();
   });
 });
+
+describe("고침 2 — 연결 쓰기의 꼴 · 답의 길이 · 범위의 끝난 질문", () => {
+  const questionGroup = (name: string, scope: HTMLElement = sectionRegion(2)) => within(scope).getByRole("group", { name: `질문 ${name}` });
+  const answerMark = (number: number) => QUESTION_TRUTHS[number].answerText.split(":")[0];
+
+  it.each(["QUIZ", "DONE"] as const)("통합 %s — 낸 연결 쓰기(connections = [{ slot, text, submitted_at }])의 글을 보인다", (state) => {
+    const data = integrationAt(state);
+    expect(data.integration?.connections).toEqual([{ slot: 1, text: MY_CONNECTION, submitted_at: expect.any(String) }]);
+    renderStudyView(data);
+    expect(integrationRegion().textContent).toContain(MY_CONNECTION);
+    expect(wholeText()).not.toContain("[object Object]");
+  });
+
+  it("답 칸은 공백을 뺀 1자면 '답 내기'가 켜진다 · 공백뿐이면 잠긴다(고침 2 의 5)", async () => {
+    const user = userEvent.setup();
+    renderStudyView(quizOnSection2(questionAt(1, "ANSWER")));
+    await typeInto(user, answerBox(), "   ");
+    expect(answerButton()).toBeDisabled();
+    await user.type(answerBox(), "가");
+    expect(answerButton()).toBeEnabled();
+  });
+
+  it("인출 중인 절의 DONE 질문에 요소 · 정답 글이 없으면 결과의 낱말만 그린다 — 옆 질문의 답 칸은 그대로", () => {
+    const data = quizOnSection2(questionAt(1, "ANSWER"), [questionAt(2, "DONE", { grade: "CORRECT" })]);
+    const doneQuestion = data.sections.find((section) => section.order === 2)!.quiz!.find((question) => question.question === "Q2")!;
+    expect(doneQuestion.answer_text).toBeUndefined();
+    expect(doneQuestion.elements).toBeUndefined();
+    renderStudyView(data);
+    expect(questionGroup("Q2").textContent).toContain("맞음");
+    expect(within(questionGroup("Q2")).queryByRole("textbox", { name: "내 답" })).toBeNull();
+    expect(wholeText()).not.toContain(answerMark(2));
+    expect(within(questionGroup("Q1")).getByRole("textbox", { name: "내 답" })).toBeInTheDocument();
+  });
+
+  it("RETRY 질문은 자신의 정답 글을 그린다 — 같은 절의 DONE 질문은 결과의 낱말만", () => {
+    renderStudyView(quizOnSection2(questionAt(1, "RETRY", { grade: "PARTIAL" }), [questionAt(2, "DONE", { grade: "CORRECT" })]));
+    expect(questionGroup("Q1").textContent).toContain(QUESTION_TRUTHS[1].answerText);
+    expect(questionGroup("Q2").textContent).toContain("맞음");
+    expect(wholeText()).not.toContain(answerMark(2));
+  });
+
+  it("통합의 인출 중에는 네 단계 절의 DONE 질문에 정답 글이 없어도 결과의 낱말을 그린다", () => {
+    const data = integrationAt("QUIZ");
+    expect(data.sections.find((section) => section.order === 2)!.quiz![0].answer_text).toBeUndefined();
+    renderStudyView(data);
+    expect(sectionRegion(2).textContent).toContain("맞음");
+    expect(wholeText()).not.toContain(answerMark(1));
+    expect(answerBox(integrationRegion())).toBeInTheDocument();
+  });
+});
