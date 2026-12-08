@@ -65,6 +65,10 @@
 - 국면이 그대로면(힌트 · 답 · 확정 칸) 다시 부르지 않고 대화도 남는다.
 - 기록 GET 의 질의는 그대로 `study_topic` 하나(국면 표지는 backend 가 상태로 정한다 — 고침 3 의 1). 국면을 알리는 길(ChatPanel 의 `key` · prop)은 테스트가 정하지 않는다.
 
+## 고침 4 의 1 (`StudyRetrieval.test.tsx` 끝의 "고침 4" 묶음)
+- 확정이 409 `content_changed` 면 그 절의 확정 칸에 "포기하고 정답 보기" → "확인: 포기하고 정답 보기"(인출 칸의 포기와 같은 꼴) → `POST /api/study/answers { attempt_id: 새 UUID, topic, question, give_up: true }` → DONE(정답 글 · "확정하기" 없음).
+- 409 전에는 확정 칸에 /포기/ 단추가 없다 · 409 뒤 상태를 다시 받아도(같은 CONFIRM) 단추가 남는다.
+
 ## 테스트의 수(3b 구현 전 — 첫 커밋 때)
 | 파일 | 빨강 / 초록 |
 |---|---|

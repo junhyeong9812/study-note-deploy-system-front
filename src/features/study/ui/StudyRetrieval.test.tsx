@@ -7,7 +7,7 @@ import { backendRejection, backendResponse, fakeFrontRoutes, type BackendCall } 
 import type { StudyTopicData } from "@/features/study/lib/studyTopic";
 import { STUDY_TOPIC, studyTopicAt, submittedStudyTopic, truthOf } from "@/features/study/lib/studyFixtures.testing";
 import {
-  CONNECTING_QUESTIONS, MY_CONNECTION, QUESTION_TRUTHS, SUGGESTED_Q1, bodyMarkOf, hiddenMarksBeforeAttempt, integrationAt, questionAt,
+  CONNECTING_QUESTIONS, MY_CONNECTION, QUESTION_TRUTHS, SUGGESTED_Q1, TEST_ATTEMPT_ID, bodyMarkOf, hiddenMarksBeforeAttempt, integrationAt, questionAt,
   quizOnSection2, quizOnSection3,
 } from "@/features/study/lib/studyRetrievalFixtures.testing";
 import StudyTopicView from "./StudyTopicView";
@@ -697,5 +697,53 @@ describe("고침 3 의 2 — 가린 범위가 바뀌면 학습 채팅은 화면�
     await settle();
     expect(chatRegion().textContent).not.toContain(BEFORE_RETRIEVAL_ANSWER);
     expectStudyTopicQuery();
+  });
+});
+
+describe("고침 4 의 1 — 확정이 409 content_changed 면 확정 칸에 포기의 길", () => {
+  const confirming = () => quizOnSection2(questionAt(1, "CONFIRM", { suggestion: { manual: true } }));
+  const giveUpInSection = () => within(sectionRegion(2)).queryByRole("button", { name: /포기/ });
+
+  async function confirmAndGetContentChanged(user: ReturnType<typeof userEvent.setup>) {
+    replies["/api/study/topic"] = () => ok(confirming());
+    replies["/api/study/confirmations"] = () => backendRejection(409, "content_changed");
+    renderStudyView(confirming());
+    expect(giveUpInSection(), "409 전에는 확정 칸에 포기 단추가 없다").toBeNull();
+    await user.click(elementChoice(ELEMENT_1A, "있음"));
+    await user.click(elementChoice(ELEMENT_1B, "없음"));
+    await user.click(confirmButton());
+    await waitFor(() => expect(postsTo("/api/study/confirmations")).toHaveLength(1), WAIT);
+    await waitFor(() => expect(within(sectionRegion(2)).getByRole("button", { name: "포기하고 정답 보기" })).toBeInTheDocument(), WAIT);
+  }
+
+  it("409 를 받기 전 CONFIRM 의 확정 칸에는 포기 단추가 없다", () => {
+    renderStudyView(confirming());
+    expect(confirmButton()).toBeInTheDocument();
+    expect(giveUpInSection()).toBeNull();
+  });
+
+  it("409 content_changed 뒤 '포기하고 정답 보기'가 나오고 — 상태를 다시 받아도(같은 CONFIRM) 남는다", async () => {
+    const user = userEvent.setup();
+    await confirmAndGetContentChanged(user);
+    await settle();
+    await settle();
+    expect(within(sectionRegion(2)).getByRole("button", { name: "포기하고 정답 보기" })).toBeInTheDocument();
+    expect(postsTo("/api/study/answers")).toEqual([]);
+  });
+
+  it("처음 누름은 보내지 않고 '확인: 포기하고 정답 보기'로 answers { 새 attempt_id, topic, question, give_up: true } 를 보내 DONE 으로 간다", async () => {
+    replies["/api/study/answers"] = () => submitted(quizOnSection2(questionAt(1, "DONE", { grade: "WRONG", gaveUp: true })));
+    const user = userEvent.setup();
+    await confirmAndGetContentChanged(user);
+    await user.click(within(sectionRegion(2)).getByRole("button", { name: "포기하고 정답 보기" }));
+    await settle();
+    expect(postsTo("/api/study/answers")).toEqual([]);
+    await user.click(within(sectionRegion(2)).getByRole("button", { name: "확인: 포기하고 정답 보기" }));
+    await waitFor(() => expect(postsTo("/api/study/answers")).toHaveLength(1), WAIT);
+    const body = postsTo("/api/study/answers")[0];
+    expect(body).toEqual({ attempt_id: expect.stringMatching(UUID), topic: STUDY_TOPIC, question: "Q1", give_up: true });
+    expect(body.attempt_id).not.toBe(TEST_ATTEMPT_ID);
+    await waitFor(() => expect(sectionRegion(2).textContent).toContain(QUESTION_TRUTHS[1].answerText), WAIT);
+    expect(within(sectionRegion(2)).queryByRole("button", { name: "확정하기" })).toBeNull();
   });
 });
