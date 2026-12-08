@@ -64,7 +64,11 @@ export function reviewItemAt(key: ReviewKey, state: ReviewItemState, options: It
 /** 오늘의 복습 — 항목은 준 차례 그대로(backend 는 끝낸 DONE 을 목록의 끝에 둔다 — 고침 1 의 2) */
 export function reviewTodayData(items: ReviewItem[], overrides: Partial<ReviewTodayData> = {}): ReviewTodayData {
   const done = items.filter((item) => item.state === "DONE").length;
-  return { progress: "loaded", items, done_today: done, cap: 20, remaining: 0, truncated: false, ...overrides };
+  // backend 의 꼴(TESTING-study-review.md): done_today = 오늘 DONE 항목 수 · 빠진 수 셋은 지금 `review` 와 같은 칸
+  return {
+    progress: "loaded", items, done_today: done, cap: 20, remaining: 0, truncated: false,
+    missing_topics: 0, unsplittable_topics: 0, missing_questions: 0, ...overrides,
+  } as ReviewTodayData;
 }
 
 /** POST 의 응답 `data` — 오늘의 복습 + `already` */

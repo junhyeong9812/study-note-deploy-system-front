@@ -366,7 +366,7 @@ describe("오늘의 복습 — 포기(확인 한 번 · 요청 하나)", () => {
     expect(wholeText()).toContain("틀림");
   });
 
-  it("확정이 409 content_changed 면 그 확정 칸에 포기의 길 — 포기는 그 시도의 attempt_id 로 give-ups 하나", async () => {
+  it("확정이 409 content_changed 면 그 확정 칸에 포기의 길 — 포기는 새 attempt_id 로 give-ups 하나(서버가 대기 시도에 틀림을 채점)", async () => {
     const attemptId = "55555555-6666-4777-8888-999999999999";
     const confirming = listWithFirst(reviewItemAt("elements", "CONFIRM", { attemptId, suggestion: SUGGESTED_REVIEW }));
     replies["/api/review/confirmations"] = () => backendRejection(409, "content_changed");
@@ -379,7 +379,11 @@ describe("오늘의 복습 — 포기(확인 한 번 · 요청 하나)", () => {
     await user.click(giveUpButton());
     await user.click(confirmGiveUpButton());
     await waitFor(() => expect(postsTo("/api/review/give-ups")).toHaveLength(1), WAIT);
-    expect(postsTo("/api/review/give-ups")[0]).toMatchObject({ attempt_id: attemptId, topic: REVIEW_TRUTHS.elements.topic, question: "Q1" });
+    const truth = REVIEW_TRUTHS.elements;
+    expect(postsTo("/api/review/give-ups")[0]).toEqual({
+      attempt_id: expect.stringMatching(UUID), topic: truth.topic, question: truth.question, question_hash: truth.question_hash, variant: 0,
+    });
+    expect(postsTo("/api/review/give-ups")[0].attempt_id, "대기 시도의 id 가 아니라 새 id").not.toBe(attemptId);
     await waitFor(() => expect(wholeText()).toContain(REVIEW_TRUTHS.elements.answerText), WAIT);
   });
 });

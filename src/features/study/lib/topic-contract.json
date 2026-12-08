@@ -621,7 +621,7 @@
         "state": "LOCKED"
       },
       "review_gate": {
-        "pending": 2
+        "pending": 1
       },
       "sections": [
         {

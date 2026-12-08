@@ -102,9 +102,9 @@ describe("reviewTodayOf — backend 가 상태에 없는 칸을 잘못 실어도
   });
 });
 
-describe("reviewTodayOf — backend 의 표본(today-contract.json — backend 테스트 자원의 복사)", () => {
-  // 복사의 원본: backend 의 오늘의 복습 표본(테스트 워커가 같은 시각에 더한다) — 꼴이 갈리면 이 테스트가 깨진다
-  const samples = JSON.parse(readFileSync(join(process.cwd(), "src/features/review/lib/today-contract.json"), "utf8")) as
+describe("reviewTodayOf — backend 의 표본(review-today-contract.json — backend 테스트 자원의 같은 바이트 복사)", () => {
+  // 복사의 원본: backend `src/test/resources/study/review-today-contract.json`(f74e6d1) — 꼴이 갈리면 이 테스트가 깨진다
+  const samples = JSON.parse(readFileSync(join(process.cwd(), "src/features/review/lib/review-today-contract.json"), "utf8")) as
     Record<string, { success: boolean; data: { items: Record<string, unknown>[] } & Record<string, unknown> }>;
 
   it.each(Object.keys(samples))("%s 표본을 받아 항목 수 · 차례 · 상태가 표본과 같다", (name) => {
@@ -117,6 +117,13 @@ describe("reviewTodayOf — backend 의 표본(today-contract.json — backend �
   it.each(Object.keys(samples))("%s 표본의 항목 칸 값이 표본과 같다(상태에 맞는 칸만 실린 표본 — 하나도 버리지 않는다)", (name) => {
     const parsed = reviewTodayOf(samples[name].data)!;
     expect(parsed.items).toEqual(samples[name].data.items);
+  });
+
+  it("today 표본의 done_today = DONE 항목 수 · DONE 항목은 목록의 끝에 있다", () => {
+    const parsed = reviewTodayOf(samples.today.data)!;
+    const states = parsed.items.map((item) => item.state);
+    expect(parsed.done_today).toBe(states.filter((state) => state === "DONE").length);
+    expect(states.slice(states.indexOf("DONE")).every((state) => state === "DONE")).toBe(true);
   });
 
   it("표본에 네 상태(ANSWER · CONFIRM · GRADE · DONE)가 모두 있다", () => {
