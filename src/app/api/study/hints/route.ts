@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
+import { relayToBackend } from "@/shared/api/backendRelay";
 
-/** 단계 학습 3b 의 `POST /api/study/hints` 중계 — 빈 껍데기(테스트 워커가 둠). 구현 워커가 `relayToBackend(request, "/api/study/hints")` 로 채운다(TESTING-study-retrieve.md) */
-export async function POST(_request: NextRequest): Promise<Response> {
-  return new Response(null, { status: 501 });
+/** 단계 학습 — 힌트 한 칸 열기(응답 = 갱신된 주제 상태) — backend 의 같은 경로로 옮긴다 */
+export function POST(request: NextRequest): Promise<Response> {
+  return relayToBackend(request, "/api/study/hints");
 }
