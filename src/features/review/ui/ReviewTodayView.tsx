@@ -304,8 +304,10 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
     submitAnswer: async (body) => {
       const target = { topic: item.topic, question: item.question, question_hash: item.question_hash, variant: item.variant };
       if (body.give_up === true) {
+        // 판이 바뀐 대기 시도(give_up_only · 확정이 content_changed 였던 시도)의 포기 — 옛 판의 결과는 목록에서 빠질 수 있다(고침 3 의 2)
+        const contentChanged = item.give_up_only === true || (item.attempt_id !== undefined && contentChangedAttempts.has(item.attempt_id));
         return submit(item, "/api/review/give-ups", { attempt_id: body.attempt_id, ...target },
-          item.give_up_only === true ? NOTICE.gaveUpChanged : NOTICE.gaveUp);
+          contentChanged ? NOTICE.gaveUpChanged : NOTICE.gaveUp);
       }
       const answer = body.answer ?? "";
       const outcome = await submit(item, "/api/review/answers", { attempt_id: body.attempt_id, ...target, answer },
