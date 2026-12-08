@@ -27,6 +27,8 @@ export interface ReviewItem {
   answer_text?: string;
   variant_answer?: string;
   grade?: StudyGrade;
+  /** 고침 2 의 2 — 풀 수 없게 된 대기 시도(CONFIRM · GRADE · 요소 · 정답 글 없음): 화면은 포기 칸만 보인다(껍데기: 타입만 — 테스트 워커) */
+  give_up_only?: true;
 }
 
 export interface ReviewTodayData {

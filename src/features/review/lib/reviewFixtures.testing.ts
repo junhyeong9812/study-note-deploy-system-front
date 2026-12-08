@@ -96,3 +96,15 @@ export const LEAK_FILLER_MARKS = ["새요소표지", "새바꾼답표지", "새�
 export const SUGGESTED_REVIEW: StudySuggestion = {
   elements: [{ present: true, quote: "예외가 난다" }, { present: false, quote: null }],
 };
+
+/** 고침 2 의 2 — 풀 수 없게 된 대기 시도: CONFIRM(또는 GRADE) + `give_up_only: true` · 요소 · 정답 글 · 제안 없음 */
+export function giveUpOnlyItemAt(key: ReviewKey, state: "CONFIRM" | "GRADE", attemptId = REVIEW_ATTEMPT_ID): ReviewItem {
+  const { elements: _elements, answer_text: _answerText, suggestion: _suggestion, ...rest } = reviewItemAt(key, state, { attemptId });
+  return { ...rest, give_up_only: true };
+}
+
+/** 고침 2 의 7 — 익힘(MASTERED)의 DONE: `next_review_on` 칸이 없다(backend 는 없는 칸을 싣지 않는다) */
+export function masteredDoneItemAt(key: ReviewKey): Omit<ReviewItem, "next_review_on"> {
+  const { next_review_on: _next, ...rest } = reviewItemAt(key, "DONE", { grade: "CORRECT" });
+  return { ...rest, stage: "MASTERED" };
+}
