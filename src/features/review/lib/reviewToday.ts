@@ -1,7 +1,7 @@
 /** 오늘의 복습(S4) — backend `GET /api/review/today` 의 `data` 와 `POST /api/review/*` 의 응답(같은 꼴 + `already`)의 꼴.
  *  정본: 명세(study-note) `docs/cross-cutting/plans/2026-12-07/section-study-process/requirement-spec.md` 의 "조각 4 의 계약"과 "고침 1"(2 · 5 · 13).
- *  껍데기(테스트 워커 — 컴파일용): 타입과 빈 파서만. 구현 워커가 채운다. */
-import type { StudyGrade, StudySuggestion } from "@/features/study/lib/studyTopic";
+ *  서버(쪽 `/review`)와 브라우저(화면 — 낸 뒤의 응답)가 함께 쓴다 — 서버 쪽 모듈을 끌어오지 않는다. */
+import { filteredSuggestion, type StudyGrade, type StudySuggestion } from "@/features/study/lib/studyTopic";
 
 /** elements = 단계 주제(요소 대조 — 확정이 채점) · self = 스스로 채점(콘텐츠 · 요소가 없는 주제 — 바꾼 질문 없음) */
 export type ReviewMode = "elements" | "self";
@@ -39,7 +39,68 @@ export interface ReviewTodayData {
   already?: boolean;
 }
 
-/** 답의 `data` → 화면이 그릴 오늘의 복습(상태가 가질 칸만) · 꼴이 틀리면 null. 껍데기 — 아직 늘 null */
-export function reviewTodayOf(_data: unknown): ReviewTodayData | null {
-  return null;
+const MODES: readonly unknown[] = ["elements", "self"];
+const STATES: readonly unknown[] = ["ANSWER", "CONFIRM", "GRADE", "DONE"];
+const GRADES: readonly unknown[] = ["CORRECT", "PARTIAL", "WRONG"];
+const PROGRESSES: readonly unknown[] = ["none", "loaded", "unavailable"];
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+const isText = (value: unknown): value is string => typeof value === "string";
+const isFilledText = (value: unknown): value is string => isText(value) && value !== "";
+const isTextList = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText);
+const isTextOrNull = (value: unknown): value is string | null => value === null || isText(value);
+const isCount = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0;
+
+/** 항목 하나를 상태로 거른다 — 그 상태가 가질 칸만 골라 새로 만든다(backend 가 답 전 항목에 요소 · 정답 글 · 바꾼 질문의 답을 잘못 실어도 싣지 않는다).
+ *  그 상태에 있어야 할 칸(CONFIRM = 시도 id · 요소 · GRADE = 시도 id · 정답 글)의 꼴이 틀리면 null */
+function filteredItem(value: unknown): ReviewItem | null {
+  if (!isObject(value) || !isFilledText(value.topic) || !isFilledText(value.question) || !isFilledText(value.question_hash) || !isText(value.text)) return null;
+  if (!MODES.includes(value.mode) || !STATES.includes(value.state)) return null;
+  if (!(value.variant === null || isCount(value.variant)) || !isTextOrNull(value.stage) || !isTextOrNull(value.next_review_on)) return null;
+  const state = value.state as ReviewItemState;
+  const item: ReviewItem = {
+    topic: value.topic, question: value.question, question_hash: value.question_hash, text: value.text, variant: value.variant as number | null,
+    mode: value.mode as ReviewMode, stage: value.stage, next_review_on: value.next_review_on, state,
+  };
+  if (state === "ANSWER") return item;
+  const attempt = isFilledText(value.attempt_id) ? { attempt_id: value.attempt_id } : null;
+  if (state === "CONFIRM") {
+    // 확정 칸은 시도 id · 요소가 있어야 설 수 있다 — 정답 글 · 바꾼 질문의 답 · 채점은 아직 없다
+    if (attempt === null || !isTextList(value.elements)) return null;
+    const elements = value.elements;
+    return {
+      ...item, ...attempt, elements,
+      ...(value.suggestion === undefined || value.suggestion === null ? {} : { suggestion: filteredSuggestion(value.suggestion, elements.length) }),
+    };
+  }
+  if (state === "GRADE") {
+    // 스스로 채점 대기 — 정답 글만(바꾼 질문의 답 · 채점은 아직 없다)
+    if (attempt === null || !isText(value.answer_text)) return null;
+    return { ...item, ...attempt, answer_text: value.answer_text };
+  }
+  // DONE — 결과의 칸은 없어도 된다(받은 것만)
+  return {
+    ...item, ...(attempt ?? {}),
+    ...(isTextList(value.elements) ? { elements: value.elements } : {}),
+    ...(isText(value.answer_text) ? { answer_text: value.answer_text } : {}),
+    ...(isText(value.variant_answer) ? { variant_answer: value.variant_answer } : {}),
+    ...(GRADES.includes(value.grade) ? { grade: value.grade as StudyGrade } : {}),
+  };
+}
+
+/** 답의 `data` → 화면이 그릴 오늘의 복습(상태가 가질 칸만 · 차례는 받은 그대로). 꼴이 틀리면(칸이 없음 · 모르는 상태 · 그 상태에 있어야 할 칸이 없음) null */
+export function reviewTodayOf(data: unknown): ReviewTodayData | null {
+  if (!isObject(data) || !Array.isArray(data.items)) return null;
+  if (!isCount(data.done_today) || !isCount(data.cap) || !isCount(data.remaining)) return null;
+  const items: ReviewItem[] = [];
+  for (const value of data.items) {
+    const item = filteredItem(value);
+    if (item === null) return null;
+    items.push(item);
+  }
+  return {
+    progress: PROGRESSES.includes(data.progress) ? data.progress as ReviewTodayData["progress"] : "loaded",
+    items, done_today: data.done_today, cap: data.cap, remaining: data.remaining, truncated: data.truncated === true,
+    ...(typeof data.already === "boolean" ? { already: data.already } : {}),
+  };
 }

@@ -28,6 +28,11 @@ export interface QuizActions {
   contentChangedAttempts: ReadonlySet<string>;
 }
 
+/** 포기 칸이 쓰는 일 — 오늘의 복습(S4)도 이 칸을 그대로 쓴다 */
+export type GiveUpActions = Pick<QuizActions, "saving" | "submitAnswer">;
+/** 확정 칸이 쓰는 일 — 오늘의 복습(S4)도 이 칸을 그대로 쓴다 */
+export type ConfirmActions = Pick<QuizActions, "saving" | "submitAnswer" | "confirm" | "requestSuggestion" | "submittedAnswers" | "contentChangedAttempts">;
+
 /** 힌트를 열 초안의 하한 · 답 · 연결 쓰기의 상한(코드 포인트 — backend 의 입력 검사와 같은 값) */
 const HINT_DRAFT_MIN_LENGTH = 10;
 const CONNECTION_MIN_LENGTH = 10;
@@ -44,7 +49,7 @@ export const CONNECT_STEP = "CONNECT";
 const writable = (text: string) => codePointLength(text) <= ANSWER_MAX_LENGTH && !hasForbiddenCharacter(text);
 
 /** 같은 글이면 같은 id(실패 뒤 다시 낼 때 — backend 가 처음 결과를 돌려준다) · 글이 바뀌거나 남의 id 였으면 새 id */
-function useAttemptId() {
+export function useAttemptId() {
   const attemptRef = useRef<{ key: string; id: string } | null>(null);
   return {
     idFor(key: string) {
@@ -58,7 +63,7 @@ function useAttemptId() {
 }
 
 /** 포기 — 처음 누름은 확인을 묻고 "확인: 포기하고 정답 보기"로 새 시도 id 의 `give_up` 을 낸다(실패 뒤 다시 누르면 같은 id) */
-function GiveUp({ question, actions }: { question: StudyQuizQuestion; actions: QuizActions }) {
+export function GiveUp({ question, actions }: { question: StudyQuizQuestion; actions: GiveUpActions }) {
   const [confirming, setConfirming] = useState(false);
   const giveUpId = useAttemptId();
   const giveUp = async () => {
@@ -132,7 +137,7 @@ function AnswerForm({ question, assisted, actions }: { question: StudyQuizQuesti
 }
 
 /** 확정 칸(CONFIRM) — 요소마다 있음 · 없음(제안이 있으면 미리 채운다 — 학습자가 아직 고르지 않은 칸만) · 근거 구절 · 확정하기(모두 골라야) */
-function ConfirmForm({ question, actions }: { question: StudyQuizQuestion; actions: QuizActions }) {
+export function ConfirmForm({ question, actions }: { question: StudyQuizQuestion; actions: ConfirmActions }) {
   const fieldId = useId();
   const elements = question.elements ?? [];
   const suggested = question.suggestion?.elements;

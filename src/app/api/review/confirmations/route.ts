@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
+import { relayToBackend } from "@/shared/api/backendRelay";
 
-/** 오늘의 복습 — 껍데기(테스트 워커 — 컴파일용): 아직 backend 로 옮기지 않는다. 구현 워커가 채운다 */
-export function POST(_request: NextRequest): Promise<Response> {
-  throw new Error("not implemented: /api/review/confirmations");
+/** 오늘의 복습 — 요소 확정(확정이 채점)(응답 = 오늘의 복습) — backend 의 같은 경로로 옮긴다 */
+export function POST(request: NextRequest): Promise<Response> {
+  return relayToBackend(request, "/api/review/confirmations");
 }
