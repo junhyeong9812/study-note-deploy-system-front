@@ -137,6 +137,16 @@ export function integrationAt(state: "CONNECT" | "QUIZ" | "DONE", q3: StudyQuizQ
   return { ...data, sections, integration: integrationOf(state, [q3], state === "CONNECT" ? undefined : MY_CONNECTIONS) };
 }
 
+/** backend 가 잘못 실은 응답 — 모든 네 단계 절의 DONE 질문에 요소 · 정답 글을 되살린다(받는 쪽이 범위로 거르는지 보려고) */
+export function leakingDoneTruth(data: StudyTopicData): StudyTopicData {
+  const leak = (question: StudyQuizQuestion): StudyQuizQuestion => {
+    if (question.state !== "DONE") return question;
+    const truth = Object.values(QUESTION_TRUTHS).find((candidate) => candidate.name === question.question)!;
+    return { ...question, elements: truth.elements, answer_text: truth.answerText };
+  };
+  return { ...data, sections: data.sections.map((section) => (section.quiz ? { ...section, quiz: section.quiz.map(leak) } : section)) };
+}
+
 /** 시도 전의 질문에서 화면 · HTML 에 없어야 하는 글자 — 요소 · 정답 글 · 열지 않은 힌트 칸 */
 export function hiddenMarksBeforeAttempt(number: number, hintsOpened = 0): string[] {
   const truth = QUESTION_TRUTHS[number];

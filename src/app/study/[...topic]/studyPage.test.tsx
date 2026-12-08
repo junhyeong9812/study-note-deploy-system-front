@@ -8,7 +8,7 @@ import {
   unavailableStudyTopic,
 } from "@/features/study/lib/studyFixtures.testing";
 import {
-  QUESTION_TRUTHS, SUGGESTED_Q1, bodyMarkOf, hiddenMarksBeforeAttempt, integrationAt, questionAt, quizOnSection2,
+  QUESTION_TRUTHS, SUGGESTED_Q1, bodyMarkOf, hiddenMarksBeforeAttempt, integrationAt, leakingDoneTruth, questionAt, quizOnSection2,
 } from "@/features/study/lib/studyRetrievalFixtures.testing";
 import * as studyPageModule from "./page";
 
@@ -381,5 +381,30 @@ describe("3b 쪽 — 새로 고침으로 CONFIRM · RETRY · DONE 을 이어 간
     expect(main.textContent).toContain("맞음");
     expect(main.textContent).toContain(QUESTION_TRUTHS[1].answerText);
     expect(within(main).getByRole("textbox", { name: "내 예측" })).toBeTruthy();
+  });
+});
+
+describe("3b 쪽 — backend 가 범위의 DONE 질문에 요소 · 정답 글을 잘못 실어도 HTML · props 에 없다(고침 2 의 4)", () => {
+  const truthMarks = (number: number) => [QUESTION_TRUTHS[number].answerText.split(":")[0], ...QUESTION_TRUTHS[number].elements.map((element) => element.split(":")[0])];
+
+  it("절 인출 중 — 그 절의 DONE 질문의 정답 글 · 요소가 없고 같은 절의 RETRY 정답 글은 있다", async () => {
+    studyTopicReply = () => envelope(leakingDoneTruth(quizOnSection2(questionAt(1, "RETRY", { grade: "PARTIAL" }), [questionAt(2, "DONE")])));
+    const { html, payload } = await renderStudyPageOnServer();
+    expect(html).toContain(QUESTION_TRUTHS[1].answerText);
+    expect(html).toContain(QUESTION_TRUTHS[2].text);
+    for (const mark of truthMarks(2)) {
+      expect(html, `HTML 에 ${mark}`).not.toContain(mark);
+      expect(payload, `props 에 ${mark}`).not.toContain(mark);
+    }
+  });
+
+  it("통합 퀴즈 인출 중 — 네 단계 절의 DONE 질문의 정답 글 · 요소가 없다", async () => {
+    studyTopicReply = () => envelope(leakingDoneTruth(integrationAt("QUIZ")));
+    const { html, payload } = await renderStudyPageOnServer();
+    expect(html).toContain(QUESTION_TRUTHS[3].text);
+    for (const mark of [...truthMarks(1), ...truthMarks(2)]) {
+      expect(html, `HTML 에 ${mark}`).not.toContain(mark);
+      expect(payload, `props 에 ${mark}`).not.toContain(mark);
+    }
   });
 });
