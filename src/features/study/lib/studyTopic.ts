@@ -170,11 +170,11 @@ function filteredConnections(value: unknown): StudyConnection[] {
     ? [{ slot: item.slot as number, text: item.text, submitted_at: isText(item.submitted_at) ? item.submitted_at : "" }] : []));
 }
 
-/** 글을 가리는 범위의 끝난(DONE) 질문 — 요소 · 정답 글을 받았어도 버린다(고침 2 의 4 · RETRY 는 자신의 정답 글을 둔다) */
+/** 글을 가리는 범위의 끝난(DONE) 질문 — 요소 · 정답 글 · 힌트 글을 받았어도 버린다(고침 2 의 4 · RETRY 는 자신의 정답 글을 둔다) */
 function withoutTruth(question: StudyQuizQuestion): StudyQuizQuestion {
   if (question.state !== "DONE") return question;
   const { elements: _elements, answer_text: _answerText, ...rest } = question;
-  return rest;
+  return { ...rest, hint_texts: [] };   // 연 힌트의 글도 비운다(수 hints_opened 는 남는다 — 고침 3 의 7)
 }
 
 /** 통합 — 잠겨 있으면 연결 물음 · 연결을 싣지 않는다. 꼴이 틀리면 null */
