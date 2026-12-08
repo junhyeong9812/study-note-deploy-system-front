@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { backendRejection, backendResponse, fakeFrontRoutes, type BackendCall } from "@/shared/api/fakeBackend.testing";
 import type { StudyTopicData } from "@/features/study/lib/studyTopic";
 import {
-  PREDICTION_OF_2, STUDY_SUMMARY_PATH, STUDY_TOPIC, THINKING_PROMPTS, closedMarksAt, predictionTargetOf, studyTopicAt, truthOf,
+  PREDICTION_OF_2, STUDY_SUMMARY_PATH, STUDY_TOPIC, THINKING_PROMPTS, closedMarksAt, predictionTargetOf, studyTopicAt, submittedStudyTopic, truthOf,
   type StudyStep,
 } from "@/features/study/lib/studyFixtures.testing";
 import StudyTopicView from "./StudyTopicView";
@@ -42,6 +42,8 @@ let owner: boolean;
 let calls: BackendCall[];
 
 const ok = (data: StudyTopicData) => backendResponse(200, { success: true, data });
+/** 예측 · 대조 POST 의 응답 — 갱신된 주제 상태 + `already`(backend 는 늘 싣는다) */
+const submitted = (data: StudyTopicData, already = false) => ok(submittedStudyTopic(data, already));
 
 function sse(events: [string, unknown][]): Response {
   const text = events.map(([name, data]) => `event:${name}\ndata:${JSON.stringify(data)}\n\n`).join("");
@@ -49,8 +51,8 @@ function sse(events: [string, unknown][]): Response {
 }
 
 beforeEach(() => {
-  predictionReply = () => ok(studyTopicAt("predicted2", { prediction2: MY_PREDICTION }));
-  contrastReply = () => ok(studyTopicAt("contrasted2", { prediction2: MY_PREDICTION }));
+  predictionReply = () => submitted(studyTopicAt("predicted2", { prediction2: MY_PREDICTION }));
+  contrastReply = () => submitted(studyTopicAt("contrasted2", { prediction2: MY_PREDICTION }));
   topicReply = () => ok(studyTopicAt("start"));
   owner = false;
   ({ calls } = fakeFrontRoutes(async (call) => {
@@ -138,6 +140,9 @@ describe("단계 학습 화면 — 닫힌 절은 번호만", () => {
   it("지금 예측할 절(PREDICT)도 이름이 '절 N'이고 제목 · 글이 화면 어디에도 없다", async () => {
     renderAt("start");
     expect(sectionRegion(2)).toHaveAccessibleName("절 2");
+    // PREDICT 절의 id 는 응답에 있지만(예측을 보낼 때 쓴다) 화면의 자리 · 목차의 링크로는 쓰지 않는다 — 열린 절만 s-<id>
+    expect(document.getElementById(`s-${truthOf(2).id}`)).toBeNull();
+    expect(document.querySelector(`a[href="#s-${truthOf(2).id}"]`)).toBeNull();
     expect(wholeText()).not.toContain(truthOf(2).titleMark);
     expect(wholeText()).not.toContain(truthOf(2).bodyMark);
   });
@@ -243,13 +248,13 @@ describe("단계 학습 화면 — 예측(지금 절)", () => {
     await user.click(predictButton());
     await settle();
     expect(postsTo("/api/study/predictions")).toHaveLength(1);
-    await act(async () => release(ok(studyTopicAt("predicted2", { prediction2: MY_PREDICTION }))));
+    await act(async () => release(submitted(studyTopicAt("predicted2", { prediction2: MY_PREDICTION }))));
     await waitFor(() => expect(sectionRegion(2).textContent).toContain(truthOf(2).bodyMark), WAIT);
   });
 
   it("응답이 already: true 면 '이미 낸' 알림과 함께 서버가 돌려준 처음 예측을 보인다(쓴 글이 아니라)", async () => {
     const firstPrediction = "처음예측표지: 처음에 낸 예측이다";
-    predictionReply = () => ok({ ...studyTopicAt("predicted2", { prediction2: firstPrediction }), already: true });
+    predictionReply = () => submitted(studyTopicAt("predicted2", { prediction2: firstPrediction }), true);
     const user = userEvent.setup();
     renderAt("start");
     await predictSection2(user);
@@ -282,7 +287,7 @@ describe("단계 학습 화면 — 예측(지금 절)", () => {
     expectNoClosedMarks("start");
   });
 
-  it.each([[429, "rate_limited"], [503, "backend_unreachable"], [503, "db_unavailable"]])(
+  it.each([[429, "new_visitor_rate_limited"], [503, "backend_unreachable"], [503, "storage_unavailable"], [503, "content_unavailable"]])(
     "%i %s 면 '잠시 뒤' 다시 내라는 알림 · 쓴 글은 칸에 남고 단추가 다시 눌린다",
     async (status, code) => {
       predictionReply = () => backendRejection(status, code);
@@ -300,7 +305,7 @@ describe("단계 학습 화면 — 예측(지금 절)", () => {
     let attempts = 0;
     predictionReply = () => {
       attempts += 1;
-      return attempts === 1 ? backendRejection(503, "backend_unreachable") : ok(studyTopicAt("predicted2", { prediction2: MY_PREDICTION }));
+      return attempts === 1 ? backendRejection(503, "backend_unreachable") : submitted(studyTopicAt("predicted2", { prediction2: MY_PREDICTION }));
     };
     const user = userEvent.setup();
     renderAt("start");
@@ -317,7 +322,7 @@ describe("단계 학습 화면 — 예측(지금 절)", () => {
     const leaky = studyTopicAt("predicted2", { prediction2: MY_PREDICTION });
     leaky.sections = leaky.sections.map((section) =>
       section.state === "LOCKED" ? { ...section, id: truthOf(section.order).id, title: truthOf(section.order).title, markdown: truthOf(section.order).markdown } : section);
-    predictionReply = () => ok(leaky);
+    predictionReply = () => submitted(leaky);
     const user = userEvent.setup();
     renderAt("start");
     await predictSection2(user);
@@ -406,7 +411,7 @@ describe("단계 학습 화면 — 대조", () => {
     await user.click(contrastSubmitButton());
     await settle();
     expect(postsTo("/api/study/contrasts")).toHaveLength(1);
-    await act(async () => release(ok(studyTopicAt("contrasted2"))));
+    await act(async () => release(submitted(studyTopicAt("contrasted2"))));
     await waitFor(() => expect(sectionRegion(3).textContent).toContain(truthOf(3).preReadingQuestion!), WAIT);
   });
 
@@ -423,7 +428,7 @@ describe("단계 학습 화면 — 대조", () => {
   });
 
   it("읽기만 절은 앞의 네 단계 절이 대조까지 끝난 응답에서 열리면 글 그대로 보인다(예측 칸 없이)", async () => {
-    contrastReply = () => ok(studyTopicAt("contrasted3"));
+    contrastReply = () => submitted(studyTopicAt("contrasted3"));
     const user = userEvent.setup();
     renderAt("predicted3");
     expect(sectionRegion(4)).toHaveAccessibleName("절 4");
@@ -504,11 +509,11 @@ describe("단계 학습 화면 — 채팅은 study_topic 을 싣는다", () => {
     return postsTo("/api/chat")[before];
   }
 
-  it("대화 기록은 GET /api/chat/history?doc_path=<정리 글>&study_topic=<주제> 로 받는다", async () => {
+  it("대화 기록은 GET /api/chat/history?study_topic=<주제> 로 받는다(doc_path 없이 — 위키 채팅의 기록이 아니다)", async () => {
     renderAt("start");
     await waitFor(() => expect(getsTo("/api/chat/history").length).toBeGreaterThanOrEqual(1), WAIT);
     for (const call of getsTo("/api/chat/history")) {
-      expect(call.url.searchParams.get("doc_path")).toBe(STUDY_SUMMARY_PATH);
+      expect(call.url.searchParams.has("doc_path"), "학습 채팅의 기록 조회에 doc_path 가 실렸다").toBe(false);
       expect(call.url.searchParams.get("study_topic")).toBe(STUDY_TOPIC);
     }
   });

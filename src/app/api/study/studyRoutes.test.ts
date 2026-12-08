@@ -4,7 +4,7 @@ import {
   BROWSER_ONLY_HEADERS, FORWARDED_HEADER_NAMES, TEST_BACKEND_URL, VISITOR_COOKIE_ISSUED, backendRejection, backendResponse,
   fakeBackend, unreachableBackend,
 } from "@/shared/api/fakeBackend.testing";
-import { STUDY_TOPIC, studyTopicAt } from "@/features/study/lib/studyFixtures.testing";
+import { STUDY_TOPIC, studyTopicAt, submittedStudyTopic } from "@/features/study/lib/studyFixtures.testing";
 
 /*
  * 절 단위 학습 — 조각 3a(S3a)의 중계 셋: front `GET /api/study/topic` · `POST /api/study/predictions` · `POST /api/study/contrasts` 는
@@ -38,7 +38,7 @@ const NO_STORE = "private, no-store";
 interface StudyRoute { route: string; method: Method; pathAndQuery: string; body?: string; data: unknown }
 
 const PREDICTION_BODY = JSON.stringify({
-  prediction_id: "0f8fad5b-d9cb-469f-a165-70867728950e", topic: STUDY_TOPIC, section_order: 2, prediction: "권한을 나눠 둔다 — 열 글자 넘게",
+  prediction_id: "0f8fad5b-d9cb-469f-a165-70867728950e", topic: STUDY_TOPIC, section_id: "b2b2b2b2", prediction: "권한을 나눠 둔다 — 열 글자 넘게",
 });
 const CONTRAST_BODY = JSON.stringify({
   contrast_id: "7c9e6679-7425-40de-944b-e07fc1f90ae7", topic: STUDY_TOPIC, section_id: "b2b2b2b2", verdict: "DIFFERENT", explanation: "권한만으로는 부족했다",
@@ -46,8 +46,8 @@ const CONTRAST_BODY = JSON.stringify({
 
 const STUDY_ROUTES: StudyRoute[] = [
   { route: "topic", method: "GET", pathAndQuery: `/api/study/topic?topic=${encodeURIComponent(STUDY_TOPIC)}`, data: studyTopicAt("start") },
-  { route: "predictions", method: "POST", pathAndQuery: "/api/study/predictions", body: PREDICTION_BODY, data: studyTopicAt("predicted2") },
-  { route: "contrasts", method: "POST", pathAndQuery: "/api/study/contrasts", body: CONTRAST_BODY, data: studyTopicAt("contrasted2") },
+  { route: "predictions", method: "POST", pathAndQuery: "/api/study/predictions", body: PREDICTION_BODY, data: submittedStudyTopic(studyTopicAt("predicted2")) },
+  { route: "contrasts", method: "POST", pathAndQuery: "/api/study/contrasts", body: CONTRAST_BODY, data: submittedStudyTopic(studyTopicAt("contrasted2")) },
 ];
 const LABELLED = STUDY_ROUTES.map((route) => [`${route.method} ${route.pathAndQuery.split("?")[0]}`, route] as const);
 const POST_ROUTES = LABELLED.filter(([, route]) => route.method === "POST");
@@ -121,7 +121,7 @@ describe("단계 학습의 중계 — front /api/study/… → backend /api/stud
 
   const REJECTIONS: [number, string][] = [
     [404, "not_found"], [409, "not_current"], [409, "id_taken"], [422, "invalid_request"],
-    [429, "daily_limit"], [429, "rate_limited"], [503, "db_unavailable"],
+    [429, "daily_limit"], [429, "new_visitor_rate_limited"], [503, "storage_unavailable"], [503, "content_unavailable"],
   ];
   it.each(POST_ROUTES.flatMap(([label, route]) => REJECTIONS.map(([status, code]) => [label, status, code, route] as const)))(
     "%s — backend 의 거절 %i %s 를 상태 코드와 봉투 그대로 돌려준다",

@@ -176,6 +176,8 @@ describe("쪽 /study/<주제> — 서버 렌더(HTML · props)에 닫힌 절의 
       expect(html, `HTML 에 ${mark}`).not.toContain(mark);
       expect(payload, `props 에 ${mark}`).not.toContain(mark);
     }
+    // 잠긴 절(LOCKED)의 id 도 없다(PREDICT 절의 id 는 예측을 보낼 때 쓰므로 남는다 — 명세 "고침 1 의 덧붙임")
+    for (const order of [3, 4]) expect(payload, `props 에 잠긴 절 ${order} 의 id`).not.toContain(truthOf(order).id);
     expect(html).toContain(truthOf(2).preReadingQuestion!);
   });
 

@@ -4,6 +4,8 @@
  *  제목과 글에는 그 절에만 있는 표지 글자가 있다 — 화면 · HTML 에 닫힌 절의 표지가 없는지를 그 글자로 본다. */
 import type { StudyContrast, StudySection, StudySectionKind, StudyTopicData } from "@/features/study/lib/studyTopic";
 
+const SUBMITTED_AT = "2026-12-08T17:00:00+09:00";
+
 export const STUDY_TOPIC = "cs/os/kernel-mode";
 /** 학습 채팅의 `doc_path` — 그 주제의 정리 글 */
 export const STUDY_SUMMARY_PATH = `${STUDY_TOPIC}/2-summary.md`;
@@ -22,7 +24,7 @@ export interface SectionTruth {
 
 /** 정리 글의 차례 그대로(intro 0 부터) — 머리말 · 읽기만 절 하나(첫 네 단계 절 앞 — 처음부터 열림) · 네 단계 절 둘 · 읽기만 절 하나(끝 — 앞의 네 단계 절이 모두 대조까지 끝나면 열림) */
 export const SECTION_TRUTHS: SectionTruth[] = [
-  { order: 0, id: "intro", kind: "READ_ONLY", title: "커널 모드 정리",
+  { order: 0, id: "intro", kind: "READ_ONLY", title: "",
     markdown: "# 커널 모드 정리\n\n머리말표지: 이 글은 커널 모드를 다룬다.\n\n", titleMark: "커널 모드 정리", bodyMark: "머리말표지" },
   { order: 1, id: "a1a1a1a1", kind: "READ_ONLY", title: "해결하는 문제",
     markdown: "## 해결하는 문제\n\n문제글표지: 프로그램이 장치를 함부로 만지지 못하게 한다.\n\n", titleMark: "해결하는 문제", bodyMark: "문제글표지" },
@@ -42,12 +44,14 @@ export const WHOLE_SUMMARY_MARKDOWN = SECTION_TRUTHS.map((truth) => truth.markdo
 
 export const PREDICTION_OF_2 = "예측표지2: 사용자 프로그램과 운영체제의 권한을 나눠 둔다";
 export const PREDICTION_OF_3 = "예측표지3: 운영체제에 부탁하는 정해진 길을 둔다";
-export const CONTRAST_OF_2: StudyContrast = { verdict: "SAME_DIRECTION", explanation: null };
+export const CONTRAST_OF_2: StudyContrast = { verdict: "SAME_DIRECTION", explanation: null, submitted_at: SUBMITTED_AT };
 
 /** 학습의 걸음 — start: 절 2 예측 차례 · predicted2: 절 2 대조 차례 · contrasted2: 절 3 예측 차례 · predicted3: 절 3 대조 차례 · contrasted3: 모두 열림 */
 export type StudyStep = "start" | "predicted2" | "contrasted2" | "predicted3" | "contrasted3";
 
-interface StepRecords { prediction2?: string; prediction3?: string; contrast2?: StudyContrast; contrast3?: StudyContrast }
+/** 예측 · 대조의 글을 바꿀 때 — 예측은 글자로 주면 `{text, submitted_at}` 로 싼다 · 대조의 `submitted_at` 은 없으면 채운다 */
+interface StepRecords { prediction2?: string; prediction3?: string; contrast2?: Omit<StudyContrast, "submitted_at">; contrast3?: Omit<StudyContrast, "submitted_at"> }
+const predictionOf = (text: string) => ({ text, submitted_at: SUBMITTED_AT });
 
 function openSection(truth: SectionTruth, state: "CONTRAST" | "CONTRASTED" | "OPEN", extra: Partial<StudySection> = {}): StudySection {
   return {
@@ -58,14 +62,14 @@ function openSection(truth: SectionTruth, state: "CONTRAST" | "CONTRASTED" | "OP
 }
 const lockedSection = (truth: SectionTruth): StudySection => ({ order: truth.order, kind: truth.kind, state: "LOCKED" });
 const predictSection = (truth: SectionTruth): StudySection =>
-  ({ order: truth.order, kind: truth.kind, state: "PREDICT", pre_reading_question: truth.preReadingQuestion });
+  ({ order: truth.order, kind: truth.kind, state: "PREDICT", id: truth.id, pre_reading_question: truth.preReadingQuestion });
 
 /** 그 걸음에서 backend 가 주는 주제 상태(`data`) — `records` 로 예측 · 대조의 글을 바꿀 수 있다 */
 export function studyTopicAt(step: StudyStep, records: StepRecords = {}): StudyTopicData {
-  const prediction2 = records.prediction2 ?? PREDICTION_OF_2;
-  const prediction3 = records.prediction3 ?? PREDICTION_OF_3;
-  const contrast2 = records.contrast2 ?? CONTRAST_OF_2;
-  const contrast3 = records.contrast3 ?? { verdict: "SAME", explanation: null };
+  const prediction2 = predictionOf(records.prediction2 ?? PREDICTION_OF_2);
+  const prediction3 = predictionOf(records.prediction3 ?? PREDICTION_OF_3);
+  const contrast2: StudyContrast = { submitted_at: SUBMITTED_AT, ...(records.contrast2 ?? CONTRAST_OF_2) };
+  const contrast3: StudyContrast = { submitted_at: SUBMITTED_AT, ...(records.contrast3 ?? { verdict: "SAME", explanation: null }) };
   const [intro, problem, modes, calls, related] = SECTION_TRUTHS;
   const sections: StudySection[] = [openSection(intro, "OPEN"), openSection(problem, "OPEN")];
   switch (step) {
@@ -91,8 +95,13 @@ export function studyTopicAt(step: StudyStep, records: StepRecords = {}): StudyT
 }
 
 /** 학습 콘텐츠가 없는 주제(또는 꼴이 어긋난 주제)의 상태 */
-export function unavailableStudyTopic(reason = "no_content"): StudyTopicData {
+export function unavailableStudyTopic(reason: "no_content" | "malformed" = "no_content"): StudyTopicData {
   return { topic: STUDY_TOPIC, available: false, unavailable_reason: reason, sections: [], thinking_prompts: THINKING_PROMPTS };
+}
+
+/** POST 의 응답 `data` — 갱신된 주제 상태 + `already`(backend 는 늘 싣는다) */
+export function submittedStudyTopic(data: StudyTopicData, already = false): StudyTopicData {
+  return { ...data, already };
 }
 
 /** 닫힌 절(LOCKED · PREDICT)의 제목 · 글의 표지 — 그 걸음에서 화면 · HTML 어디에도 없어야 하는 글자 */
@@ -103,8 +112,8 @@ export function closedMarksAt(step: StudyStep): string[] {
   return closedOrders[step].flatMap((order) => [truthOf(order).titleMark, truthOf(order).bodyMark]);
 }
 
-/** 예측 POST 의 본문에서 "어느 절인가"를 가리키는 칸 — 지금 예측할 절(PREDICT)은 닫힌 절이라 응답에 `id` 가 없다(고침 1).
- *  그래서 front 는 그 절의 `order` 를 `section_order` 로 보낸다(테스트 워커가 정함 — 메인이 backend 와 맞출 빈 곳. 바꾸면 이 한 곳만). */
+/** 예측 POST 의 본문에서 "어느 절인가"를 가리키는 칸 — 지금 예측할 절(PREDICT)의 `id` 를 `section_id` 로(명세 "고침 1 의 덧붙임").
+ *  PREDICT 절의 `id` 는 응답에 있지만 화면의 자리(`s-<id>`)로는 쓰지 않는다 — 열린 절만. */
 export function predictionTargetOf(order: number): Record<string, unknown> {
-  return { section_order: order };
+  return { section_id: truthOf(order).id };
 }

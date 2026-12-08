@@ -1,7 +1,7 @@
 # 절 단위 학습 — 조각 3a(S3a · 예측 → 대조) — front 의 테스트
 
 정본: 명세 `docs/cross-cutting/plans/2026-12-07/section-study-process/requirement-spec.md`(study-note)의 **"조각 3a 의 계약"** 과 **"조각 3a 의 계약 — 고침 1"**(뒤가 이긴다) — front 줄 · API 셋의 꼴 · 채팅의 `study_topic` · 캐시 · 서버 렌더. 앞 조각: "조각 1 의 계약"의 front(절마다 그리기 · 채팅의 대상 절 — `TESTING-section-study.md`).
-테스트는 구현을 보지 않고 계약에서만 썼다(테스트 워커 S3a-front-test). 계약에 없어 테스트 워커가 정한 것은 **[정함]** 으로 적는다 — 메인이 backend 와 맞춰 바꿀 수 있다(바꾸면 테스트도 함께).
+테스트는 구현을 보지 않고 계약에서만 썼다(테스트 워커 S3a-front-test). **응답 · 오류 코드의 꼴은 backend 의 `TESTING-study-predict.md`(backend 저장소)에 맞췄고, 예측이 절을 가리키는 칸은 명세 "고침 1 의 덧붙임"(PREDICT 절에 `id` · 본문 `section_id`)을 따른다.** 계약에 없어 테스트 워커가 정한 것은 **[정함]** 으로 적는다 — 메인이 backend 와 맞춰 바꿀 수 있다(바꾸면 테스트도 함께).
 
 ## 파일 · 이름(구현 워커가 채운다 — 지금은 컴파일만 되는 빈 껍데기)
 
@@ -13,19 +13,19 @@
 | `src/app/study/[...topic]/page.tsx` | `export const dynamic = "force-dynamic"` · 기본 내보내기 `StudyTopicPage({ params: Promise<{ topic: string[] }> })` |
 | `src/features/study/lib/studyTopic.ts` | 타입(`StudyTopicData` · `StudySection` · `StudySectionState` · `StudyContrast` …) — 이미 있다. 더할 것(이름은 권장): 꼴의 검사 + 닫힌 절 거르기 `studyTopicOf(data: unknown): StudyTopicData \| null` · 서버에서 부르는 `loadStudyTopic(topic, requestId, options)` |
 | `src/features/study/ui/StudyTopicView.tsx` | `"use client"` · 기본 내보내기 `StudyTopicView({ topic: string; initialData: StudyTopicData \| null })` |
-| `src/features/chat/ui/ChatPanel.tsx` | prop 하나 더 — `studyTopic?: string`(있으면 질문 · 넘김의 본문에 `study_topic` · 기록 조회에 `&study_topic=`) **[정함]** |
+| `src/features/chat/ui/ChatPanel.tsx` | prop 하나 더 — `studyTopic?: string`(있으면 질문 · 넘김의 본문에 `study_topic` · 기록 조회는 `GET /api/chat/history?study_topic=<주제>` — `doc_path` 없이) **[정함 — prop 이름]** |
 | `src/app/wiki/[...slug]/page.tsx` | 퀴즈 주제면 학습 상태를 묻고 "단계로 공부하기" 링크 |
 | `src/features/study/lib/studyFixtures.testing.ts` | 테스트의 가짜 상태(테스트 전용) |
 
 ## 지키는 계약
 
 ### 중계 셋 (`studyRoutes.test.ts`)
-기존 학습 중계(`/api/learning/*` · `/api/quiz/answers`)의 관례 그대로 — 메서드 · 경로 · 질의 · 본문 · `content-type` · `cookie` 만 · `X-Request-Id`(들어온 값) · `X-Caller-Service: front` · 상태와 봉투 그대로(`already: true` · 404 · 409 `not_current`/`id_taken` · 422 · 429 `daily_limit`/`rate_limited` · 503) · Set-Cookie 하나씩 · **모든 응답 `cache-control: private, no-store`** · 닿지 못하면 503 `backend_unreachable` · route 파일마다 메서드 하나.
+기존 학습 중계(`/api/learning/*` · `/api/quiz/answers`)의 관례 그대로 — 메서드 · 경로 · 질의 · 본문 · `content-type` · `cookie` 만 · `X-Request-Id`(들어온 값) · `X-Caller-Service: front` · 상태와 봉투 그대로(`already` · 404 `not_found` · 409 `not_current`/`id_taken` · 422 `invalid_request` · 429 `daily_limit`/`new_visitor_rate_limited` · 503 `storage_unavailable`/`content_unavailable`) · Set-Cookie 하나씩 · **모든 응답 `cache-control: private, no-store`** · 닿지 못하면 503 `backend_unreachable` · route 파일마다 메서드 하나.
 
 ### 쪽 `/study/<주제>` (`studyPage.test.tsx` — 서버 컴포넌트를 `renderToString` 하고, 돌려준 요소 나무를 JSON 으로 펴서 props(= RSC 내용)를 본다)
 - `force-dynamic`. 주제 = 주소의 조각을 `/` 로 이은 것.
 - 서버는 backend 의 **`GET /api/study/topic?topic=<주제>` 하나만** 부른다(`/api/doc` · `/api/doc/sections` · `/api/tree` 도 부르지 않는다 — 학습 화면에 사이드바 트리가 없다 **[정함]**). 서버의 방문자 쿠키(`serverVisitorCookie()` — `study_visitor` 하나)와 들어온 추적의 ID 를 싣는다. 쿠키가 없으면 쿠키 없이.
-- **닫힌 절(LOCKED · PREDICT)의 제목 · 글 · id 가 HTML 과 props 어디에도 없다** — backend 가 잘못 실어 보내도 쪽이 **상태로 거른다**(닫힌 절은 `order` · `kind` · `state` 와 PREDICT 의 `pre_reading_question` 만 남긴다) **[정함 — 방어]**. 쪽은 데이터를 다 받은 뒤 **비동기가 아닌 요소 나무**를 돌려준다(`/learn/<경로>` 쪽과 같은 꼴 — 테스트가 그 나무를 그대로 그린다).
+- **닫힌 절(LOCKED · PREDICT)의 제목 · 글이 HTML 과 props 어디에도 없다 · LOCKED 절의 id 도 없다** — backend 가 잘못 실어 보내도 쪽이 **상태로 거른다**(LOCKED = `order` · `kind` · `state` · PREDICT = + `id` · `pre_reading_question`) **[정함 — 방어]**. 쪽은 데이터를 다 받은 뒤 **비동기가 아닌 요소 나무**를 돌려준다(`/learn/<경로>` 쪽과 같은 꼴 — 테스트가 그 나무를 그대로 그린다).
 - `available=false` → 안내(글에 "단계로 공부할 수 없" 가 든다) + 링크 **"주제 화면으로 가기"** → `/wiki/<주제>` · 쓰기 칸 · 채팅 · "생각의 실마리" 없음.
 - 닿지 못함 · 꼴이 틀린 답 → 쪽은 선다(던지지 않는다): 안내(글에 "불러오지 못했" 가 든다) + 같은 링크 · 쓰기 칸 없음.
 - backend 가 주제를 404 · 422 로 거절 → `notFound()` **[정함]**.
@@ -36,7 +36,7 @@
 | 것 | 역할 · 이름 · 글 |
 |---|---|
 | 절 | `section`(`role="region"`) 하나가 절 하나, 정리 글의 차례대로. 이름: 닫힌 절 = 정확히 `절 N`(N = `order`) · 열린 절 = `절 N: <title>`. 닫힌 절 안에 `절 N` 글자 |
-| 열린 절의 자리 | 열린 절의 `section` 의 `id` = `s-<절의 id>` |
+| 열린 절의 자리 | 열린 절의 `section` 의 `id` = `s-<절의 id>`. PREDICT 절의 `id` 는 예측을 보낼 때만 쓴다 — `s-<id>` 자리 · 목차 링크로 쓰지 않는다 |
 | 열린 절의 글 | `markdown` 그대로 렌더(머리 줄이 제목 heading 이 된다 — 지금의 `ClientMarkdown`) |
 | 예측(PREDICT 절 안) | heading 이름이 "예측" 으로 시작 · 읽기 전 질문의 글 · `<details>`(처음 닫힘) 안 `<summary>생각의 실마리</summary>` 와 `thinking_prompts` 셋 · textbox **"내 예측"**(처음 빈 칸) · button **"예측 내기"** |
 | 예측 내기의 잠김 | 쓴 글에서 유니코드 공백(`\s` — 전각 공백 · NBSP · 탭 · 줄바꿈 포함)을 뺀 **코드 포인트** 수가 10 아래면 disabled · 저장 중 disabled(다시 눌러도 요청 하나) |
@@ -44,18 +44,18 @@
 | 대조(CONTRAST 절 안) | heading 이름이 "대조" 로 시작 · 내 예측(`prediction`)의 글 · button 셋 **"같았다" · "방향은 같았다" · "달랐다"**(`aria-pressed` — 고른 것만 true) · "달랐다" 를 고르면 한 줄 `<input>` **"어디서 왜 달랐나 (한 줄)"** · button **"대조 내기"**(고르지 않았거나 · "달랐다" 인데 칸이 비었거나 공백뿐이면 · 저장 중이면 disabled) |
 | 대조를 낸 절(CONTRASTED) | 글 · 내 예측 · 고른 대조의 글자("같았다" / "방향은 같았다" / "달랐다")와 "달랐다" 의 설명. 대조의 세 단추는 없다 |
 | 읽기만 절(OPEN) | 글 그대로 — 예측 칸 · 대조 없음 |
-| 목차 | `<nav aria-label="목차">` — 접지 않는다 **[정함]**. 평평한 목록: 머리말(`intro`)을 뺀 절마다 `li` 하나, 차례대로 — 열린 절은 `<a href="#s-<id>">제목</a>` · 닫힌 절은 글자 `절 N`(링크 아님) |
-| 상태 알림 | `role="status"` 하나 이상(처음부터 있다). 예측 저장 → "예측을 저장" · 대조 저장 → "대조를 저장" · `already: true` → "이미 낸" · 409 `not_current` → `GET /api/study/topic?topic=<주제>` 로 다시 받아 그리고 "다시 불러왔" · 429 `daily_limit` → "오늘" · 그 밖의 실패(429 `rate_limited` · 503 · 닿지 못함) → "잠시 뒤" (글은 그 낱말이 들기만 하면 된다) |
+| 목차 | `<nav aria-label="목차">` — 접지 않는다 **[정함]**. 평평한 목록: 머리말(`intro` · order 0 · title 은 `""`)을 뺀 절마다 `li` 하나, 차례대로 — 열린 절은 `<a href="#s-<id>">제목</a>` · 닫힌 절은 글자 `절 N`(링크 아님) |
+| 상태 알림 | `role="status"` 하나 이상(처음부터 있다). 예측 저장 → "예측을 저장" · 대조 저장 → "대조를 저장" · `already: true` → "이미 낸" · 409 `not_current` → `GET /api/study/topic?topic=<주제>` 로 다시 받아 그리고 "다시 불러왔" · 429 `daily_limit` → "오늘" · 그 밖의 실패(429 `new_visitor_rate_limited` · 503 `storage_unavailable` · `content_unavailable` · `backend_unreachable`) → "잠시 뒤" (글은 그 낱말이 들기만 하면 된다) |
 | 실패 뒤 | 쓴 글은 칸에 남는다 · 단추가 다시 눌린다 · 같은 글로 다시 내면 **같은 `prediction_id`** **[정함]** |
 | 키보드 | Tab 만으로 내 예측 → 예측 내기(Enter) → 같았다(Space) → 대조 내기(Enter) → 다음 절의 내 예측 |
 
 **보내는 본문**
-- `POST /api/study/predictions` = `{ prediction_id: <UUID>, topic, section_order: <그 절의 order>, prediction: <쓴 글 그대로> }` — **[정함 · 메인이 정할 빈 곳]**: 계약의 본문은 `section_id` 인데 고침 1 이 PREDICT 절의 `id` 를 응답에서 뺐다 → front 가 보낼 수 있는 것이 `order` 뿐이다. backend 와 맞춰 바꾸면 `studyFixtures.testing.ts` 의 `predictionTargetOf` 한 곳만 고친다.
+- `POST /api/study/predictions` = `{ prediction_id: <UUID>, topic, section_id: <PREDICT 절의 id>, prediction: <쓴 글 그대로> }`(명세 "고침 1 의 덧붙임" — 가짜의 `predictionTargetOf` 한 곳).
 - `POST /api/study/contrasts` = `{ contrast_id: <UUID>, topic, section_id: <그 절의 id>, verdict: "SAME" | "SAME_DIRECTION" | "DIFFERENT", explanation }` — `explanation` 은 DIFFERENT 일 때만 글(칸 그대로), 그 밖에는 싣지 않거나 `null`.
 
 ### 채팅(같은 파일)
 - 영역 `region` **"문서에게 질문"** 안의 `ChatPanel` — `docPath = <주제>/2-summary.md`(그 주제의 정리 글 **[정함 — 계약은 "정리 글" 만]**) · `studyTopic = <주제>`.
-- 기록: `GET /api/chat/history?doc_path=<정리 글>&study_topic=<주제>`.
+- 기록: `GET /api/chat/history?study_topic=<주제>`(`doc_path` 없이 — 위키 채팅의 기록과 다른 키).
 - `POST /api/chat` · `/api/chat/escalate` 본문 = `{ doc_path, question, study_topic }`(+ 대상 절이면 `section_id`) — `companion_doc_path` 없음.
 - "이 절에 질문: <제목>" 단추(S1 과 같은 이름)는 **열린 절(머리말 제외)에만**. 누르면 S1 과 같이 채팅의 대상(`대상: <제목>`).
 
@@ -65,16 +65,16 @@
 
 ## 가짜가 주는 꼴 (`src/features/study/lib/studyFixtures.testing.ts`)
 - 주제 `cs/os/kernel-mode` · 절 다섯(order 0 ~ 4): `intro`(머리말 · 읽기만) · `a1a1a1a1` "해결하는 문제"(읽기만 · 처음부터 열림) · `b2b2b2b2` 네 단계 · `c3c3c3c3` 네 단계 · `d4d4d4d4` 읽기만(끝). 제목 · 글마다 그 절에만 있는 표지 글자(`모드제목표지` · `모드글표지` …).
-- 걸음 `studyTopicAt(step)`: `start`(절 2 PREDICT) → `predicted2`(절 2 CONTRAST) → `contrasted2`(절 3 PREDICT) → `predicted3` → `contrasted3`(절 4 OPEN). 열린 절 = `{id, order, kind, state, title, markdown, pre_reading_question?, prediction?, contrast?}` · 닫힌 절 = `{order, kind, state}`(+ PREDICT 의 `pre_reading_question`).
-- **[정함 · 메인이 backend 와 맞출 것]**: `prediction` 은 글자 하나 · `contrast` 는 `{ verdict, explanation: string | null }` · 상태 이름 `CONTRASTED`(옛 이름 DONE 은 받지 않는다) · POST 의 응답 `data` = 주제 상태 그대로(+ 겹치면 `already: true`) · 머리말의 id 는 `intro`(S1 그대로).
+- 걸음 `studyTopicAt(step)`: `start`(절 2 PREDICT) → `predicted2`(절 2 CONTRAST) → `contrasted2`(절 3 PREDICT) → `predicted3` → `contrasted3`(절 4 OPEN). 열린 절 = `{order, kind, state, id, title, markdown, pre_reading_question?, prediction?, contrast?}` · PREDICT = `{order, kind, state, id, pre_reading_question}` · LOCKED = `{order, kind, state}`. 머리말은 `id: "intro"` · `title: ""`.
+- `prediction` = `{ text, submitted_at }` · `contrast` = `{ verdict, explanation: string | null, submitted_at }` · `unavailable_reason` = `"no_content"` | `"malformed"` | null · 상태 이름 `CONTRASTED`. POST 의 응답 `data` = 주제 상태 + `already: false|true`(`submittedStudyTopic`) — backend 의 TESTING 문서 그대로.
 
 ## 테스트
 
 | 파일 | 계약 | 수 | 빈 껍데기(지금) |
 |---|---|---|---|
-| `src/app/api/study/studyRoutes.test.ts` | 1. 중계 셋 | 33 | 빨강 32 · 초록 1(route 파일마다 메서드 하나 — 껍데기가 이미 그 꼴) |
+| `src/app/api/study/studyRoutes.test.ts` | 1. 중계 셋 | 35 | 빨강 34 · 초록 1(route 파일마다 메서드 하나 — 껍데기가 이미 그 꼴) |
 | `src/app/study/[...topic]/studyPage.test.tsx` | 2. 쪽 | 16 | 빨강 15 · 초록 1(그린 위장 막기 — 가짜의 약속) |
-| `src/features/study/ui/StudyTopicView.test.tsx` | 3. 화면 · 4. 채팅 · 6. 접근성 | 49 | 빨강 49 |
+| `src/features/study/ui/StudyTopicView.test.tsx` | 3. 화면 · 4. 채팅 · 6. 접근성 | 50 | 빨강 50 |
 | `src/app/wiki/[...slug]/studyLink.test.tsx` | 5. 주제 화면의 링크 | 15 | 빨강 3 · 초록 12(링크가 없어야 하는 경우 — 구현 뒤에도 지켜야 하는 것) |
 
 ## 돌리는 법
