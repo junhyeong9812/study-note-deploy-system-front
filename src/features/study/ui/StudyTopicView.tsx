@@ -7,12 +7,15 @@ import ClientMarkdown from "@/features/wiki/ui/ClientMarkdown";
 import type { ChatTargetSection } from "@/features/quiz/ui/SectionedSummary";
 import { INTRO_SECTION_ID } from "@/features/quiz/lib/summarySections";
 import {
-  codePointLength, hasForbiddenCharacter, hasLineBreak, isClosedSection, lengthWithoutSpaces, studyTopicOf,
-  type StudyContrastVerdict, type StudySection, type StudyTopicData,
+  codePointLength, hasForbiddenCharacter, hasLineBreak, isClosedSection, isRetrieving, lengthWithoutSpaces, studyTopicOf,
+  type StudyContrastVerdict, type StudyQuizQuestion, type StudySection, type StudySuggestion, type StudyTopicData,
 } from "@/features/study/lib/studyTopic";
+import {
+  CONNECT_STEP, GRADE_WORDS, IntegrationPanel, QuizList, StageProgress, questionStep, type QuizActions, type SubmitOutcome,
+} from "./StudyRetrieval";
 import styles from "./StudyTopicView.module.css";
 
-/** 단계 학습 화면(`/study/<주제>`) — 절마다 예측 → 대조. 화면은 `initialData` 로 서고, 예측 · 대조를 낸 뒤에는 응답의 주제 상태로 다시 그린다
+/** 단계 학습 화면(`/study/<주제>`) — 절마다 예측 → 대조 → 인출(3b) · 모든 절 뒤 통합. 화면은 `initialData` 로 서고, 낸 뒤에는 응답의 주제 상태로 다시 그린다
  *  (스스로 다음 상태를 짐작하지 않는다). 받은 상태는 쪽과 같은 규칙(`studyTopicOf`)으로 닫힌 절을 거른다.
  *  `initialData` 는 서버가 받은 주제 상태(닫힌 절의 제목 · 글을 걸러 낸 것) · 받지 못했으면 null. */
 export interface StudyTopicViewProps {
@@ -34,9 +37,6 @@ const VERDICTS: { verdict: StudyContrastVerdict; text: string }[] = [
 const verdictText = (verdict: StudyContrastVerdict) => VERDICTS.find((entry) => entry.verdict === verdict)?.text ?? verdict;
 
 
-/** 낸 결과 — 저장(또는 이미 낸 것을 받음) · 실패(쓴 글을 두고 같은 id 로 다시 낼 수 있다) · 남의 id(새 id 로 다시) */
-type SubmitOutcome = "saved" | "failed" | "id_taken";
-
 const NOTICE = {
   predictionSaved: "예측을 저장했습니다 — 절의 글이 열렸습니다. 읽고 내 예측과 견주어 보세요.",
   contrastSaved: "대조를 저장했습니다.",
@@ -45,19 +45,71 @@ const NOTICE = {
   dailyLimit: "오늘 낼 수 있는 수를 다 썼습니다 — 내일 이어 가세요.",
   invalid: "이 글은 받을 수 없습니다 — 길이와 줄바꿈을 확인해 주세요.",
   retryLater: "저장하지 못했습니다 — 잠시 뒤 다시 내 주세요.",
+  hintOpened: "힌트를 열었습니다.",
+  answerSaved: "답을 저장했습니다 — 정답의 요소마다 내 답에 있는지 골라 확정해 주세요.",
+  gaveUp: "포기했습니다 — 정답을 보이고 틀림으로 남깁니다.",
+  connectionSaved: "연결 쓰기를 저장했습니다.",
+  suggestionWaiting: "Claude 가 내 답을 살피는 중입니다 — 기다리는 동안 먼저 골라도 됩니다.",
+  suggestionFilled: "Claude 의 제안을 채웠습니다 — 근거 구절을 살펴보고 확정해 주세요.",
+  suggestionFailed: "Claude 의 제안을 받지 못했습니다 — 요소마다 직접 골라 확정해 주세요.",
 } as const;
 
-/** 초점을 줄 곳 — 열린 절의 제목 · 지금 할 일(예측 · 대조)의 단계 제목 · 알림 줄 */
-type FocusTarget = { sectionId: string } | { step: "PREDICT" | "CONTRAST" } | "status";
+/** 초점을 줄 곳 — 열린 절의 제목 · 지금 할 일의 단계 제목(`data-step` — PREDICT · CONTRAST · `<질문>:ANSWER|CONFIRM|RESULT` · CONNECT) · 알림 줄 */
+type FocusTarget = { sectionId: string } | { step: string } | "status";
+
+/** 인출 중인 첫 질문 */
+const workingQuestionOf = (quiz: StudyQuizQuestion[] | undefined) =>
+  quiz?.find((question) => question.state === "ANSWER" || question.state === "CONFIRM" || question.state === "RETRY");
 
 /** 새 상태에서 초점을 줄 곳 — 방금 예측해 열린 절(`openedSectionId`)이 열려 있으면 그 절의 제목,
- *  아니면 지금 할 일(PREDICT · CONTRAST 절 — 열린 범위의 끝이라 많아야 하나)의 단계 제목, 할 일이 없으면 알림 줄 */
+ *  아니면 지금 할 일(열린 범위의 끝 — PREDICT · CONTRAST 절 · 퀴즈가 남은 절의 질문 · 통합)의 단계 제목, 할 일이 없으면 알림 줄 */
 function focusTargetOf(data: StudyTopicData, openedSectionId?: string): FocusTarget {
   if (openedSectionId !== undefined && data.sections.some((section) => section.id === openedSectionId && !isClosedSection(section))) {
     return { sectionId: openedSectionId };
   }
-  const work = data.sections.find((section) => section.state === "PREDICT" || section.state === "CONTRAST");
-  return work ? { step: work.state as "PREDICT" | "CONTRAST" } : "status";
+  for (const section of data.sections) {
+    if (section.state === "PREDICT" || section.state === "CONTRAST") return { step: section.state };
+    const question = section.state === "QUIZ" ? workingQuestionOf(section.quiz) : undefined;
+    if (question) return { step: questionStep(question) };
+  }
+  const integration = data.integration;
+  if (integration?.state === "CONNECT") return { step: CONNECT_STEP };
+  const question = integration?.state === "QUIZ" ? workingQuestionOf(integration.quiz) : undefined;
+  return question ? { step: questionStep(question) } : "status";
+}
+
+/** 주제 상태의 모든 퀴즈(절마다 · 통합) */
+const quizzesOf = (data: StudyTopicData): StudyQuizQuestion[][] =>
+  [...data.sections.map((section) => section.quiz ?? []), data.integration?.quiz ?? []];
+
+/** 이름으로 질문을 찾는다(이름은 주제 안에서 하나뿐) — 그 질문이 든 퀴즈도 */
+function findQuestion(data: StudyTopicData, name: string): { question: StudyQuizQuestion; quiz: StudyQuizQuestion[] } | null {
+  for (const quiz of quizzesOf(data)) {
+    const question = quiz.find((candidate) => candidate.question === name);
+    if (question) return { question, quiz };
+  }
+  return null;
+}
+
+/** 질문에 낸 뒤 초점 — 그 질문의 새 단계 제목. 끝났고(DONE) 그 퀴즈에 남은 질문이 없으면 다음 할 일 */
+function questionFocusOf(data: StudyTopicData, name: string): FocusTarget {
+  const found = findQuestion(data, name);
+  if (found === null) return focusTargetOf(data);
+  if (found.question.state === "DONE" && !isRetrieving(found.quiz)) return focusTargetOf(data);
+  return { step: questionStep(found.question) };
+}
+
+/** 저장된 제안을 그 시도(아직 CONFIRM · 제안 없음)에 얹은 새 상태 — 얹을 곳이 없으면(확정 뒤 · 다른 시도) 같은 상태를 돌려준다 */
+function withSuggestion(data: StudyTopicData, name: string, attemptId: string, suggestion: StudySuggestion): StudyTopicData {
+  let changed = false;
+  const apply = (quiz: StudyQuizQuestion[]) => quiz.map((question) => {
+    if (question.question !== name || question.state !== "CONFIRM" || question.attempt_id !== attemptId || question.suggestion !== undefined) return question;
+    changed = true;
+    return { ...question, suggestion };
+  });
+  const sections = data.sections.map((section) => (section.quiz ? { ...section, quiz: apply(section.quiz) } : section));
+  const integration = data.integration ? { ...data.integration, quiz: apply(data.integration.quiz) } : undefined;
+  return changed ? { ...data, sections, ...(integration ? { integration } : {}) } : data;
 }
 
 /** 받지 못함 · 학습 콘텐츠 없음의 안내 — 원래 주제 화면으로 가는 링크 */
@@ -189,14 +241,21 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
       element = document.getElementById(`s-${focusTarget.sectionId}`)?.querySelector<HTMLElement>("h1, h2, h3, h4, h5, h6") ?? null;
       element?.setAttribute("tabindex", "-1");
     } else if (focusTarget !== "status") {
-      element = mainRef.current?.querySelector<HTMLElement>(`[data-step="${focusTarget.step}"]`) ?? null;
+      const step = focusTarget.step;
+      element = Array.from(mainRef.current?.querySelectorAll<HTMLElement>("[data-step]") ?? []).find((candidate) => candidate.dataset.step === step) ?? null;
     }
     (element ?? statusRef.current)?.focus();
   }, [focusTarget]);
   const summaryPath = `${topic}/2-summary.md`;
 
+  // 제안의 응답이 올 때의 지금 상태 — 확정 뒤에 온 제안을 버리려고 본다
+  const dataRef = useRef<StudyTopicData | null>(initialData);
+  const requestedSuggestions = useRef(new Set<string>());
+  const [submittedAnswers, setSubmittedAnswers] = useState<Record<string, string>>({});
+
   /** 새 주제 상태로 다시 그린다 — 채팅의 대상 절이 더 이상 열린 절이 아니면 대상을 푼다 */
   const showData = useCallback((next: StudyTopicData) => {
+    dataRef.current = next;
     setData(next);
     setChatTarget((target) =>
       target !== null && next.sections.some((section) => !isClosedSection(section) && section.id === target.id) ? target : null);
@@ -220,8 +279,11 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
     }
   }, [topic, showData]);
 
-  /** 예측 · 대조를 낸다 — 성공이면 응답의 주제 상태로 다시 그린다. 실패면 알림만(쓴 글은 칸에 남는다) */
-  const submit = useCallback(async (path: string, body: Record<string, unknown>, savedNotice: string, openedSectionId?: string): Promise<SubmitOutcome> => {
+  /** 예측 · 대조 · 힌트 · 답 · 확정 · 연결 쓰기를 낸다 — 성공이면 응답의 주제 상태로 다시 그리고 `after` 가 정한 알림 · 초점(null 이면 초점을 옮기지 않는다).
+   *  실패면 알림만(쓴 글은 칸에 남는다) · 409 not_current · content_changed 는 지금 상태를 다시 받는다 */
+  const submit = useCallback(async (
+    path: string, body: Record<string, unknown>, after: (next: StudyTopicData) => { notice: string; focus: FocusTarget | null },
+  ): Promise<SubmitOutcome> => {
     if (savingRef.current) return "failed";
     savingRef.current = true;
     setSaving(true);
@@ -229,7 +291,7 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
       let response: Response;
       try {
         response = await fetch(path, {
-          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, topic }),
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
         });
       } catch {
         setNotice(NOTICE.retryLater);
@@ -243,12 +305,13 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
           return "saved";
         }
         showData(next);
-        setNotice(next.already === true ? NOTICE.already : savedNotice);
-        setFocusTarget(next.already === true ? "status" : focusTargetOf(next, openedSectionId));
+        const { notice: savedNotice, focus } = next.already === true ? { notice: NOTICE.already, focus: "status" as const } : after(next);
+        setNotice(savedNotice);
+        if (focus !== null) setFocusTarget(focus);
         return "saved";
       }
       const code = typeof envelope?.error?.code === "string" ? envelope.error.code : "";
-      if (response.status === 409 && code === "not_current") {
+      if (response.status === 409 && (code === "not_current" || code === "content_changed")) {
         await reload();
         return "failed";
       }
@@ -260,12 +323,62 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
       savingRef.current = false;
       setSaving(false);
     }
-  }, [topic, reload, showData]);
+  }, [reload, showData]);
 
   const submitPrediction = useCallback((body: Record<string, unknown>) =>
-    submit("/api/study/predictions", body, NOTICE.predictionSaved, body.section_id as string), [submit]);
+    submit("/api/study/predictions", { ...body, topic },
+      (next) => ({ notice: NOTICE.predictionSaved, focus: focusTargetOf(next, body.section_id as string) })), [submit, topic]);
   const submitContrast = useCallback((body: Record<string, unknown>) =>
-    submit("/api/study/contrasts", body, NOTICE.contrastSaved), [submit]);
+    submit("/api/study/contrasts", { ...body, topic }, (next) => ({ notice: NOTICE.contrastSaved, focus: focusTargetOf(next) })), [submit, topic]);
+
+  /** 채점 제안을 청한다(시도마다 한 번) — 기다리는 동안 알림 · 오면 그 시도가 아직 확정 전일 때만 얹는다(확정 뒤에 온 제안은 버린다).
+   *  실패(429 · 503 · 닿지 못함 · 꼴이 틀림 · `manual`)면 직접 고르기. 다른 내기와 겹쳐도 된다 — 기다리는 동안 골라 확정할 수 있다 */
+  const requestSuggestion = useCallback(async (name: string, attemptId: string) => {
+    if (requestedSuggestions.current.has(attemptId)) return;
+    requestedSuggestions.current.add(attemptId);
+    setNotice(NOTICE.suggestionWaiting);
+    let suggestion: StudySuggestion = { manual: true };
+    try {
+      const response = await fetch("/api/study/suggestions", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ attempt_id: attemptId }),
+      });
+      const envelope = await response.json().catch(() => null);
+      const next = response.ok && envelope?.success === true ? studyTopicOf(envelope.data) : null;
+      const found = next === null ? null : findQuestion(next, name);
+      if (found?.question.state === "CONFIRM" && found.question.suggestion !== undefined) suggestion = found.question.suggestion;
+    } catch {
+      // 닿지 못함 — 직접 고르기
+    }
+    const current = dataRef.current;
+    if (current === null) return;
+    const merged = withSuggestion(current, name, attemptId, suggestion);
+    if (merged === current) return;
+    dataRef.current = merged;
+    setData(merged);
+    setNotice(suggestion.manual ? NOTICE.suggestionFailed : NOTICE.suggestionFilled);
+  }, []);
+
+  const quizActions: QuizActions = {
+    saving, submittedAnswers, requestSuggestion,
+    openHint: (body) => submit("/api/study/hints", { ...body, topic }, () => ({ notice: NOTICE.hintOpened, focus: null })),
+    submitAnswer: async (body) => {
+      const outcome = await submit("/api/study/answers", { ...body, topic },
+        (next) => ({ notice: body.give_up ? NOTICE.gaveUp : NOTICE.answerSaved, focus: questionFocusOf(next, body.question) }));
+      if (outcome === "saved" && body.answer !== undefined) {
+        const answer = body.answer;
+        setSubmittedAnswers((current) => ({ ...current, [body.question]: answer }));
+      }
+      return outcome;
+    },
+    confirm: (name, body) => submit("/api/study/confirmations", body, (next) => {
+      const question = findQuestion(next, name)?.question;
+      const word = question?.grade ? GRADE_WORDS[question.grade] : "";
+      const retry = question?.state === "RETRY" ? " — 정답을 읽은 뒤 도움 없이 한 번 더 써 보세요." : "";
+      return { notice: `확정했습니다 — 결과: ${word}${retry}`, focus: questionFocusOf(next, name) };
+    }),
+    submitConnections: (body) => submit("/api/study/connections", { ...body, topic },
+      (next) => ({ notice: NOTICE.connectionSaved, focus: focusTargetOf(next) })),
+  };
 
   const askSection = (section: ChatTargetSection) => {
     setChatTarget(section);
@@ -278,10 +391,15 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
   if (!data.available) return <StudyUnavailable topic={topic} message="이 주제는 아직 단계로 공부할 수 없습니다." />;
 
   const topicName = topic.split("/").pop() ?? topic;
+  // 인출 중인 절의 글은 그리지 않는다 — 받은 상태에 실려 와도(쪽 · 응답은 `studyTopicOf` 가 이미 거른다 · 같은 규칙을 그리기에서도)
+  const integrationRetrieving = data.integration?.state === "QUIZ" && isRetrieving(data.integration.quiz);
+  const bodyHidden = (section: StudySection) =>
+    section.markdown === undefined || isRetrieving(section.quiz ?? []) || (integrationRetrieving && section.kind === "STAGED");
   return (
     <main ref={mainRef} className={styles.page}>
       <div className={styles.head}>
         <h1 className={styles.title}>단계로 공부하기: {topicName}</h1>
+        <StageProgress data={data} />
         <p className={styles.back}><Link href={`/wiki/${topic}`}>주제 화면으로 가기</Link></p>
         <p role="status" ref={statusRef} tabIndex={-1} className={styles.status}>{notice}</p>
       </div>
@@ -316,17 +434,26 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
                         이 절에 질문
                       </button>
                     )}
-                    <ClientMarkdown markdown={section.markdown ?? ""} docPath={summaryPath} onOpenDoc={openDoc} />
+                    {bodyHidden(section) ? (
+                      <>
+                        <h3 className={styles.stepTitle}>{section.title}</h3>
+                        <p className={styles.notice}>떠올려 쓰는 동안 이 절의 글은 가려 둡니다.</p>
+                      </>
+                    ) : (
+                      <ClientMarkdown markdown={section.markdown ?? ""} docPath={summaryPath} onOpenDoc={openDoc} />
+                    )}
                   </>
                 )}
                 {section.state === "PREDICT" && (
                   <PredictionForm key={section.id} section={section} thinkingPrompts={data.thinking_prompts} saving={saving} onSubmit={submitPrediction} />
                 )}
                 {section.state === "CONTRAST" && <ContrastForm key={section.id} section={section} saving={saving} onSubmit={submitContrast} />}
-                {section.state === "CONTRASTED" && <ContrastRecord section={section} />}
+                {(section.state === "QUIZ" || section.state === "CONTRASTED") && <ContrastRecord section={section} />}
+                {section.quiz && <QuizList quiz={section.quiz} actions={quizActions} />}
               </section>
             );
           })}
+          {data.integration && <IntegrationPanel integration={data.integration} actions={quizActions} />}
         </div>
         <section aria-label="문서에게 질문" className={styles.chat}>
           <ChatPanel docPath={summaryPath} studyTopic={topic} fillContainer
