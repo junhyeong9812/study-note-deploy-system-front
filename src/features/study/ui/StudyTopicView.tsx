@@ -395,6 +395,12 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
   const integrationRetrieving = data.integration?.state === "QUIZ" && isRetrieving(data.integration.quiz);
   const bodyHidden = (section: StudySection) =>
     section.markdown === undefined || isRetrieving(section.quiz ?? []) || (integrationRetrieving && section.kind === "STAGED");
+  // 가린 범위의 국면(고침 3 의 2) — 인출 중인 절 id 를 정렬해 이은 것 + 통합 인출 표지. 바뀌면 학습 채팅을 새로 세워
+  // 화면의 대화를 비우고 그 국면의 기록을 다시 읽는다(기록 GET 은 그대로 — 국면은 backend 가 상태로 정한다). 같으면 그대로 둔다
+  const retrievalPhase = [
+    ...data.sections.filter((section) => section.id !== undefined && isRetrieving(section.quiz ?? [])).map((section) => section.id!).sort(),
+    ...(integrationRetrieving ? ["integration"] : []),
+  ].join(",");
   return (
     <main ref={mainRef} className={styles.page}>
       <div className={styles.head}>
@@ -456,7 +462,7 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
           {data.integration && <IntegrationPanel integration={data.integration} actions={quizActions} />}
         </div>
         <section aria-label="문서에게 질문" className={styles.chat}>
-          <ChatPanel docPath={summaryPath} studyTopic={topic} fillContainer
+          <ChatPanel key={retrievalPhase} docPath={summaryPath} studyTopic={topic} fillContainer
                      targetSection={chatTarget} onClearTargetSection={clearChatTarget} focusRequest={chatFocusRequest} />
         </section>
       </div>
