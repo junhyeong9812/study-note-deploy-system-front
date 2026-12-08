@@ -950,3 +950,38 @@ describe("리뷰 2회차 — 고장 내도 통과하던 것", () => {
     expect(second.contrast_id).not.toBe(first.contrast_id);
   });
 });
+
+// ---- 리뷰 루프 3회차의 낮음 둘 ----
+
+describe("리뷰 3회차 — already 의 초점 · ## 절의 제목", () => {
+  it("예측의 응답이 already: true 면 다음 할 일(대조)이 남아 있어도 초점은 알림 줄", async () => {
+    predictionReply = () => submitted(studyTopicAt("predicted2", { prediction2: MY_PREDICTION }), true);
+    const user = userEvent.setup();
+    renderAt("start");
+    await predictSection2(user);
+    await expectNotice(/이미 낸/);
+    await waitFor(() => expectFocusOnNotice(), WAIT);
+  });
+
+  it("앞 절 대조의 응답이 already: true 면 다음 절의 예측이 남아 있어도 초점은 알림 줄", async () => {
+    contrastReply = () => submitted(studyTopicAt("contrasted2"), true);
+    const user = userEvent.setup();
+    renderAt("predicted2");
+    await user.click(screen.getByRole("button", { name: "같았다" }));
+    await user.click(contrastSubmitButton());
+    await expectNotice(/이미 낸/);
+    await waitFor(() => expect(sectionRegion(3).textContent).toContain(truthOf(3).preReadingQuestion!), WAIT);
+    await waitFor(() => expectFocusOnNotice(), WAIT);
+  });
+
+  it("## 수준의 네 단계 절을 예측하면 초점은 그 절의 H2 제목 — 같은 region 의 '대조' 단계 제목(h3)이 아니다", async () => {
+    const h2Markdown = `## ${truthOf(2).title}\n\n${truthOf(2).bodyMark}: CPU 는 두 모드를 오간다.\n\n`;
+    predictionReply = () => submitted(withSection(studyTopicAt("predicted2", { prediction2: MY_PREDICTION }), 2, { markdown: h2Markdown }));
+    const user = userEvent.setup();
+    renderAt("start");
+    await predictSection2(user);
+    await waitFor(() => expect(within(sectionRegion(2)).getByRole("heading", { name: /^대조/ })).toBeInTheDocument(), WAIT);
+    await waitFor(() => expectFocusOnSectionTitle(2), WAIT);
+    expect(document.activeElement!.tagName).toBe("H2");
+  });
+});
