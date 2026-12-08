@@ -163,7 +163,7 @@ describe("3b 인출 — 힌트", () => {
     await typeInto(user, answerBox(), MY_DRAFT);
     await user.click(hintButton());
     await waitFor(() => expect(postsTo("/api/study/hints")).toHaveLength(1), WAIT);
-    expect(postsTo("/api/study/hints")[0]).toEqual({ hint_id: expect.stringMatching(UUID), topic: STUDY_TOPIC, question: 1, draft: MY_DRAFT });
+    expect(postsTo("/api/study/hints")[0]).toEqual({ hint_id: expect.stringMatching(UUID), topic: STUDY_TOPIC, question: "Q1", draft: MY_DRAFT });
     await waitFor(() => expect(sectionRegion(2).textContent).toContain(QUESTION_TRUTHS[1].hints[0]), WAIT);
     expectNoMarks(hiddenMarksBeforeAttempt(1, 1));
   });
@@ -198,7 +198,7 @@ describe("3b 인출 — 답과 확정", () => {
     const user = userEvent.setup();
     renderStudyView(quizOnSection2(questionAt(1, "ANSWER")));
     await answerQ1(user);
-    expect(postsTo("/api/study/answers")[0]).toEqual({ attempt_id: expect.stringMatching(UUID), topic: STUDY_TOPIC, question: 1, answer: MY_ANSWER });
+    expect(postsTo("/api/study/answers")[0]).toEqual({ attempt_id: expect.stringMatching(UUID), topic: STUDY_TOPIC, question: "Q1", answer: MY_ANSWER });
     expect(within(sectionRegion(2)).getByRole("heading", { name: /^확정/ })).toBeInTheDocument();
     for (const element of QUESTION_TRUTHS[1].elements) {
       expect(within(elementGroup(element)).getByRole("radio", { name: "있음" })).toBeInTheDocument();
@@ -254,8 +254,8 @@ describe("3b 인출 — 답과 확정", () => {
   });
 
   it.each<[string, () => Response]>([
-    ["503 과 manual", () => backendResponse(503, { success: false, error: { code: "claude_busy" }, data: { manual: true } })],
-    ["429 한도", () => backendResponse(429, { success: false, error: { code: "suggestion_limit" }, data: { manual: true } })],
+    ["503 과 error.manual", () => backendResponse(503, { success: false, error: { code: "claude_busy", manual: true } })],
+    ["429 한도와 error.manual", () => backendResponse(429, { success: false, error: { code: "grading_limit", manual: true } })],
     ["닿지 못함", () => backendRejection(503, "backend_unreachable")],
     ["성공이지만 suggestion.manual", () => submitted(quizOnSection2(questionAt(1, "CONFIRM", { suggestion: { manual: true } })))],
   ])("제안이 실패하면(%s) '직접 골라' 알림 · 칸은 비고 학습자가 골라 확정할 수 있다", async (_label, reply) => {
@@ -328,7 +328,7 @@ describe("3b 인출 — 결과 · 한 번 더 · 포기", () => {
     await typeInto(user, answerBox(), MY_ANSWER);
     await user.click(answerButton());
     await waitFor(() => expect(postsTo("/api/study/answers")).toHaveLength(1), WAIT);
-    expect(postsTo("/api/study/answers")[0]).toMatchObject({ topic: STUDY_TOPIC, question: 1, answer: MY_ANSWER });
+    expect(postsTo("/api/study/answers")[0]).toMatchObject({ topic: STUDY_TOPIC, question: "Q1", answer: MY_ANSWER });
     expect(postsTo("/api/study/answers")[0].attempt_id).toMatch(UUID);
     expect(postsTo("/api/study/answers")[0].attempt_id).not.toBe(questionAt(1, "CONFIRM").attempt_id);
   });
@@ -342,7 +342,7 @@ describe("3b 인출 — 결과 · 한 번 더 · 포기", () => {
     expect(postsTo("/api/study/answers")).toEqual([]);
     await user.click(within(sectionRegion(2)).getByRole("button", { name: "확인: 포기하고 정답 보기" }));
     await waitFor(() => expect(postsTo("/api/study/answers")).toHaveLength(1), WAIT);
-    expect(postsTo("/api/study/answers")[0]).toEqual({ attempt_id: expect.stringMatching(UUID), topic: STUDY_TOPIC, question: 1, give_up: true });
+    expect(postsTo("/api/study/answers")[0]).toEqual({ attempt_id: expect.stringMatching(UUID), topic: STUDY_TOPIC, question: "Q1", give_up: true });
     await waitFor(() => expect(sectionRegion(2).textContent).toContain(QUESTION_TRUTHS[1].answerText), WAIT);
     expect(sectionRegion(2).textContent).toContain("포기");
   });
@@ -415,13 +415,13 @@ describe("3b 통합 — 모든 절 뒤 연결 쓰기 → 통합 퀴즈", () => {
       const data = integrationAt("QUIZ", questionAt(3, "CONFIRM", { attemptId: String(bodyOf(call).attempt_id) }));
       return submitted(data);
     };
-    replies["/api/study/suggestions"] = () => backendResponse(503, { success: false, error: { code: "claude_busy" }, data: { manual: true } });
+    replies["/api/study/suggestions"] = () => backendResponse(503, { success: false, error: { code: "claude_busy", manual: true } });
     const user = userEvent.setup();
     renderStudyView(integrationAt("QUIZ"));
     await typeInto(user, answerBox(integrationRegion()), MY_ANSWER);
     await user.click(answerButton(integrationRegion()));
     await waitFor(() => expect(postsTo("/api/study/answers")).toHaveLength(1), WAIT);
-    expect(postsTo("/api/study/answers")[0]).toMatchObject({ question: 3, topic: STUDY_TOPIC });
+    expect(postsTo("/api/study/answers")[0]).toMatchObject({ question: "Q3", topic: STUDY_TOPIC });
     await waitFor(() => expect(within(integrationRegion()).getByRole("radiogroup", { name: QUESTION_TRUTHS[3].elements[0] })).toBeInTheDocument(), WAIT);
   });
 });
@@ -499,5 +499,53 @@ describe("3b 초점 · 알림 — 낸 뒤 다음 할 일", () => {
     await waitFor(() => expect(getsTo("/api/study/topic").length).toBeGreaterThanOrEqual(1), WAIT);
     await waitFor(() => expect(within(sectionRegion(3)).getByRole("textbox", { name: "내 예측" })).toBeInTheDocument(), WAIT);
     await expectNotice(/다시 불러왔/);
+  });
+});
+
+describe("고침 1 의 덧붙임 (나) — 한 절의 질문은 함께 열린다", () => {
+  const questionGroup = (name: string) => within(sectionRegion(2)).getByRole("group", { name: `질문 ${name}` });
+
+  it("한 절에 질문이 둘이면 둘 다 답 칸이 있다 — 질문마다 group '질문 <이름>' 안에 그 질문의 글 · '내 답' · '답 내기'", () => {
+    renderStudyView(quizOnSection2(questionAt(1, "ANSWER"), [questionAt(2, "ANSWER")]));
+    for (const number of [1, 2]) {
+      const group = questionGroup(QUESTION_TRUTHS[number].name);
+      expect(group.textContent).toContain(QUESTION_TRUTHS[number].text);
+      expect(within(group).getByRole("textbox", { name: "내 답" })).toHaveValue("");
+      expect(within(group).getByRole("button", { name: "답 내기" })).toBeInTheDocument();
+    }
+  });
+
+  it("둘째 질문의 답은 그 질문의 이름으로 낸다", async () => {
+    const user = userEvent.setup();
+    replies["/api/study/answers"] = (call) => submitted(quizOnSection2(questionAt(1, "ANSWER"),
+      [questionAt(2, "CONFIRM", { attemptId: String(bodyOf(call).attempt_id) })]));
+    renderStudyView(quizOnSection2(questionAt(1, "ANSWER"), [questionAt(2, "ANSWER")]));
+    const group = questionGroup("Q2");
+    await typeInto(user, within(group).getByRole("textbox", { name: "내 답" }), MY_ANSWER);
+    await user.click(within(group).getByRole("button", { name: "답 내기" }));
+    await waitFor(() => expect(postsTo("/api/study/answers")).toHaveLength(1), WAIT);
+    expect(postsTo("/api/study/answers")[0]).toMatchObject({ topic: STUDY_TOPIC, question: "Q2", answer: MY_ANSWER });
+    await waitFor(() => expect(within(questionGroup("Q2")).getByRole("radiogroup", { name: QUESTION_TRUTHS[2].elements[0] })).toBeInTheDocument(), WAIT);
+    expect(within(questionGroup("Q1")).getByRole("textbox", { name: "내 답" })).toBeInTheDocument();
+  });
+});
+
+describe("backend 의 꼴 — 절의 상태 QUIZ", () => {
+  it("퀴즈가 남은 절의 상태는 QUIZ(열린 절 — 제목 · 대조의 기록 · 인출 칸이 있고 예측 칸은 없다)", () => {
+    const data = quizOnSection2(questionAt(1, "ANSWER"));
+    expect(data.sections.find((section) => section.order === 2)!.state).toBe("QUIZ");
+    renderStudyView(data);
+    expect(sectionRegion(2)).toHaveAccessibleName(`절 2: ${truthOf(2).title}`);
+    expect(sectionRegion(2).textContent).toContain("방향은 같았다");
+    expect(answerBox()).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "내 예측" })).toBeNull();
+  });
+
+  it("제안의 근거가 없는 요소(present · quote 가 null)는 채우지 않는다", async () => {
+    renderStudyView(quizOnSection2(questionAt(1, "CONFIRM", { suggestion: { elements: [{ present: true, quote: "예외가 난다" }, { present: null, quote: null }] } })));
+    expect(elementChoice(ELEMENT_1A, "있음")).toBeChecked();
+    expect(elementChoice(ELEMENT_1B, "있음")).not.toBeChecked();
+    expect(elementChoice(ELEMENT_1B, "없음")).not.toBeChecked();
+    expect(confirmButton()).toBeDisabled();
   });
 });

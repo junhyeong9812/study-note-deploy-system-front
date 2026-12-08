@@ -3,16 +3,16 @@
 정본: 명세 `docs/cross-cutting/plans/2026-12-07/section-study-process/requirement-spec.md`(study-note)의 **"조각 3b 의 계약"** 과 **"조각 3b 의 계약 — 고침 1"**(뒤가 이긴다 — 특히 4 · 5 · 9 · 10 · 11 · 19). 3a 의 약속(`TESTING-study-predict.md`)은 그대로다.
 3b 의 구현보다 먼저 썼다. 칸 이름이 계약에 없는 곳은 테스트 워커가 정했다 — **[정함]**. backend 의 `TESTING-study-retrieve.md` 가 생기면 그쪽에 맞춘다(바꿀 곳은 `src/features/study/lib/studyRetrievalFixtures.testing.ts` 와 아래 본문 셋).
 
-## 꼴 (`src/features/study/lib/studyTopic.ts` 에 타입을 더했다)
+## 꼴 — backend 의 `TESTING-study-retrieve.md` 가 정본(명세 "고침 1 의 덧붙임" (라)) · 타입은 `src/features/study/lib/studyTopic.ts`
 
-- 열린 네 단계 절에 `quiz: StudyQuizQuestion[]`(없거나 빈 배열 = 퀴즈 없는 절 — 3a 의 응답 그대로 읽힌다) · 주제에 `integration?: StudyIntegration`(없으면 통합이 없다).
-- 질문 `{ question: <기존 질문 번호 — 수>, question_text **[정함]**, state: LOCKED|ANSWER|CONFIRM|RETRY|DONE, hints_opened, hint_texts(연 칸만) }`
-  + CONFIRM: `attempt_id, attempt_ordinal, elements: string[], suggestion?: { manual: boolean, elements?: ({present, quote: string|null} | null)[] }` **[정함 — 제안의 꼴]**
-  + RETRY: `elements, answer_text(정답 글), grade: CORRECT|PARTIAL|WRONG`
-  + DONE: + `gave_up`.
-- 통합 `{ state: LOCKED|CONNECT|QUIZ|DONE **[정함]**, connecting_questions: string[], connections?: string[], quiz: [...] }`.
-- **절의 상태 이름은 3a 그대로**: 대조를 낸 절은 `CONTRASTED` 이고 퀴즈의 진행은 `quiz` 의 상태로 본다 **[정함 — 고침 1 의 6 이 "CONTRAST · QUIZ · DONE" 이라 적었으나 새 절 상태를 만들지 않았다. backend 가 새 상태를 쓰면 맞춘다]**.
-- **인출 중(그 절의 질문에 ANSWER · CONFIRM · RETRY)인 열린 절에는 `markdown` 이 없다**(고침 1 의 4) — 지금의 `studyTopicOf` 는 열린 절에 `markdown` 이 없으면 꼴이 틀렸다고 본다 → **고쳐야 한다**(`markdown` 이 없으면 제목만 그린다).
+- 절의 상태에 **`QUIZ`**(대조를 냈고 퀴즈가 남은 절 — 열린 절) · 퀴즈까지 끝났거나 퀴즈가 없는 절은 `CONTRASTED`. 열린 네 단계 절마다 `quiz: [...]`(없으면 `[]` — 3a 의 응답처럼 칸이 없어도 퀴즈 없는 절로 읽는다).
+- 질문 `{ question: "Q1", text, state: LOCKED|ANSWER|CONFIRM|RETRY|DONE, hints_opened, hint_texts(연 칸만) }`
+  + CONFIRM: `attempt_id, attempt_ordinal, elements: string[], suggestion?`
+  + RETRY: `elements, answer_text, grade: CORRECT|PARTIAL|WRONG` · DONE: + `gave_up`.
+- `suggestion`: 성공 `{ elements: [{ present: true|false|null, quote: string|null }] }`(null 이면 채우지 않는다) · 실패 `{ manual: true }`.
+- 통합 `data.integration = { state: LOCKED|CONNECT|QUIZ|DONE, connecting_questions, connections?, quiz }`.
+- 한 절에 질문이 여럿이면 **함께 열린다**(모두 ANSWER — 고침 1 의 덧붙임 (나)) → 화면은 질문마다 `role="group"` 이름 **"질문 <이름>"**(예 "질문 Q2") 안에 그 질문의 칸을 둔다.
+- **인출 중(그 절의 질문에 ANSWER · CONFIRM · RETRY)인 절에는 `markdown` 이 없다**(통합 퀴즈가 그 상태면 모든 네 단계 절) — 지금의 `studyTopicOf` 는 열린 절에 `markdown` 이 없으면 꼴이 틀렸다고 본다 → **고쳐야 한다**(제목만 그린다). `QUIZ` 도 열린 절로 다룬다(`isClosedSection` 밖).
 - 화면 · 쪽은 상태로 거른다(3a 의 방어와 같게): ANSWER · LOCKED 질문의 `elements` · `answer_text` · `hint_texts` 의 `hints_opened` 뒤 칸 · 인출 중인 절의 `markdown` 은 받았어도 버린다.
 
 ## 중계 다섯 (`src/app/api/study/studyRetrievalRoutes.test.ts`)
@@ -21,19 +21,19 @@
 ## 보내는 본문 [정함 — 3a 의 관례: 응답 data = 갱신된 주제 상태 + already]
 | 길 | 본문 |
 |---|---|
-| hints | `{ hint_id: UUID, topic, question, draft }` |
+| hints | `{ hint_id: UUID, topic, question: "Q1", draft }` |
 | answers | `{ attempt_id: UUID, topic, question, answer }` · 포기 `{ attempt_id, topic, question, give_up: true }`(answer 없음) |
 | suggestions | `{ attempt_id }` — 확정 칸이 서면(답의 응답이 CONFIRM 이고 저장된 `suggestion` 이 없으면) 한 번 |
 | confirmations | `{ attempt_id, elements: boolean[] }`(있음 = true) |
 | connections | `{ connection_id: UUID, topic, texts: string[] }` |
 
-제안의 실패: 429 · 503(봉투에 `data.manual: true` 가 있든 없든) · 닿지 못함 · 성공이지만 `suggestion.manual` → 직접 고르기.
+제안의 실패: 429 · 503(봉투 `error.manual: true` — 있든 없든) · 닿지 못함 · 성공이지만 `suggestion.manual` → 직접 고르기. 오류 코드: `not_current` · `id_taken` · `content_changed` · `in_progress` · `daily_limit`.
 
 ## 화면 (`src/features/study/ui/StudyRetrieval.test.tsx` — `StudyTopicView` 안)
 
 | 것 | 역할 · 이름 · 글 |
 |---|---|
-| 인출 | 대조를 낸 절의 region 안 · heading 이름이 "인출" 로 시작 · 질문의 글(`question_text`) · textbox **"내 답"** · button **"힌트 보기"** · **"답 내기"** · **"포기하고 정답 보기"** |
+| 인출 | 대조를 낸 절의 region 안 · heading 이름이 "인출" 로 시작 · 질문의 글(`text`) · textbox **"내 답"** · button **"힌트 보기"** · **"답 내기"** · **"포기하고 정답 보기"** |
 | 힌트 보기 | 칸의 글이 공백을 뺀 10자 아래 · 마지막으로 힌트를 연 초안과 글이 같음 · 세 칸을 다 엶 → 잠김(셋째는 없어도 됨). 연 힌트들의 글이 보인다. 힌트를 연 뒤 칸의 글은 남는다 |
 | 답 내기 | 칸이 비면(공백뿐) 잠김 |
 | 포기 | 처음 누름은 요청 없이 button **"확인: 포기하고 정답 보기"** 를 보인다(그것으로 보낸다). DONE 의 `gave_up` 이면 글에 "포기" |
@@ -55,7 +55,7 @@
 | 파일 | 빨강 / 초록 |
 |---|---|
 | `src/app/api/study/studyRetrievalRoutes.test.ts` | 56 / 1(route 마다 POST 하나 — 껍데기의 꼴) |
-| `src/features/study/ui/StudyRetrieval.test.tsx` | 48 / 0 |
+| `src/features/study/ui/StudyRetrieval.test.tsx` | 52 / 0 |
 | `src/app/study/[...topic]/studyPage.test.tsx` 의 3b | 6 / 1(그린 위장 막기) |
 
 ## 확인하지 않은 것

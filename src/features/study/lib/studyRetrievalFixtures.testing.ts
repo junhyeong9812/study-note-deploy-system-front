@@ -7,23 +7,23 @@ import type {
 } from "@/features/study/lib/studyTopic";
 import { studyTopicAt, truthOf } from "@/features/study/lib/studyFixtures.testing";
 
-export interface QuestionTruth { number: number; text: string; elements: string[]; answerText: string; hints: string[] }
+export interface QuestionTruth { number: number; name: string; text: string; elements: string[]; answerText: string; hints: string[] }
 
 export const QUESTION_TRUTHS: Record<number, QuestionTruth> = {
   1: {
-    number: 1, text: "질문표지1: 사용자 모드의 프로그램이 장치를 직접 만지려 하면 무슨 일이 생기는가?",
+    number: 1, name: "Q1", text: "질문표지1: 사용자 모드의 프로그램이 장치를 직접 만지려 하면 무슨 일이 생기는가?",
     elements: ["요소표지1가: CPU 가 예외를 낸다.", "요소표지1나: 커널이 그 예외를 처리한다."],
     answerText: "정답글표지1: 특권 명령은 사용자 모드에서 예외가 되고 커널이 처리한다.",
     hints: ["힌트표지1가: CPU 가 무엇을 확인할까", "힌트표지1나: 막힌 일은 누가 넘겨받나", "힌트표지1다: 예외와 커널의 처리"],
   },
   2: {
-    number: 2, text: "질문표지2: 프로그램이 커널의 일을 부탁하는 정해진 길은 어떻게 동작하는가?",
+    number: 2, name: "Q2", text: "질문표지2: 프로그램이 커널의 일을 부탁하는 정해진 길은 어떻게 동작하는가?",
     elements: ["요소표지2가: 정해진 명령으로 커널에 들어간다.", "요소표지2나: 번호로 할 일을 고른다."],
     answerText: "정답글표지2: 시스템 호출 명령으로 커널에 들어가 번호로 처리기를 고른다.",
     hints: ["힌트표지2가: 들어가는 문", "힌트표지2나: 무엇으로 할 일을 고르나", "힌트표지2다: 번호의 표"],
   },
   3: {
-    number: 3, text: "질문표지3: 두 모드와 정해진 길이 함께 있어야 하는 까닭은?",
+    number: 3, name: "Q3", text: "질문표지3: 두 모드와 정해진 길이 함께 있어야 하는 까닭은?",
     elements: ["요소표지3가: 모드가 직접 접근을 막는다.", "요소표지3나: 정해진 길이 필요한 일을 허락한다."],
     answerText: "정답글표지3: 막는 장치와 허락하는 길이 함께 있어야 안전하면서 쓸 수 있다.",
     hints: ["힌트표지3가: 막기만 하면", "힌트표지3나: 허락하는 길", "힌트표지3다: 둘의 짝"],
@@ -42,7 +42,7 @@ export function questionAt(number: number, state: StudyQuizState, options: Quest
   const truth = QUESTION_TRUTHS[number];
   const hintsOpened = options.hintsOpened ?? 0;
   const question: StudyQuizQuestion = {
-    question: number, question_text: truth.text, state, hints_opened: hintsOpened, hint_texts: truth.hints.slice(0, hintsOpened),
+    question: truth.name, text: truth.text, state, hints_opened: hintsOpened, hint_texts: truth.hints.slice(0, hintsOpened),
   };
   if (state === "CONFIRM") {
     return {
@@ -62,7 +62,8 @@ const retrieving = (quiz: StudyQuizQuestion[]) => quiz.some((question) => questi
 
 /** 절 하나에 퀴즈를 얹는다 — 인출 중이면 글(markdown)을 뺀다(제목은 남는다) */
 function withQuiz(section: StudySection, quiz: StudyQuizQuestion[]): StudySection {
-  const next: StudySection = { ...section, quiz };
+  // 대조 뒤 퀴즈가 남았으면 QUIZ · 모두 DONE 이면 CONTRASTED(backend 의 TESTING-study-retrieve.md)
+  const next: StudySection = { ...section, quiz, state: quiz.every((question) => question.state === "DONE") ? "CONTRASTED" : "QUIZ" };
   if (retrieving(quiz)) delete next.markdown;
   return next;
 }
@@ -78,11 +79,11 @@ export const MY_CONNECTION = "연결글표지: 모드가 막고 정해진 길이
  * 절 2 의 Q1 을 그 상태로 둔 주제 상태 — 절 2 는 대조까지 냈다(CONTRASTED).
  * Q1 이 DONE 이 아니면 절 3 · 4 는 잠기고(퀴즈를 끝내야 다음 절 — 3b 의 차례) 통합도 잠긴다.
  */
-export function quizOnSection2(q1: StudyQuizQuestion): StudyTopicData {
+export function quizOnSection2(q1: StudyQuizQuestion, more: StudyQuizQuestion[] = []): StudyTopicData {
   const base = studyTopicAt("contrasted2");
-  const done = q1.state === "DONE";
+  const done = [q1, ...more].every((question) => question.state === "DONE");
   const sections = base.sections.map((section) => {
-    if (section.order === 2) return withQuiz(section, [q1]);
+    if (section.order === 2) return withQuiz(section, [q1, ...more]);
     if (!done && section.order === 3) return locked(section);
     return section;
   });
@@ -128,6 +129,8 @@ export function hiddenMarksBeforeAttempt(number: number, hintsOpened = 0): strin
 export const bodyMarkOf = (order: number) => truthOf(order).bodyMark;
 
 export const SUGGESTED_Q1: StudySuggestion = {
-  manual: false, elements: [{ present: true, quote: "예외가 난다" }, { present: false, quote: null }],
+  elements: [{ present: true, quote: "예외가 난다" }, { present: false, quote: null }],
 };
+/** 제안 실패의 응답(429 · 503 + error.manual) */
+export const SUGGESTION_FAILED = (status: 429 | 503, code: string) => ({ status, body: { success: false, error: { code, manual: true } } });
 export { SUBMITTED_AT };

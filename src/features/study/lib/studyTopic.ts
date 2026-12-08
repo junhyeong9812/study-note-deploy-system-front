@@ -5,22 +5,22 @@
 
 export type StudySectionKind = "STAGED" | "READ_ONLY";
 /** 열린 절 = CONTRAST · CONTRASTED · OPEN / 닫힌 절 = LOCKED · PREDICT */
-export type StudySectionState = "LOCKED" | "PREDICT" | "CONTRAST" | "CONTRASTED" | "OPEN";
+export type StudySectionState = "LOCKED" | "PREDICT" | "CONTRAST" | "QUIZ" | "CONTRASTED" | "OPEN";   // QUIZ(3b) = 대조 뒤 퀴즈가 남은 절 · CONTRASTED = 퀴즈까지 끝난(또는 퀴즈 없는) 절
 export type StudyContrastVerdict = "SAME" | "SAME_DIRECTION" | "DIFFERENT";
 
 export interface StudyPrediction { text: string; submitted_at: string }
 export interface StudyContrast { verdict: StudyContrastVerdict; explanation: string | null; submitted_at: string }
 
-// ---- 조각 3b(인출 → 통합)의 꼴 — 명세 "조각 3b 의 계약"과 "고침 1"의 5(테스트 워커가 정한 칸은 TESTING-study-retrieve.md) ----
+// ---- 조각 3b(인출 → 통합)의 꼴 — 정본은 backend 의 TESTING-study-retrieve.md(명세 "고침 1 의 덧붙임" (라)) ----
 export type StudyQuizState = "LOCKED" | "ANSWER" | "CONFIRM" | "RETRY" | "DONE";
 export type StudyGrade = "CORRECT" | "PARTIAL" | "WRONG";
-/** Claude 의 제안 — 요소마다 있음/없음과 근거 구절(제안하지 않은 요소는 null) · 실패 · 한도 · busy 면 `manual: true` */
-export interface StudyElementSuggestion { present: boolean; quote: string | null }
-export interface StudySuggestion { manual: boolean; elements?: (StudyElementSuggestion | null)[] }
+/** Claude 의 제안 — 성공 `{elements: [{present, quote}]}`(제안하지 않은 요소는 present · quote 가 null) · 실패 `{manual: true}` */
+export interface StudyElementSuggestion { present: boolean | null; quote: string | null }
+export interface StudySuggestion { manual?: true; elements?: StudyElementSuggestion[] }
 /** 질문 하나의 학습 흐름 상태 — 상태마다 칸이 더해진다(LOCKED · ANSWER 에는 요소 · 정답 글이 없다) */
 export interface StudyQuizQuestion {
-  question: number;
-  question_text: string;
+  question: string;   // "Q1" 같은 이름
+  text: string;       // 질문 글
   state: StudyQuizState;
   hints_opened: number;
   hint_texts: string[];

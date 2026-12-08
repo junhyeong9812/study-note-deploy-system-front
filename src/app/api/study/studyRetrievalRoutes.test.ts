@@ -37,8 +37,8 @@ const VISITOR_AND_CHAT_COOKIE = "study_visitor=Q2xhdWRlVGVzdFRva2Vu; chat_sessio
 const NO_STORE = "private, no-store";
 
 const BODIES: Record<string, unknown> = {
-  hints: { hint_id: "0f8fad5b-d9cb-469f-a165-70867728950e", topic: STUDY_TOPIC, question: 1, draft: "CPU 가 확인하고 막는다 — 열 글자 넘게" },
-  answers: { attempt_id: TEST_ATTEMPT_ID, topic: STUDY_TOPIC, question: 1, answer: "예외가 나고 커널이 처리한다" },
+  hints: { hint_id: "0f8fad5b-d9cb-469f-a165-70867728950e", topic: STUDY_TOPIC, question: "Q1", draft: "CPU 가 확인하고 막는다 — 열 글자 넘게" },
+  answers: { attempt_id: TEST_ATTEMPT_ID, topic: STUDY_TOPIC, question: "Q1", answer: "예외가 나고 커널이 처리한다" },
   suggestions: { attempt_id: TEST_ATTEMPT_ID },
   confirmations: { attempt_id: TEST_ATTEMPT_ID, elements: [true, false] },
   connections: { connection_id: "7c9e6679-7425-40de-944b-e07fc1f90ae7", topic: STUDY_TOPIC, texts: ["모드가 막고 정해진 길이 허락한다"] },
@@ -104,9 +104,9 @@ describe("단계 학습 3b 의 중계 — front /api/study/… → backend /api/
     },
   );
 
-  it("POST /api/study/suggestions — 제안의 실패(429 · 503 과 data.manual: true)를 봉투 그대로", async () => {
+  it("POST /api/study/suggestions — 제안의 실패(429 · 503 과 error.manual: true)를 봉투 그대로", async () => {
     const handler = await handlerOf("suggestions");
-    const envelope = { success: false, error: { code: "claude_busy" }, data: { manual: true } };
+    const envelope = { success: false, error: { code: "claude_busy", manual: true } };
     fakeBackend(() => backendResponse(503, envelope));
     const response = await handler(browserRequest("suggestions"));
     expect(response.status).toBe(503);
