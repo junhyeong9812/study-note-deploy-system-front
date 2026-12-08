@@ -44,6 +44,9 @@ function deferred<T>() {
 const settleNetwork = () => new Promise((resolve) => setTimeout(resolve, 20));
 const pageText = () => document.body.textContent ?? "";
 const reviewRegion = () => screen.findByRole("region", { name: REVIEW_REGION_NAME });
+/** 주제 링크(`/wiki/…` 로 가는 것)만 — 같은 칸의 "복습 시작"(→ /review, S4)은 세지 않는다 */
+const topicLinks = (region: HTMLElement) =>
+  within(region).queryAllByRole("link").filter((link) => (link.getAttribute("href") ?? "").startsWith("/wiki/"));
 
 beforeEach(() => { unexpectedCalls = []; });
 afterEach(() => {
@@ -75,7 +78,7 @@ describe("TodayReview — 목록이 있을 때", () => {
     expect(network).toHaveAttribute("href", "/wiki/cs/network/tcp-handshake");
     const os = within(region).getByRole("link", { name: /process-thread/ });
     expect(os).toHaveAttribute("href", "/wiki/cs/os/process-thread");
-    expect(within(region).getAllByRole("link")).toHaveLength(2);
+    expect(topicLinks(region)).toHaveLength(2);
 
     const networkRow = within(region).getAllByRole("listitem").find((row) => row.contains(network))!;
     const osRow = within(region).getAllByRole("listitem").find((row) => row.contains(os))!;
@@ -87,7 +90,7 @@ describe("TodayReview — 목록이 있을 때", () => {
     reviewRoute([reviewResponse({ items: [reviewItem("cs/os/process-thread", 3), ...TWO_TOPIC_ITEMS] })]);
     render(<TodayReview />);
     const region = await reviewRegion();
-    const hrefs = within(region).getAllByRole("link").map((link) => link.getAttribute("href"));
+    const hrefs = topicLinks(region).map((link) => link.getAttribute("href"));
     expect(hrefs).toEqual(["/wiki/cs/os/process-thread", "/wiki/cs/network/tcp-handshake"]);
     const osRow = within(region).getAllByRole("listitem")[0];
     expect(osRow).toHaveTextContent(/복습할 질문\s*2\s*개/);
