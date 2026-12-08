@@ -48,7 +48,7 @@ function currentItemOf(data: ReviewTodayData, currentKey: string | null): Review
 /** 확정 칸 · 포기 칸(3b)이 읽는 질문의 꼴 — 그 상태가 가질 칸만 옮긴다(이름은 질문 번호 · 요소 · 제안 · 시도 id) */
 function quizQuestionOf(item: ReviewItem): StudyQuizQuestion {
   const base: StudyQuizQuestion = { question: item.question, text: item.text, state: "ANSWER", hints_opened: 0, hint_texts: [] };
-  if (item.state !== "CONFIRM") return base;
+  if (item.state !== "CONFIRM" || item.give_up_only === true) return base;
   return {
     ...base, state: "CONFIRM", attempt_id: item.attempt_id, attempt_ordinal: 1, elements: item.elements ?? [],
     ...(item.suggestion !== undefined ? { suggestion: item.suggestion } : {}),
@@ -88,6 +88,20 @@ function ReviewAnswerForm({ item, actions }: { item: ReviewItem; actions: Confir
       <div className={styles.actions}>
         <button type="button" className={styles.submit} disabled={!ready || actions.saving} onClick={submit}>답 내기</button>
         <GiveUp question={question} actions={actions} />
+      </div>
+    </div>
+  );
+}
+
+/** 풀 수 없게 된 대기 시도(`give_up_only` — 고침 2 의 2) — 질문과 포기 칸(확인 한 번 · 새 시도 id)만 */
+function GiveUpOnlyForm({ item, actions }: { item: ReviewItem; actions: ConfirmActions }) {
+  return (
+    <div className={styles.step}>
+      <h2 className={styles.stepTitle} tabIndex={-1} data-step="GIVE_UP_ONLY">복습 — 이 답은 더 채점할 수 없습니다</h2>
+      <p className={styles.question}>{item.text}</p>
+      <p className={styles.hint}>정리 글이 바뀌어 이 답을 채점할 수 없습니다 — 포기하고 정답을 보면 이 문제를 끝냅니다(틀림).</p>
+      <div className={styles.actions}>
+        <GiveUp question={quizQuestionOf(item)} actions={actions} />
       </div>
     </div>
   );
@@ -323,9 +337,10 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
         </div>
       ) : (
         <section aria-label={`복습 문제: ${item.topic}`} className={styles.section}>
+          {item.give_up_only === true && <GiveUpOnlyForm key={`${keyOf(item)}\n${item.attempt_id}`} item={item} actions={actions} />}
           {item.state === "ANSWER" && <ReviewAnswerForm key={`${keyOf(item)}\n${item.variant}`} item={item} actions={actions} />}
-          {item.state === "CONFIRM" && <ConfirmForm key={item.attempt_id} question={quizQuestionOf(item)} actions={actions} />}
-          {item.state === "GRADE" && <SelfGradeForm item={item} myAnswer={myAnswer} saving={saving} onGrade={grade} />}
+          {item.state === "CONFIRM" && item.give_up_only !== true && <ConfirmForm key={item.attempt_id} question={quizQuestionOf(item)} actions={actions} />}
+          {item.state === "GRADE" && item.give_up_only !== true && <SelfGradeForm item={item} myAnswer={myAnswer} saving={saving} onGrade={grade} />}
           {item.state === "DONE" && <ReviewResult item={item} myAnswer={myAnswer} onNext={goNext} />}
         </section>
       )}

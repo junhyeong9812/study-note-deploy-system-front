@@ -19,7 +19,7 @@ export interface ReviewItem {
   variant: number | null;
   mode: ReviewMode;
   stage: string | null;
-  next_review_on: string | null;
+  next_review_on?: string | null;   // 익힘(MASTERED)의 DONE 은 없다(고침 2 의 7)
   state: ReviewItemState;
   attempt_id?: string;
   elements?: string[];
@@ -58,14 +58,17 @@ const isCount = (value: unknown): value is number => Number.isInteger(value) && 
 function filteredItem(value: unknown): ReviewItem | null {
   if (!isObject(value) || !isFilledText(value.topic) || !isFilledText(value.question) || !isFilledText(value.question_hash) || !isText(value.text)) return null;
   if (!MODES.includes(value.mode) || !STATES.includes(value.state)) return null;
-  if (!(value.variant === null || isCount(value.variant)) || !isTextOrNull(value.stage) || !isTextOrNull(value.next_review_on)) return null;
+  if (!(value.variant === null || isCount(value.variant)) || !isTextOrNull(value.stage)) return null;
+  if (value.next_review_on !== undefined && !isTextOrNull(value.next_review_on)) return null;
   const state = value.state as ReviewItemState;
   const item: ReviewItem = {
     topic: value.topic, question: value.question, question_hash: value.question_hash, text: value.text, variant: value.variant as number | null,
-    mode: value.mode as ReviewMode, stage: value.stage, next_review_on: value.next_review_on, state,
+    mode: value.mode as ReviewMode, stage: value.stage, ...(value.next_review_on !== undefined ? { next_review_on: value.next_review_on } : {}), state,
   };
   if (state === "ANSWER") return item;
   const attempt = isFilledText(value.attempt_id) ? { attempt_id: value.attempt_id } : null;
+  // 풀 수 없게 된 대기 시도(고침 2 의 2) — 질문과 포기 칸만: 요소 · 정답 글 · 제안은 받았어도 싣지 않는다
+  if ((state === "CONFIRM" || state === "GRADE") && value.give_up_only === true) return { ...item, ...(attempt ?? {}), give_up_only: true };
   if (state === "CONFIRM") {
     // 확정 칸은 시도 id · 요소가 있어야 설 수 있다 — 정답 글 · 바꾼 질문의 답 · 채점은 아직 없다
     if (attempt === null || !isTextList(value.elements)) return null;
@@ -90,15 +93,15 @@ function filteredItem(value: unknown): ReviewItem | null {
   };
 }
 
-/** 답의 `data` → 화면이 그릴 오늘의 복습(상태가 가질 칸만 · 차례는 받은 그대로). 꼴이 틀리면(칸이 없음 · 모르는 상태 · 그 상태에 있어야 할 칸이 없음) null */
+/** 답의 `data` → 화면이 그릴 오늘의 복습(상태가 가질 칸만 · 차례는 받은 그대로). 목록의 꼴이 틀리면 null ·
+ *  항목 하나의 꼴이 틀리면(모르는 상태 · 그 상태에 있어야 할 칸이 없음) 그 항목만 버린다(고침 2 의 2) */
 export function reviewTodayOf(data: unknown): ReviewTodayData | null {
   if (!isObject(data) || !Array.isArray(data.items)) return null;
   if (!isCount(data.done_today) || !isCount(data.cap) || !isCount(data.remaining)) return null;
   const items: ReviewItem[] = [];
   for (const value of data.items) {
     const item = filteredItem(value);
-    if (item === null) return null;
-    items.push(item);
+    if (item !== null) items.push(item);
   }
   return {
     progress: PROGRESSES.includes(data.progress) ? data.progress as ReviewTodayData["progress"] : "loaded",
