@@ -398,6 +398,16 @@ describe("3b 쪽 — backend 가 범위의 DONE 질문에 요소 · 정답 글�
     }
   });
 
+  it("절 인출 중 — 그 절의 DONE 질문의 연 힌트 글도 HTML · props 에 없다(고침 3 의 7)", async () => {
+    studyTopicReply = () => envelope(leakingDoneTruth(quizOnSection2(questionAt(1, "ANSWER"), [questionAt(2, "DONE", { hintsOpened: 2 })])));
+    const { html, payload } = await renderStudyPageOnServer();
+    expect(html).toContain(QUESTION_TRUTHS[2].text);
+    for (const mark of QUESTION_TRUTHS[2].hints.map((hint) => hint.split(":")[0])) {
+      expect(html, `HTML 에 ${mark}`).not.toContain(mark);
+      expect(payload, `props 에 ${mark}`).not.toContain(mark);
+    }
+  });
+
   it("통합 퀴즈 인출 중 — 네 단계 절의 DONE 질문의 정답 글 · 요소가 없다", async () => {
     studyTopicReply = () => envelope(leakingDoneTruth(integrationAt("QUIZ")));
     const { html, payload } = await renderStudyPageOnServer();

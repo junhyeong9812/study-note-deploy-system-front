@@ -60,10 +60,11 @@ export function questionAt(number: number, state: StudyQuizState, options: Quest
 /** 인출 중(ANSWER · CONFIRM · RETRY)인가 — 그 절의 글은 응답에 없다(고침 1 의 4) */
 const retrieving = (quiz: StudyQuizQuestion[]) => quiz.some((question) => question.state !== "DONE" && question.state !== "LOCKED");
 
-/** 글을 가리는 범위의 DONE 질문 — 요소 · 정답 글을 싣지 않는다(고침 2 의 4 · RETRY 는 자신의 정답 글을 그대로 싣는다) */
+/** 글을 가리는 범위의 DONE 질문 — 요소 · 정답 글 · 힌트 글을 싣지 않는다(고침 2 의 4 · 고침 3 의 7 · RETRY 는 자신의 정답 글을 그대로 싣는다).
+ *  backend 는 hint_texts 칸을 빼고 보내고 파서는 빈 목록으로 받는다 — 가짜는 빈 목록 */
 export function withoutTruth(question: StudyQuizQuestion): StudyQuizQuestion {
   if (question.state !== "DONE") return question;
-  const stripped = { ...question };
+  const stripped = { ...question, hint_texts: [] };
   delete stripped.elements;
   delete stripped.answer_text;
   return stripped;
@@ -137,12 +138,12 @@ export function integrationAt(state: "CONNECT" | "QUIZ" | "DONE", q3: StudyQuizQ
   return { ...data, sections, integration: integrationOf(state, [q3], state === "CONNECT" ? undefined : MY_CONNECTIONS) };
 }
 
-/** backend 가 잘못 실은 응답 — 모든 네 단계 절의 DONE 질문에 요소 · 정답 글을 되살린다(받는 쪽이 범위로 거르는지 보려고) */
+/** backend 가 잘못 실은 응답 — 모든 네 단계 절의 DONE 질문에 요소 · 정답 글 · 연 힌트 글을 되살린다(받는 쪽이 범위로 거르는지 보려고) */
 export function leakingDoneTruth(data: StudyTopicData): StudyTopicData {
   const leak = (question: StudyQuizQuestion): StudyQuizQuestion => {
     if (question.state !== "DONE") return question;
     const truth = Object.values(QUESTION_TRUTHS).find((candidate) => candidate.name === question.question)!;
-    return { ...question, elements: truth.elements, answer_text: truth.answerText };
+    return { ...question, elements: truth.elements, answer_text: truth.answerText, hint_texts: truth.hints.slice(0, question.hints_opened) };
   };
   return { ...data, sections: data.sections.map((section) => (section.quiz ? { ...section, quiz: section.quiz.map(leak) } : section)) };
 }

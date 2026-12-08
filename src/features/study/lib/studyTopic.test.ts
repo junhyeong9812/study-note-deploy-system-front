@@ -66,6 +66,20 @@ describe("studyTopicOf — backend 가 범위의 DONE 질문에 요소 · 정답
     }
   });
 
+  it("범위의 DONE 질문은 연 힌트 글(hint_texts)을 받았어도 버린다 — 절 인출 중 · 통합 퀴즈 인출 중(고침 3 의 7)", () => {
+    const sectionLeak = leakingDoneTruth(quizOnSection2(questionAt(1, "ANSWER"), [questionAt(2, "DONE", { hintsOpened: 2 })]));
+    expect(questionNamed(sectionLeak, "Q2").hint_texts).toEqual(QUESTION_TRUTHS[2].hints.slice(0, 2));
+    const sectionParsed = studyTopicOf(overTheWire(sectionLeak))!;
+    expect(questionNamed(sectionParsed, "Q2").hint_texts).toEqual([]);
+    expect(questionNamed(sectionParsed, "Q2").hints_opened).toBe(2);
+
+    const integrationLeak = leakingDoneTruth(integrationAt("QUIZ", questionAt(3, "ANSWER")));
+    const staged = integrationLeak.sections.find((section) => section.order === 2)!;
+    staged.quiz = staged.quiz!.map((question) => ({ ...question, hints_opened: 1, hint_texts: [QUESTION_TRUTHS[1].hints[0]] }));
+    const integrationParsed = studyTopicOf(overTheWire(integrationLeak))!;
+    expect(questionNamed(integrationParsed, "Q1").hint_texts).toEqual([]);
+  });
+
   it("범위에서 인출이 끝났으면(통합 DONE) DONE 질문의 정답 글을 그대로 둔다", () => {
     const parsed = studyTopicOf(overTheWire(integrationAt("DONE")));
     expect(questionNamed(parsed!, "Q1").answer_text).toBe(QUESTION_TRUTHS[1].answerText);
@@ -95,7 +109,9 @@ describe("studyTopicOf — backend 의 표본(topic-contract.json — backend �
     const parsed = studyTopicOf(samples[name].data)!;
     for (const sampleSection of sample.sections.filter((section) => section.quiz !== undefined)) {
       const parsedSection = parsed.sections.find((section) => section.order === sampleSection.order);
-      expect(parsedSection?.quiz, `절 ${sampleSection.order} 의 quiz`).toEqual(sampleSection.quiz);
+      // backend 는 범위의 DONE 에서 hint_texts 칸을 뺀다(고침 3 의 7) — 파서가 빈 목록으로 채우는 것만 받아들인다
+      const expected = (sampleSection.quiz as Record<string, unknown>[]).map((question) => ({ hint_texts: [], ...question }));
+      expect(parsedSection?.quiz, `절 ${sampleSection.order} 의 quiz`).toEqual(expected);
     }
     // backend 는 CONNECT 전에 connecting_questions 를 싣지 않는다 — 파서가 빈 목록으로 채우는 것만 받아들인다
     expect(parsed.integration).toEqual({ connecting_questions: [], ...(sample.integration as object) });

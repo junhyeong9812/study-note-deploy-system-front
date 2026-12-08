@@ -56,6 +56,8 @@
 - `studyTopicOf` 가 connections 객체 · 범위의 DONE 질문(요소 · 정답 글 없음)을 받는다(null 아님).
 - 화면: 통합 QUIZ · DONE 에 낸 연결 쓰기의 글 · 답 칸은 공백을 뺀 1자면 "답 내기"가 켜진다(고침 2 의 5) · 범위의 DONE 질문은 결과의 낱말("맞음")만 · RETRY 는 자신의 정답 글.
 - backend 표본 `src/features/study/lib/topic-contract.json` = backend `src/test/resources/study/topic-contract.json`(`cf366a9`)의 복사 — 몸 셋(connecting · integrating · retrieving)을 `studyTopicOf` 에 넣어 null 아님 · 절의 quiz · integration 이 표본과 같다(LOCKED 통합의 없는 connecting_questions 만 `[]` 로 받아들인다). backend 가 표본을 바꾸면 다시 복사한다.
+- 표본은 backend `182e720` 판으로 다시 복사했다(범위의 DONE 에 `hint_texts` 칸이 없다 — 파서가 `[]` 로 채우는 것만 받아들인다).
+- 방어(고침 3 의 7): 범위의 DONE 질문은 연 힌트 글(`hint_texts`)을 받았어도 버린다 — 파서(절 · 통합 인출 중) · 쪽 서버 렌더의 HTML · props(절 인출 중). `hints_opened` 의 수는 남는다.
 - 방어: backend 가 범위의 DONE 질문에 요소 · 정답 글을 잘못 실어도 `studyTopicOf` · 쪽 서버 렌더(HTML · props)가 버린다(절 인출 중 · 통합 퀴즈 인출 중) · RETRY 자신의 정답 글은 남는다 — 가짜 `leakingDoneTruth`.
 
 ## 고침 3 의 2 (`StudyRetrieval.test.tsx` 끝의 "고침 3" 묶음)
