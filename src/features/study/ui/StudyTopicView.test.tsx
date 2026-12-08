@@ -641,11 +641,11 @@ describe("고침 2 — 목차는 처음에 접힌다", () => {
 });
 
 describe("고침 2 — 낸 뒤 초점은 다음 단계의 제목으로", () => {
-  it("예측을 내면 초점이 그 절의 '대조' 단계 제목에 있다", async () => {
+  it("예측을 내면 초점이 열린 절의 제목(그 절의 region 안 · 이름 = 절의 제목)에 있다 — 대조 단계 제목이 아니다(고침 3 의 2)", async () => {
     const user = userEvent.setup();
     renderAt("start");
     await predictSection2(user);
-    await waitFor(() => expect(document.activeElement).toBe(within(sectionRegion(2)).getByRole("heading", { name: /^대조/ })), WAIT);
+    await waitFor(() => expectFocusOnSectionTitle(2), WAIT);
   });
 
   it("대조를 내면 초점이 다음 절의 '예측' 단계 제목에 있다", async () => {
@@ -838,5 +838,115 @@ describe("리뷰 1회차 — 고장 내도 통과하던 것", () => {
     const [first, second] = postsTo(path);
     expect(second[idName]).toMatch(UUID);
     expect(second[idName]).not.toBe(first[idName]);
+  });
+});
+
+// ---- 리뷰 루프 2회차 뒤(명세 "조각 3a 의 계약 — 고침 3" 의 2 와 고장 내도 통과하던 것) ----
+
+/** 초점이 절 N 의 제목(열린 절의 region 안의 heading · 이름 = 절의 제목 · tabIndex=-1)에 있다 */
+function expectFocusOnSectionTitle(order: number) {
+  const focused = document.activeElement as HTMLElement;
+  expect(focused.tagName, "초점이 제목(h1 ~ h6)에 없다").toMatch(/^H[1-6]$/);
+  expect(focused.closest("section"), "초점이 그 절의 region 안에 없다").toBe(sectionRegion(order));
+  expect(focused).toHaveAccessibleName(truthOf(order).title);
+  expect(focused.getAttribute("tabindex")).toBe("-1");
+}
+/** 초점이 알림 줄(role=status) 가운데 하나에 있다 */
+function expectFocusOnNotice() {
+  expect(screen.getAllByRole("status")).toContain(document.activeElement);
+}
+
+describe("고침 3 — 낸 뒤 초점은 다음 상태에서 실제로 할 일로", () => {
+  it("대조를 내 다음 절이 이미 예측이 있어 대조 차례(CONTRAST)면 초점은 그 절의 '대조' 단계 제목", async () => {
+    contrastReply = () => submitted(studyTopicAt("predicted3"));
+    const user = userEvent.setup();
+    renderAt("predicted2");
+    await user.click(screen.getByRole("button", { name: "같았다" }));
+    await user.click(contrastSubmitButton());
+    await waitFor(() => expect(document.activeElement).toBe(within(sectionRegion(3)).getByRole("heading", { name: /^대조/ })), WAIT);
+  });
+
+  it("마지막 네 단계 절의 대조를 내 할 일이 없으면 초점은 알림 줄(role=status)", async () => {
+    contrastReply = () => submitted(studyTopicAt("contrasted3"));
+    const user = userEvent.setup();
+    renderAt("predicted3");
+    await user.click(screen.getByRole("button", { name: "같았다" }));
+    await user.click(contrastSubmitButton());
+    await waitFor(() => expect(sectionRegion(4).textContent).toContain(truthOf(4).bodyMark), WAIT);
+    await waitFor(() => expectFocusOnNotice(), WAIT);
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it("응답이 already: true 면 초점은 알림 줄", async () => {
+    contrastReply = () => submitted(studyTopicAt("contrasted3"), true);
+    const user = userEvent.setup();
+    renderAt("predicted3");
+    await user.click(screen.getByRole("button", { name: "같았다" }));
+    await user.click(contrastSubmitButton());
+    await expectNotice(/이미 낸/);
+    await waitFor(() => expectFocusOnNotice(), WAIT);
+  });
+
+  it.each([
+    ["예측", "start"],
+    ["대조", "predicted2"],
+  ] as const)("%s 를 낸 뒤 409 not_current 로 다시 받으면 초점은 BODY 가 아니다(알림 줄 또는 지금 할 일)", async (kind, step) => {
+    if (kind === "예측") predictionReply = () => backendRejection(409, "not_current");
+    else contrastReply = () => backendRejection(409, "not_current");
+    topicReply = () => ok(studyTopicAt("contrasted2"));
+    const user = userEvent.setup();
+    renderAt(step);
+    if (kind === "예측") await predictSection2(user);
+    else {
+      await user.click(screen.getByRole("button", { name: "같았다" }));
+      await user.click(contrastSubmitButton());
+    }
+    await expectNotice(/다시 불러왔/);
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body), WAIT);
+    const focused = document.activeElement as HTMLElement;
+    const onNotice = screen.getAllByRole("status").includes(focused);
+    const onStepTitle = /^H[1-6]$/.test(focused.tagName) && /^(예측|대조)/.test(focused.textContent ?? "");
+    expect(onNotice || onStepTitle, `초점: <${focused.tagName}> ${focused.textContent}`).toBe(true);
+  });
+});
+
+describe("리뷰 2회차 — 고장 내도 통과하던 것", () => {
+  it("U+1680(오검 공백)은 공백이다 — 9자를 U+1680 으로 이으면 '예측 내기' 잠김", async () => {
+    const user = userEvent.setup();
+    renderAt("start");
+    const text = ["가", "나", "다", "라", "마", "바", "사", "아", "자"].join(" ");
+    await writePrediction(user, text);
+    expect(predictionBox()).toHaveValue(text);
+    expect(predictButton()).toBeDisabled();
+  });
+
+  it("대조 칸의 상태는 절의 id 에 묶인다 — 다시 받은 상태에서 같은 차례의 CONTRAST 절 id 가 다르면 고른 판정 · 설명이 비고, 다음 제출은 새 contrast_id 와 새 section_id", async () => {
+    let attempts = 0;
+    contrastReply = () => {
+      attempts += 1;
+      return attempts === 1 ? backendRejection(409, "not_current") : submitted(studyTopicAt("contrasted2"));
+    };
+    topicReply = () => ok(withSection(studyTopicAt("predicted2"), 2, { id: NEW_EDITION_ID }));
+    const user = userEvent.setup();
+    renderAt("predicted2");
+    await user.click(screen.getByRole("button", { name: "달랐다" }));
+    await user.click(explanationBox());
+    await user.paste("권한만으로는 부족했다");
+    await user.click(contrastSubmitButton());
+    await expectNotice(/다시 불러왔/);
+    await waitFor(() => expect(screen.getByRole("button", { name: "달랐다" })).toHaveAttribute("aria-pressed", "false"), WAIT);
+    expect(screen.queryByRole("textbox", { name: "어디서 왜 달랐나 (한 줄)" })).toBeNull();
+    expect(contrastSubmitButton()).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "달랐다" }));
+    expect(explanationBox()).toHaveValue("");
+    await user.click(explanationBox());
+    await user.paste("권한만으로는 부족했다");
+    await user.click(contrastSubmitButton());
+    await waitFor(() => expect(postsTo("/api/study/contrasts")).toHaveLength(2), WAIT);
+    const [first, second] = postsTo("/api/study/contrasts");
+    expect(first.section_id).toBe(truthOf(2).id);
+    expect(second.section_id).toBe(NEW_EDITION_ID);
+    expect(second.contrast_id).toMatch(UUID);
+    expect(second.contrast_id).not.toBe(first.contrast_id);
   });
 });
