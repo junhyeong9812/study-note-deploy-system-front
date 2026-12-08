@@ -599,3 +599,103 @@ describe("고침 2 — 연결 쓰기의 꼴 · 답의 길이 · 범위의 끝난
     expect(answerBox(integrationRegion())).toBeInTheDocument();
   });
 });
+
+describe("고침 3 의 2 — 가린 범위가 바뀌면 학습 채팅은 화면의 대화를 비우고 그 국면의 기록을 다시 읽는다", () => {
+  const chatRegion = () => screen.getByRole("region", { name: "문서에게 질문" });
+  /** 인출 전(글을 보며) 나눈 대화 — 모델 답이 절 2 의 글을 다룬다 */
+  const BEFORE_RETRIEVAL_ANSWER = "직전대화표지: 절 2 의 글은 특권 명령이 예외가 된다고 말합니다";
+  const BEFORE_RETRIEVAL = [
+    { role: "user", content: "직전질문표지: 절 2 는 무엇을 말하나요?" },
+    { role: "assistant", content: BEFORE_RETRIEVAL_ANSWER, source: "claude" },
+  ];
+  const historyGets = () => getsTo("/api/chat/history");
+
+  /** 기록 GET 의 답 — 응답 차례마다 다른 대화를 준다(국면마다 따로 쌓인 기록) */
+  function historyReplies(...sequence: unknown[][]) {
+    let index = 0;
+    replies["/api/chat/history"] = () => {
+      const messages = sequence[Math.min(index, sequence.length - 1)];
+      index += 1;
+      return backendResponse(200, { success: true, data: { messages } });
+    };
+  }
+  /** 첫 기록이 그려질 때까지 — 그 뒤의 GET 수를 기준으로 센다 */
+  async function settledHistory(mark?: string) {
+    await waitFor(() => expect(historyGets().length).toBeGreaterThanOrEqual(1), WAIT);
+    if (mark) await waitFor(() => expect(chatRegion().textContent).toContain(mark), WAIT);
+    await settle();
+    return historyGets().length;
+  }
+  function expectStudyTopicQuery() {
+    for (const call of historyGets()) {
+      expect(call.url.searchParams.get("study_topic")).toBe(STUDY_TOPIC);
+      expect(call.url.searchParams.has("doc_path")).toBe(false);
+    }
+  }
+
+  it("(그린 위장 막기) 인출 전에는 직전 대화가 채팅에 보인다", async () => {
+    historyReplies(BEFORE_RETRIEVAL);
+    renderStudyView(studyTopicAt("predicted2"));
+    await settledHistory(BEFORE_RETRIEVAL_ANSWER);
+  });
+
+  it("대조를 내 인출이 시작되면 — 직전 대화가 화면에서 사라지고 기록 GET 이 한 번 더 불린다", async () => {
+    historyReplies(BEFORE_RETRIEVAL, []);
+    replies["/api/study/contrasts"] = () => submitted(quizOnSection2(questionAt(1, "ANSWER")));
+    const user = userEvent.setup();
+    renderStudyView(studyTopicAt("predicted2"));
+    const before = await settledHistory(BEFORE_RETRIEVAL_ANSWER);
+    await user.click(screen.getByRole("button", { name: "같았다" }));
+    await user.click(screen.getByRole("button", { name: "대조 내기" }));
+    await waitFor(() => expect(answerBox()).toBeInTheDocument(), WAIT);
+    await waitFor(() => expect(historyGets()).toHaveLength(before + 1), WAIT);
+    await settle();
+    expect(chatRegion().textContent).not.toContain(BEFORE_RETRIEVAL_ANSWER);
+    expect(chatRegion().textContent).not.toContain("직전질문표지");
+    expectStudyTopicQuery();
+  });
+
+  it("국면이 그대로면(인출 중 힌트 · 답) 기록을 다시 부르지 않고 대화도 그대로", async () => {
+    const DURING = [{ role: "assistant", content: "인출중대화표지: 힌트를 먼저 써 보세요", source: "claude" }];
+    historyReplies(DURING);
+    const user = userEvent.setup();
+    renderStudyView(quizOnSection2(questionAt(1, "ANSWER")));
+    const before = await settledHistory("인출중대화표지");
+    await typeInto(user, answerBox(), MY_DRAFT);
+    await user.click(hintButton());
+    await waitFor(() => expect(postsTo("/api/study/hints")).toHaveLength(1), WAIT);
+    await answerQ1(user);
+    await settle();
+    expect(historyGets()).toHaveLength(before);
+    expect(chatRegion().textContent).toContain("인출중대화표지");
+  });
+
+  it("퀴즈가 끝나 인출이 끝나면 — 기록을 다시 읽어 그 국면의 대화(인출 전의 대화)가 돌아온다", async () => {
+    const DURING = [{ role: "assistant", content: "인출중대화표지: 힌트를 먼저 써 보세요", source: "claude" }];
+    historyReplies(DURING, BEFORE_RETRIEVAL);
+    replies["/api/study/confirmations"] = () => submitted(quizOnSection2(questionAt(1, "DONE")));
+    const user = userEvent.setup();
+    renderStudyView(quizOnSection2(questionAt(1, "CONFIRM", { suggestion: SUGGESTED_Q1 })));
+    const before = await settledHistory("인출중대화표지");
+    await waitFor(() => expect(elementChoice(ELEMENT_1A, "있음")).toBeChecked(), WAIT);
+    await user.click(confirmButton());
+    await waitFor(() => expect(historyGets()).toHaveLength(before + 1), WAIT);
+    await waitFor(() => expect(chatRegion().textContent).toContain(BEFORE_RETRIEVAL_ANSWER), WAIT);
+    expect(chatRegion().textContent).not.toContain("인출중대화표지");
+    expectStudyTopicQuery();
+  });
+
+  it("연결 쓰기를 내 통합 인출이 시작되면 — 직전 대화가 사라지고 기록 GET 이 한 번 더 불린다", async () => {
+    historyReplies(BEFORE_RETRIEVAL, []);
+    const user = userEvent.setup();
+    renderStudyView(integrationAt("CONNECT"));
+    const before = await settledHistory(BEFORE_RETRIEVAL_ANSWER);
+    await typeInto(user, within(integrationRegion()).getByRole("textbox", { name: "연결 쓰기 1" }), MY_CONNECTION);
+    await user.click(within(integrationRegion()).getByRole("button", { name: "연결 쓰기 내기" }));
+    await waitFor(() => expect(answerBox(integrationRegion())).toBeInTheDocument(), WAIT);
+    await waitFor(() => expect(historyGets()).toHaveLength(before + 1), WAIT);
+    await settle();
+    expect(chatRegion().textContent).not.toContain(BEFORE_RETRIEVAL_ANSWER);
+    expectStudyTopicQuery();
+  });
+});

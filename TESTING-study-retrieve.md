@@ -58,6 +58,11 @@
 - backend 표본 `src/features/study/lib/topic-contract.json` = backend `src/test/resources/study/topic-contract.json`(`cf366a9`)의 복사 — 몸 셋(connecting · integrating · retrieving)을 `studyTopicOf` 에 넣어 null 아님 · 절의 quiz · integration 이 표본과 같다(LOCKED 통합의 없는 connecting_questions 만 `[]` 로 받아들인다). backend 가 표본을 바꾸면 다시 복사한다.
 - 방어: backend 가 범위의 DONE 질문에 요소 · 정답 글을 잘못 실어도 `studyTopicOf` · 쪽 서버 렌더(HTML · props)가 버린다(절 인출 중 · 통합 퀴즈 인출 중) · RETRY 자신의 정답 글은 남는다 — 가짜 `leakingDoneTruth`.
 
+## 고침 3 의 2 (`StudyRetrieval.test.tsx` 끝의 "고침 3" 묶음)
+- 가린 범위(인출 중인 절 집합 · 통합 인출)가 바뀌면 학습 채팅(영역 "문서에게 질문")은 화면의 대화를 비우고 `GET /api/chat/history?study_topic=<주제>` 를 한 번 더 부른다 — 대조로 인출 시작 · 확정으로 인출 끝 · 연결 쓰기로 통합 인출 시작.
+- 국면이 그대로면(힌트 · 답 · 확정 칸) 다시 부르지 않고 대화도 남는다.
+- 기록 GET 의 질의는 그대로 `study_topic` 하나(국면 표지는 backend 가 상태로 정한다 — 고침 3 의 1). 국면을 알리는 길(ChatPanel 의 `key` · prop)은 테스트가 정하지 않는다.
+
 ## 테스트의 수(3b 구현 전 — 첫 커밋 때)
 | 파일 | 빨강 / 초록 |
 |---|---|
