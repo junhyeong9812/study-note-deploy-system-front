@@ -17,7 +17,8 @@ export type StudyGrade = "CORRECT" | "PARTIAL" | "WRONG";
 /** Claude 의 제안 — 성공 `{elements: [{present, quote}]}`(제안하지 않은 요소는 present · quote 가 null) · 실패 `{manual: true}` */
 export interface StudyElementSuggestion { present: boolean | null; quote: string | null }
 export interface StudySuggestion { manual?: true; elements?: StudyElementSuggestion[] }
-/** 질문 하나의 학습 흐름 상태 — 상태마다 칸이 더해진다(LOCKED · ANSWER 에는 요소 · 정답 글이 없다) */
+/** 질문 하나의 학습 흐름 상태 — 상태마다 칸이 더해진다(LOCKED · ANSWER 에는 요소 · 정답 글이 없다 ·
+ *  글을 가리는 범위의 DONE 에도 없다 — 고침 2 의 4) */
 export interface StudyQuizQuestion {
   question: string;   // "Q1" 같은 이름
   text: string;       // 질문 글
@@ -33,10 +34,12 @@ export interface StudyQuizQuestion {
   gave_up?: boolean;
 }
 export type StudyIntegrationState = "LOCKED" | "CONNECT" | "QUIZ" | "DONE";
+/** 낸 연결 쓰기 한 칸 — `slot` 은 1 부터(연결 물음의 차례 · 고침 2 의 1) */
+export interface StudyConnection { slot: number; text: string; submitted_at: string }
 export interface StudyIntegration {
   state: StudyIntegrationState;
   connecting_questions: string[];
-  connections?: string[];
+  connections?: StudyConnection[];
   quiz: StudyQuizQuestion[];
 }
 
@@ -122,24 +125,29 @@ function filteredQuestion(value: unknown): StudyQuizQuestion | null {
   if (!isObject(value) || !isText(value.question) || value.question === "" || !isText(value.text) || !QUIZ_STATES.includes(value.state)) return null;
   const opened = value.hints_opened;
   if (!Number.isInteger(opened) || (opened as number) < 0 || (opened as number) > HINT_SLOTS) return null;
-  const hintTexts = value.hint_texts === undefined ? [] : value.hint_texts;
-  if (!isTextList(hintTexts)) return null;
+  // 연 힌트의 글이 꼴이 틀리면 그 칸만 버린다(질문 단위로 견딘다)
+  const hintTexts = isTextList(value.hint_texts) ? value.hint_texts : [];
   const state = value.state as StudyQuizState;
   const base: StudyQuizQuestion = {
     question: value.question, text: value.text, state, hints_opened: opened as number, hint_texts: hintTexts.slice(0, opened as number),
   };
   if (state === "LOCKED" || state === "ANSWER") return base;
-  if (!isTextList(value.elements)) return null;
-  const elements = value.elements;
   if (state === "CONFIRM") {
-    if (!isText(value.attempt_id) || value.attempt_id === "") return null;
+    // 확정 칸은 요소 · 시도 id 가 있어야 설 수 있다 — 없으면 꼴이 틀림
+    if (!isTextList(value.elements) || !isText(value.attempt_id) || value.attempt_id === "") return null;
+    const elements = value.elements;
     return {
       ...base, attempt_id: value.attempt_id, attempt_ordinal: Number.isInteger(value.attempt_ordinal) ? value.attempt_ordinal as number : 1, elements,
       ...(value.suggestion === undefined || value.suggestion === null ? {} : { suggestion: filteredSuggestion(value.suggestion, elements.length) }),
     };
   }
-  if (!isText(value.answer_text) || !GRADES.includes(value.grade)) return null;
-  const answered = { ...base, elements, answer_text: value.answer_text, grade: value.grade as StudyGrade };
+  // RETRY · DONE — 요소 · 정답 글은 없어도 된다(글을 가리는 범위의 DONE · 고침 2 의 4) · 채점이 모르는 낱말이면 결과의 낱말 없이
+  const answered: StudyQuizQuestion = {
+    ...base,
+    ...(isTextList(value.elements) ? { elements: value.elements } : {}),
+    ...(isText(value.answer_text) ? { answer_text: value.answer_text } : {}),
+    ...(GRADES.includes(value.grade) ? { grade: value.grade as StudyGrade } : {}),
+  };
   return state === "RETRY" ? answered : { ...answered, gave_up: value.gave_up === true };
 }
 
@@ -155,6 +163,20 @@ function filteredQuiz(value: unknown): StudyQuizQuestion[] | null {
   return quiz;
 }
 
+/** 낸 연결 쓰기 — `[{slot, text, submitted_at}]`. 꼴이 틀린 칸은 그 칸만 버린다(없어도 되는 칸 — 주제 전체를 버리지 않는다) */
+function filteredConnections(value: unknown): StudyConnection[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => (isObject(item) && Number.isInteger(item.slot) && isText(item.text)
+    ? [{ slot: item.slot as number, text: item.text, submitted_at: isText(item.submitted_at) ? item.submitted_at : "" }] : []));
+}
+
+/** 글을 가리는 범위의 끝난(DONE) 질문 — 요소 · 정답 글을 받았어도 버린다(고침 2 의 4 · RETRY 는 자신의 정답 글을 둔다) */
+function withoutTruth(question: StudyQuizQuestion): StudyQuizQuestion {
+  if (question.state !== "DONE") return question;
+  const { elements: _elements, answer_text: _answerText, ...rest } = question;
+  return rest;
+}
+
 /** 통합 — 잠겨 있으면 연결 물음 · 연결을 싣지 않는다. 꼴이 틀리면 null */
 function filteredIntegration(value: unknown): StudyIntegration | null {
   if (!isObject(value) || !INTEGRATION_STATES.includes(value.state)) return null;
@@ -163,11 +185,8 @@ function filteredIntegration(value: unknown): StudyIntegration | null {
   const state = value.state as StudyIntegrationState;
   if (state === "LOCKED") return { state, connecting_questions: [], quiz };
   if (!isTextList(value.connecting_questions)) return null;
-  if (value.connections !== undefined && value.connections !== null && !isTextList(value.connections)) return null;
-  return {
-    state, connecting_questions: value.connecting_questions, quiz,
-    ...(isTextList(value.connections) ? { connections: value.connections } : {}),
-  };
+  const connections = filteredConnections(value.connections);
+  return { state, connecting_questions: value.connecting_questions, quiz, ...(connections.length > 0 ? { connections } : {}) };
 }
 
 /** 절 하나를 상태로 거른다 — 그 상태가 가질 칸만 골라 새로 만든다(backend 가 닫힌 절에 제목 · 글을 잘못 실어 보내도 싣지 않는다).
@@ -191,7 +210,7 @@ function filteredSection(value: unknown, hideStaged: boolean): StudySection | nu
   const hidden = (quiz !== undefined && isRetrieving(quiz)) || (hideStaged && base.kind === "STAGED");
   if (!hidden && !isText(value.markdown)) return null;
   const open: StudySection = { ...base, id: value.id, title: value.title, ...(hidden ? {} : { markdown: value.markdown as string }), ...question };
-  if (quiz !== undefined) open.quiz = quiz;
+  if (quiz !== undefined) open.quiz = hidden ? quiz.map(withoutTruth) : quiz;
   if (base.state === "CONTRAST" || base.state === "QUIZ" || base.state === "CONTRASTED") {
     const prediction = value.prediction;
     if (!isObject(prediction) || !isText(prediction.text)) return null;
@@ -220,6 +239,7 @@ export function studyTopicOf(data: unknown): StudyTopicData | null {
     if (integration === undefined) return null;
   }
   const hideStaged = integration !== undefined && integration.state === "QUIZ" && isRetrieving(integration.quiz);
+  if (integration !== undefined && hideStaged) integration = { ...integration, quiz: integration.quiz.map(withoutTruth) };
   const sections: StudySection[] = [];
   for (const item of data.sections) {
     const section = filteredSection(item, hideStaged);

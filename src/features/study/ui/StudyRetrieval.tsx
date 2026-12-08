@@ -187,8 +187,14 @@ function QuizResult({ question, onRetry }: { question: StudyQuizQuestion; onRetr
       </h3>
       <p className={styles.question}>{question.text}</p>
       {question.gave_up && <p className={styles.record}>포기하고 정답을 보았습니다 — 틀림으로 남깁니다.</p>}
-      <p className={styles.label}>정답</p>
-      <blockquote className={styles.prediction}>{question.answer_text}</blockquote>
+      {question.answer_text !== undefined ? (
+        <>
+          <p className={styles.label}>정답</p>
+          <blockquote className={styles.prediction}>{question.answer_text}</blockquote>
+        </>
+      ) : (
+        <p className={styles.hint}>떠올려 쓰는 동안 정답 글은 가려 둡니다.</p>
+      )}
       {question.state === "RETRY" && (
         <>
           <p className={styles.hint}>정답을 읽었으면 글을 보지 않고 한 번 더 써 봅니다 — 이번에는 힌트와 정답이 가려집니다.</p>
@@ -266,7 +272,9 @@ export function IntegrationPanel({ integration, actions }: { integration: StudyI
           {integration.connecting_questions.map((connectingQuestion, index) => (
             <div key={index}>
               <p className={styles.question}>{connectingQuestion}</p>
-              {integration.connections?.[index] !== undefined && <blockquote className={styles.prediction}>{integration.connections[index]}</blockquote>}
+              {integration.connections?.filter((connection) => connection.slot === index + 1).map((connection) => (
+                <blockquote key={connection.slot} className={styles.prediction}>{connection.text}</blockquote>
+              ))}
             </div>
           ))}
         </div>
