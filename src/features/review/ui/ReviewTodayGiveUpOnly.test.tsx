@@ -138,3 +138,24 @@ describe("고침 3 의 2 — give_up_only 포기 뒤의 알림 · 빈 목록", (
     expect(wholeText()).not.toContain(REVIEW_TRUTHS.elements.answerText.split(":")[0]);
   });
 });
+
+describe("고침 3 의 2 — 확정이 409 content_changed 뒤 확정 칸에서 포기했는데 응답에 그 항목이 없으면", () => {
+  it("일반 포기의 문구가 아니라 '내용이 바뀐 … 위키' 알림 · 정답 글은 없다", async () => {
+    const confirming = reviewTodayData([reviewItemAt("elements", "CONFIRM", { attemptId: PENDING_ID, suggestion: { elements: [{ present: true, quote: "예외가 난다" }, { present: false, quote: null }] } }), reviewItemAt("plain", "ANSWER")]);
+    replies["/api/review/confirmations"] = () => backendRejection(409, "content_changed");
+    replies["/api/review/today"] = () => ok(confirming);
+    replies["/api/review/give-ups"] = () => ok(submittedReviewToday(reviewTodayData([reviewItemAt("plain", "ANSWER")])));
+    const user = userEvent.setup();
+    render(<ReviewTodayView initialData={confirming} />);
+    await user.click(screen.getByRole("button", { name: "확정하기" }));
+    await waitFor(() => expect(postsTo("/api/review/confirmations")).toHaveLength(1), WAIT);
+    await waitFor(() => expect(screen.getByRole("button", { name: "포기하고 정답 보기" })).toBeInTheDocument(), WAIT);
+    await user.click(screen.getByRole("button", { name: "포기하고 정답 보기" }));
+    await user.click(screen.getByRole("button", { name: "확인: 포기하고 정답 보기" }));
+    await waitFor(() => expect(postsTo("/api/review/give-ups")).toHaveLength(1), WAIT);
+    await waitFor(() => expect(wholeText()).toContain("내용이 바뀐"), WAIT);
+    expect(wholeText()).toContain("위키");
+    expect(wholeText()).not.toContain("정답을 보이고");
+    expect(wholeText()).not.toContain(REVIEW_TRUTHS.elements.answerText.split(":")[0]);
+  });
+});
