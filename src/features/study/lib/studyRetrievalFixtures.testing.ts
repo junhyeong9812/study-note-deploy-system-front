@@ -37,9 +37,30 @@ interface QuestionOptions {
   hintsOpened?: number; attemptId?: string; ordinal?: number; suggestion?: StudySuggestion; grade?: StudyGrade; gaveUp?: boolean;
 }
 
+/** 새 질문 `N<k>`(조각 5 의 계약 — 새 질문 N) — 칸 · 꼴은 기존 질문과 같다. 정답 글은 요소의 줄을 `- <요소>` 로 이은 마크다운 목록(끝 줄바꿈 없음 —
+ *  고침 1 의 덧붙임 (라)). N3 은 Q3 과 같은 수 — 한 절에 함께 두어 이름이 다른 칸인지 본다 */
+const newQuestionTruth = (name: string, mark: string, text: string, elements: string[]): QuestionTruth => ({
+  number: Number(name.slice(1)), name, text, elements, answerText: elements.map((element) => `- ${element}`).join("\n"),
+  hints: [1, 2, 3].map((slot) => `새힌트표지${mark}${slot}: 새 질문 ${name} 의 힌트 ${slot} 칸`),
+});
+export const NEW_QUESTION_TRUTHS: Record<"N2" | "N3", QuestionTruth> = {
+  N2: newQuestionTruth("N2", "N2", "N2. (연결) 새질문표지N2: 모드와 정해진 길은 어떻게 이어지는가?",
+    ["새요소표지N2가: 모드가 직접 접근을 막는다.", "새요소표지N2나: 정해진 길이 허락된 일만 넘긴다."]),
+  N3: newQuestionTruth("N3", "N3", "N3. (개념) 새질문표지N3: 특권 명령이란 무엇인가?",
+    ["새요소표지N3가: 커널 모드에서만 실행된다.", "새요소표지N3나: 사용자 모드에서 쓰면 예외가 난다.", "새요소표지N3다: 장치 · 메모리 관리에 쓰인다."]),
+};
+
 /** 그 상태의 질문 칸 — 계약(고침 1 의 5)의 상태마다의 칸만 */
 export function questionAt(number: number, state: StudyQuizState, options: QuestionOptions = {}): StudyQuizQuestion {
-  const truth = QUESTION_TRUTHS[number];
+  return questionOf(QUESTION_TRUTHS[number], state, options);
+}
+
+/** 새 질문(`N2` · `N3`)의 그 상태의 칸 — 기존 질문과 같은 규칙 */
+export function newQuestionAt(name: keyof typeof NEW_QUESTION_TRUTHS, state: StudyQuizState, options: QuestionOptions = {}): StudyQuizQuestion {
+  return questionOf(NEW_QUESTION_TRUTHS[name], state, options);
+}
+
+function questionOf(truth: QuestionTruth, state: StudyQuizState, options: QuestionOptions): StudyQuizQuestion {
   const hintsOpened = options.hintsOpened ?? 0;
   const question: StudyQuizQuestion = {
     question: truth.name, text: truth.text, state, hints_opened: hintsOpened, hint_texts: truth.hints.slice(0, hintsOpened),
@@ -142,7 +163,7 @@ export function integrationAt(state: "CONNECT" | "QUIZ" | "DONE", q3: StudyQuizQ
 export function leakingDoneTruth(data: StudyTopicData): StudyTopicData {
   const leak = (question: StudyQuizQuestion): StudyQuizQuestion => {
     if (question.state !== "DONE") return question;
-    const truth = Object.values(QUESTION_TRUTHS).find((candidate) => candidate.name === question.question)!;
+    const truth = [...Object.values(QUESTION_TRUTHS), ...Object.values(NEW_QUESTION_TRUTHS)].find((candidate) => candidate.name === question.question)!;
     return { ...question, elements: truth.elements, answer_text: truth.answerText, hint_texts: truth.hints.slice(0, question.hints_opened) };
   };
   return { ...data, sections: data.sections.map((section) => (section.quiz ? { ...section, quiz: section.quiz.map(leak) } : section)) };
