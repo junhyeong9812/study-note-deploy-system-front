@@ -80,7 +80,8 @@ function ReviewList({ review }: { review: ReviewData }) {
         <ul className={styles.topics}>
           {[...counts].map(([topic, count]) => (
             <li key={topic} className={styles.topic}>
-              <Link href={`/wiki/${topic}`}>{topic}</Link>
+              {/* 변천사 편의 읽는 화면에는 퀴즈 창이 없다 — 단계 학습 화면으로 */}
+              <Link href={topic.startsWith("history/") ? `/study/${topic}` : `/wiki/${topic}`}>{topic}</Link>
               <span className={styles.count}>복습할 질문 {count}개</span>
             </li>
           ))}

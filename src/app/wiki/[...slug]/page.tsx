@@ -6,14 +6,14 @@ import PaneReader from "@/features/wiki/ui/PaneReader";
 import { BackendError, backendGet, type DocData, type TreeData } from "@/shared/api/backend";
 import { serverRequestId } from "@/shared/api/requestId";
 import { CHAPTER_KINDS, findNode, isAnswerDocPath, openableDoc, otherDocs } from "@/features/wiki/lib/tree";
-import { documentsToLoad } from "@/features/wiki/lib/subjectDocuments";
+import { documentsToLoad, isHistoryPost, withHistoryPostOnly } from "@/features/wiki/lib/subjectDocuments";
 import { quizTopicOf } from "@/features/quiz/lib/csTopic";
 import CsTopicView from "@/features/quiz/ui/CsTopicView";
 import { loadSummarySections } from "@/features/quiz/lib/loadSummarySections";
 import { loadTopicPlace, type TopicPlace } from "@/features/learning/lib/learningPaths";
 import TopicPathLine from "@/features/learning/ui/TopicPathLine";
 import { studyTopicAvailable } from "@/features/study/lib/loadStudyTopic";
-import ReadingMarkButton from "@/features/learning/ui/ReadingMarkButton";
+import ReadingMarkButton, { StudyTopicEnd } from "@/features/learning/ui/ReadingMarkButton";
 import QuizPanel from "@/features/quiz/ui/QuizPanel";
 import PracticeList from "@/features/practice/ui/PracticeList";
 import OldRevisionView from "@/features/history/ui/OldRevisionView";
@@ -76,7 +76,9 @@ export default async function WikiPage({ params, searchParams }: WikiPageProps) 
   const query = searchParams ? await searchParams : {};
   if (query.at !== undefined) return OldRevisionPage({ currentPath, at: query.at, requestId });
   const treeData = await backendGet<TreeData>("/api/tree", requestId);
-  const node = findNode(treeData.tree, currentPath);
+  const found = findNode(treeData.tree, currentPath);
+  // 변천사 편은 트리가 무엇을 주든 post.md 하나만 있는 주제로 — 질문 · 정답 · 그 밖의 글을 그리지도 가져오지도 않는다(단일 글 리더)
+  const node = found ? withHistoryPostOnly(found) : null;
 
   const fetchDoc = (path: string) =>
     backendGet<DocData>(`/api/doc?path=${encodeURIComponent(path)}`, requestId);
@@ -168,10 +170,15 @@ export default async function WikiPage({ params, searchParams }: WikiPageProps) 
 
   if (singleDoc) {
     // 단일 문서 보기 = 분할 리더. 챗은 LayoutShell 소유 — 기본 문서는 이 문서, 분할 중에는 오른쪽 열 대신 맨 위 창 안의 채팅(PaneReader)
+    // 변천사 편의 종류가 quiz(학습 경로가 준 것 하나가 신호 — 학습 API 를 묻지 않는다)면 경로 줄 · 글 끝에 "단계로 공부하기", 글 끝의 "다 읽음" 대신 "다음 편"
+    const studyLinked = singleDocPlace?.kind === "quiz" && node !== null && isHistoryPost(node);
+    let firstDocEnd: React.ReactNode = null;
+    if (singleDocPlace?.kind === "reading") firstDocEnd = <ReadingMarkButton place={singleDocPlace} />;
+    else if (singleDocPlace && studyLinked) firstDocEnd = <StudyTopicEnd place={singleDocPlace} />;
     body = (
       <PaneReader key={singleDoc.path} initialPath={singleDoc.path} initialMarkdown={singleDoc.markdown}
-                  pathLine={singleDocPlace ? <TopicPathLine place={singleDocPlace} inPane /> : null}
-                  firstDocEnd={singleDocPlace?.kind === "reading" ? <ReadingMarkButton place={singleDocPlace} /> : null} />
+                  pathLine={singleDocPlace ? <TopicPathLine place={singleDocPlace} inPane studyLinked={studyLinked} /> : null}
+                  firstDocEnd={firstDocEnd} />
     );
     chatDocPath = singleDoc.path;
     wide = true;
