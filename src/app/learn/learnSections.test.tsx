@@ -85,7 +85,7 @@ afterEach(() => {
 async function renderLearnPage() {
   const page = LearnPage as unknown as (props: unknown) => Promise<ReactElement>;
   render(await page({ params: Promise.resolve({}), searchParams: Promise.resolve({}) }));
-  await screen.findByRole("heading", { level: 1, name: "학습 경로" });
+  await screen.findByRole("heading", { level: 1, name: "로드맵" });
 }
 
 const sectionRegion = (title: string) => screen.getByRole("region", { name: title });
