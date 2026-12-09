@@ -35,6 +35,8 @@ export function HeaderLearningRecord({ children }: { children: ReactNode }) {
         if (thisLoad !== latestLoad) return;
         keepLearningHistory(loaded);
         setLoad(loaded);
+        // 모달이 열린 채 기록이 없어지거나 실패로 바뀌면 닫힌 것으로 — 뒤에 성공해도 저절로 다시 열리지 않는다
+        if (loaded.kind !== "loaded") setOpenTab(null);
       });
     };
     const reloadAfterChange = () => {
@@ -71,20 +73,21 @@ export function HeaderLearningRecord({ children }: { children: ReactNode }) {
 }
 
 /** 머리띠의 진행 단추(최근 30일의 막대 · 지금 경로의 "os 9/38") — 누르면 공부 기록의 모달.
- *  기록이 없거나 읽지 못하면(기록 없음 · 실패 · 꼴이 틀린 답) 막대 · 진행 수 대신 "공부 시작하기"(→ /learn). 응답 전에는 그리지 않는다. */
+ *  기록이 없음(`none`)이 확인되면 막대 · 진행 수 대신 "공부 시작하기"(→ /learn). 응답 전 · 실패 · 꼴이 틀린 답은 아무것도 그리지 않는다.
+ *  그린 것에는 `data-header-learning` — 머리띠(CSS)가 좁은 화면의 "로드맵" 글자 링크를 그때만 감춘다. */
 export default function HeaderLearningProgress() {
   const { load, open } = useContext(HeaderLearningRecordContext);
   const progressTextId = useId();
 
-  if (load === null) return null;
-  if (load.kind !== "loaded") {
-    return <Link href="/learn" className={styles.startLink} aria-label="공부 시작하기" data-short-label="시작">공부 시작하기</Link>;
+  if (load === null || load.kind === "failed") return null;
+  if (load.kind === "absent") {
+    return <Link href="/learn" className={styles.startLink} aria-label="공부 시작하기" data-short-label="시작" data-header-learning="">공부 시작하기</Link>;
   }
 
   const history = load.history;
   const currentPath = history.current_path;
   return (
-    <button type="button" className={styles.progressButton} aria-label="공부 기록 열기" aria-haspopup="dialog"
+    <button type="button" className={styles.progressButton} aria-label="공부 기록 열기" aria-haspopup="dialog" data-header-learning=""
             aria-describedby={currentPath ? progressTextId : undefined}
             onClick={(event) => open("record", event.currentTarget)}>
       <HistoryBarChart bars={historyBars(history, HEADER_BAR_DAYS)} label="최근 30일의 공부량"

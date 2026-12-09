@@ -26,6 +26,6 @@
   .header { gap: var(--space-2); padding: 0 var(--space-3); }
   /* 좁은 화면의 머리는 자리가 없다 — 밖으로 나가는 링크는 넓은 화면에서만 */
   .referenceLink { display: none; }
-  /* "로드맵" 글자 링크를 감춘다 — 진행 단추(모달의 "전체 보기") · "공부 시작하기"가 /learn 으로 간다 */
-  .learnLink { display: none; }
+  /* 진행 단추 · "공부 시작하기"가 그려졌으면 "로드맵" 글자 링크를 감춘다 — 그것(모달의 "전체 보기")이 /learn 으로 간다(그려지지 않았으면 그대로) */
+  .header:has([data-header-learning]) .learnLink { display: none; }
 }

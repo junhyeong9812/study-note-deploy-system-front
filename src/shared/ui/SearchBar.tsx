@@ -5,7 +5,7 @@ import { renderMarked } from "@/features/search/lib/mark";
 
 interface SuggestItem { path: string; title: string; doc_kind: string; snippet: string }
 
-/** 폰 폭(<720)의 검색 칸은 좁다 — placeholder 를 짧게("노트 검색"이 잘려 보이지 않게) */
+/** 폰 폭(<720)의 검색 칸은 좁다(두 글자도 들지 않는다) — placeholder 를 비우고 돋보기만(접근 이름은 aria-label) */
 const PHONE_WIDTH_QUERY = "(max-width: 719px)";
 
 /** 폰 폭이면 true — 서버 렌더 · 첫 그림은 false(넓은 글자), 마운트 뒤 맞춘다(matchMedia 가 없는 곳은 넓은 폭으로) */
@@ -72,7 +72,8 @@ export default function SearchBar() {
               if (event.key === "ArrowUp") { event.preventDefault(); setActive((a) => Math.max(a - 1, -1)); }
               if (event.key === "Escape") setItems([]);
             }}
-            placeholder={phoneWidth ? "검색" : "노트 검색"}
+            placeholder={phoneWidth ? "" : "노트 검색"}
+            aria-label="노트 검색"
             style={{ flex: 1, padding: "0.5rem 0.9rem", border: "none", outline: "none",
                      background: "transparent", color: "var(--fg)", fontSize: "0.9rem" }}
           />

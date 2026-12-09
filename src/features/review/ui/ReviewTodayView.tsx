@@ -214,6 +214,7 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
         return;
       }
       showData(next);
+      announceReviewTodayChanged(next);   // 머리띠의 "복습 N" — 이 목록의 수로
       setCurrentKey(null);
       setNotice(NOTICE.reloaded);
       setFocusRequest((count) => count + 1);
@@ -238,13 +239,13 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
       }
       const envelope = await response.json().catch(() => null);
       if (response.ok && envelope?.success === true) {
-        announceReviewTodayChanged();   // 머리띠의 "복습 N" — 쥔 수를 버리고 다시 부른다
         const next = reviewTodayOf(envelope.data);
         if (next === null) {   // 저장은 되었을 수 있다 — 지금 목록을 다시 받는다
           await reload();
           return "saved";
         }
         showData(next);
+        announceReviewTodayChanged(next);   // 머리띠의 "복습 N" — 이 목록의 수로
         setSubmittedHere(true);
         setCurrentKey(keyOf(item));
         setNotice(next.already === true ? NOTICE.already : savedNotice);
