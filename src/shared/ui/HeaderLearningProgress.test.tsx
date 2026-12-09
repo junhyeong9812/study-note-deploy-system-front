@@ -193,10 +193,25 @@ describe("머리띠의 진행 단추 — progress 가 loaded 일 때", () => {
   });
 });
 
-// 12-09(header-progress-review) — 기록이 없으면 진행 단추 대신 "공부 시작하기"(→ /learn)를 그린다(옛 계약: 아무것도 그리지 않음)
-describe("머리띠의 진행 단추 — 기록이 없거나 읽지 못하면 막대 · 진행 수 대신 '공부 시작하기'", () => {
-  const CASES: [string, SiteReply][] = [
-    ["progress none(기록 없는 브라우저)", () => envelope(historyData({ progress: "none", days: [], current_path: null }))],
+// 12-09(header-progress-review) 고침 1 의 1 — 기록이 없음(none)이 확인된 방문자에게만 "공부 시작하기"(→ /learn) ·
+// 실패(unavailable · 503 · 꼴 틀림 · 던짐)는 진행 단추도 "공부 시작하기"도 그리지 않는다(옛 계약: 모두 아무것도 그리지 않음)
+describe("머리띠의 진행 단추 — 기록이 없으면 '공부 시작하기' · 읽지 못하면 아무것도", () => {
+  it("progress none(기록 없는 브라우저) → '공부 시작하기'(→ /learn) · 진행 단추 · 사용자 표시가 없고 머리띠의 나머지는 그대로 · 콘솔 오류 없음", async () => {
+    historyReply = () => envelope(historyData({ progress: "none", days: [], current_path: null }));
+    const consoleError = vi.spyOn(console, "error");
+    render(<Header />);
+    await settle();
+    expect(callsTo(calls, HISTORY_PATHNAME)).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "공부 시작하기" })).toHaveAttribute("href", "/learn");
+    expect(screen.queryByRole("button", { name: PROGRESS_BUTTON_NAME })).toBeNull();
+    expect(screen.queryByRole("button", { name: USER_BUTTON_NAME })).toBeNull();
+    expect(screen.queryByText(/세션 /)).toBeNull();
+    expect(screen.getByRole("link", { name: "로드맵" })).toHaveAttribute("href", "/learn");
+    expect(screen.getByRole("link", { name: "최근 바뀐 글" })).toHaveAttribute("href", "/recent");
+    expect(consoleError).not.toHaveBeenCalled();
+  });
+
+  const FAILED: [string, SiteReply][] = [
     ["progress unavailable(기록 저장소 장애)", () => envelope(historyData({ progress: "unavailable", days: [] }))],
     ["503 backend_unreachable", () => rejection(503, "backend_unreachable")],
     ["꼴이 틀린 답(days 가 배열이 아님)", () => envelope({ ...historyData(), days: "broken" })],
@@ -204,13 +219,14 @@ describe("머리띠의 진행 단추 — 기록이 없거나 읽지 못하면 �
     ["fetch 가 던짐(네트워크 끊김)", () => { throw new TypeError("Failed to fetch"); }],
   ];
 
-  it.each(CASES)("%s → '공부 시작하기'(→ /learn) · 진행 단추 · 사용자 표시가 없고 머리띠의 나머지는 그대로 · 콘솔 오류 없음", async (_label, reply) => {
+  it.each(FAILED)("%s → 진행 단추 · '공부 시작하기' · 사용자 표시가 모두 없고 머리띠의 나머지는 그대로 · 콘솔 오류 없음", async (_label, reply) => {
     historyReply = reply;
     const consoleError = vi.spyOn(console, "error");
     render(<Header />);
     await settle();
     expect(callsTo(calls, HISTORY_PATHNAME)).toHaveLength(1);
-    expect(screen.getByRole("link", { name: "공부 시작하기" })).toHaveAttribute("href", "/learn");
+    expect(screen.queryByRole("link", { name: "공부 시작하기" })).toBeNull();
+    expect(screen.queryByText("공부 시작하기")).toBeNull();
     expect(screen.queryByRole("button", { name: PROGRESS_BUTTON_NAME })).toBeNull();
     expect(screen.queryByRole("button", { name: USER_BUTTON_NAME })).toBeNull();
     expect(screen.queryByText(/세션 /)).toBeNull();

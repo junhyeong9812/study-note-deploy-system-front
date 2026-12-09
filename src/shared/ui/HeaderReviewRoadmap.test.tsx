@@ -10,6 +10,7 @@ import { callsTo, envelope, rejection, stubSiteFetch, type SiteCall, type SiteRe
 import type { ReviewItem, ReviewTodayData } from "@/features/review/lib/reviewToday";
 import { reviewItemAt, reviewTodayData, submittedReviewToday } from "@/features/review/lib/reviewFixtures.testing";
 import ReviewTodayView from "@/features/review/ui/ReviewTodayView";
+import { LEARNING_HISTORY_CHANGED_EVENT } from "@/features/learning/lib/learningHistory";
 import Header from "@/shared/ui/Header";
 
 /*
@@ -21,7 +22,10 @@ import Header from "@/shared/ui/Header";
  * - "학습 경로" 글자 → "로드맵"(→ /learn) · `/learn` 의 제목도 "로드맵"(그 테스트는 learnPage.test.tsx 등).
  * - 기록이 없는 방문자에게 "공부 시작하기"(→ /learn) · 기록이 있으면 지금의 진행 단추 그대로.
  * - 사용자 표시("세션 …")는 진행 단추 옆이 아니라 헤더의 오른쪽 끝(테마 단추 앞 · 같은 묶음).
- * - 폰 폭(<720)의 검색 칸 placeholder 는 "검색"(넓은 폭은 "노트 검색" 그대로).
+ * - 폰 폭(<720)의 검색 칸 placeholder 는 빈 글자 · 접근 이름 "노트 검색"은 그대로(넓은 폭은 "노트 검색").
+ * 고침 1(명세 끝 — 앞 절과 다른 곳은 고침 1 이 이긴다): "공부 시작하기"는 none 이 확인된 방문자에게만(실패 · 꼴 틀림 · 응답 전은 아무것도) ·
+ * 복습을 낸 뒤의 수는 응답(POST 성공 · 409 뒤 다시 받기)의 목록에서 세어 헤더가 바로 바꾼다(헤더가 GET 을 더 부르지 않는다) ·
+ * 모달이 열린 채 진행 조회가 실패로 바뀌면 모달은 닫힌 것으로(뒤에 성공해도 저절로 다시 열리지 않는다).
  * 쥔 복습 수를 버리는 함수: `@/features/review/lib/reviewTodayCount` 의 `forgetReviewTodayCount()`(진행 조회의 `forgetLearningHistory` 와 같은 꼴) —
  * 구현 전에도 이 파일의 다른 테스트가 서게 동적 import 로 부른다.
  */
@@ -269,17 +273,17 @@ describe("헤더의 복습 조회 — 브라우저에서 한 번 · 낸 뒤 다�
     expect(callsTo(calls, REVIEW_TODAY_PATHNAME)).toHaveLength(2);
   });
 
-  it("/review 쪽에서 복습을 내면(POST 성공) 같은 쪽의 헤더가 다시 불러 수가 줄어든다", async () => {
-    let gaveUp = false;
+  it("/review 쪽에서 복습을 내면(POST 성공) 같은 쪽의 헤더 수가 응답의 수로 줄고 GET /api/review/today 는 더 부르지 않는다", async () => {
     const startList = reviewTodayData([reviewItemAt("elements", "ANSWER"), reviewItemAt("self", "ANSWER"), reviewItemAt("plain", "ANSWER")]);
     const afterGiveUp = reviewTodayData([
       reviewItemAt("self", "ANSWER"), reviewItemAt("plain", "ANSWER"), reviewItemAt("elements", "DONE", { grade: "WRONG" }),
     ]);
-    reviewReply = () => envelope(gaveUp ? afterGiveUp : startList);
+    // GET 은 늘 처음 목록(3) — 헤더가 다시 불렀다면 3 으로 돌아간다
+    reviewReply = () => envelope(startList);
     ({ calls } = stubSiteFetch({
       [HISTORY_PATHNAME]: (url) => historyReply(url),
       [REVIEW_TODAY_PATHNAME]: (url) => reviewReply(url),
-      "/api/review/give-ups": () => { gaveUp = true; return envelope(submittedReviewToday(afterGiveUp)); },
+      "/api/review/give-ups": () => envelope(submittedReviewToday(afterGiveUp)),
     }));
     const user = userEvent.setup();
     await renderHeader(<><Header search={false} /><ReviewTodayView initialData={startList} /></>);
@@ -290,6 +294,41 @@ describe("헤더의 복습 조회 — 브라우저에서 한 번 · 낸 뒤 다�
     await user.click(screen.getByRole("button", { name: "확인: 포기하고 정답 보기" }));
     await waitFor(() => expect(callsTo(calls, "/api/review/give-ups")).toHaveLength(1));
     await waitFor(() => expect(shownText(reviewLink())).toMatch(/^복습\s?2$/), { timeout: 5_000 });
+    await settle();
+    expect(callsTo(calls, REVIEW_TODAY_PATHNAME)).toHaveLength(1);
+    expect(shownText(reviewLink())).toMatch(/^복습\s?2$/);
+
+    // 쥔 값도 그 수 — 다시 마운트해도 부르지 않고 2
+    cleanup();
+    await renderHeader();
+    await waitFor(() => expect(shownText(reviewLink())).toMatch(/^복습\s?2$/));
+    expect(callsTo(calls, REVIEW_TODAY_PATHNAME)).toHaveLength(1);
+  });
+
+  it("409(목록이 어긋남) 뒤 복습 화면의 다시 받기가 성공하면 헤더 수가 그 응답의 수로 바뀐다 — 헤더 자신은 GET 을 더 부르지 않는다", async () => {
+    let conflicted = false;
+    const startList = reviewTodayData([reviewItemAt("elements", "ANSWER"), reviewItemAt("self", "ANSWER"), reviewItemAt("plain", "ANSWER")]);
+    const reloaded = reviewTodayData([
+      reviewItemAt("plain", "ANSWER"), reviewItemAt("elements", "DONE", { grade: "WRONG" }), reviewItemAt("self", "DONE", { grade: "CORRECT" }),
+    ]);
+    reviewReply = () => envelope(conflicted ? reloaded : startList);
+    ({ calls } = stubSiteFetch({
+      [HISTORY_PATHNAME]: (url) => historyReply(url),
+      [REVIEW_TODAY_PATHNAME]: (url) => reviewReply(url),
+      "/api/review/answers": () => { conflicted = true; return rejection(409, "not_in_today"); },
+    }));
+    const user = userEvent.setup();
+    await renderHeader(<><Header search={false} /><ReviewTodayView initialData={startList} /></>);
+    await waitFor(() => expect(shownText(reviewLink())).toMatch(/^복습\s?3$/));
+    expect(callsTo(calls, REVIEW_TODAY_PATHNAME)).toHaveLength(1);
+
+    await user.click(screen.getByRole("textbox", { name: "내 답" }));
+    await user.paste("예외가 나고 커널이 처리한다");
+    await user.click(screen.getByRole("button", { name: "답 내기" }));
+    await waitFor(() => expect(callsTo(calls, "/api/review/answers")).toHaveLength(1));
+    await waitFor(() => expect(shownText(reviewLink())).toMatch(/^복습\s?1$/), { timeout: 5_000 });
+    await settle();
+    // 헤더의 처음 조회 하나 + 복습 화면의 다시 받기 하나 — 헤더가 더 부르지 않는다
     expect(callsTo(calls, REVIEW_TODAY_PATHNAME)).toHaveLength(2);
   });
 });
@@ -328,16 +367,9 @@ describe("'로드맵' 링크 — '학습 경로' 글자는 없다", () => {
   });
 });
 
-describe("진행 단추 — 기록 없는 방문자에게 '공부 시작하기'", () => {
-  const NOT_LOADED: [string, SiteReply][] = [
-    ["progress none(기록 없는 브라우저)", NO_RECORDS],
-    ["progress unavailable", () => envelope(historyData({ progress: "unavailable", days: [] }))],
-    ["503 backend_unreachable", () => rejection(503, "backend_unreachable")],
-    ["꼴이 틀린 답(days 가 배열이 아님)", () => envelope({ ...historyData(), days: "broken" })],
-  ];
-
-  it.each(NOT_LOADED)("%s → '공부 시작하기'(→ /learn) · 진행 단추(막대 · 진행 수) · 사용자 표시는 없다", async (_label, reply) => {
-    historyReply = reply;
+describe("진행 단추 — 기록 없음(none)이 확인된 방문자에게만 '공부 시작하기'(고침 1 의 1)", () => {
+  it("progress none → '공부 시작하기'(→ /learn) · 진행 단추(막대 · 진행 수) · 사용자 표시는 없다", async () => {
+    historyReply = NO_RECORDS;
     await renderHeader();
     const startLink = await within(banner()).findByRole("link", { name: "공부 시작하기" });
     expect(startLink).toHaveAttribute("href", "/learn");
@@ -346,6 +378,25 @@ describe("진행 단추 — 기록 없는 방문자에게 '공부 시작하기'"
     expect(banner().textContent ?? "").not.toMatch(/\d+\/\d+/);
     expect(screen.queryByRole("button", { name: USER_BUTTON_NAME })).toBeNull();
     expect(screen.queryByText(/세션 /)).toBeNull();
+  });
+
+  const NOT_KNOWN: [string, SiteReply][] = [
+    ["progress unavailable(서버가 계산하지 못함 — 기록 없음이 확인된 것이 아니다)", () => envelope(historyData({ progress: "unavailable", days: [] }))],
+    ["503 backend_unreachable", () => rejection(503, "backend_unreachable")],
+    ["꼴이 틀린 답(days 가 배열이 아님)", () => envelope({ ...historyData(), days: "broken" })],
+    ["응답 전(끝나지 않는 조회)", () => new Promise<Response>(() => {})],
+  ];
+
+  it.each(NOT_KNOWN)("%s → 진행 단추도 '공부 시작하기'도 없고 '로드맵'(→ /learn)은 남는다", async (_label, reply) => {
+    historyReply = reply;
+    await renderHeader();
+    expect(callsTo(calls, HISTORY_PATHNAME)).toHaveLength(1);
+    expect(screen.queryByRole("link", { name: "공부 시작하기" })).toBeNull();
+    expect(screen.queryByText("공부 시작하기")).toBeNull();
+    expect(screen.queryByRole("button", { name: PROGRESS_BUTTON_NAME })).toBeNull();
+    expect(screen.queryByRole("img", { name: "최근 30일의 공부량" })).toBeNull();
+    expect(screen.queryByRole("button", { name: USER_BUTTON_NAME })).toBeNull();
+    expect(within(banner()).getByRole("link", { name: "로드맵" })).toHaveAttribute("href", "/learn");
   });
 
   it("기록이 있으면 지금의 진행 단추(막대 · 'os 9/38' · 누르면 기록 모달) — '공부 시작하기'는 없다", async () => {
@@ -358,6 +409,29 @@ describe("진행 단추 — 기록 없는 방문자에게 '공부 시작하기'"
     expect(screen.queryByText("공부 시작하기")).toBeNull();
     await user.click(progressButton);
     expect(screen.getByRole("dialog", { name: "공부 기록" })).toBeInTheDocument();
+  });
+});
+
+describe("모달이 열린 채 진행 조회가 실패로 바뀌면(고침 1 의 3)", () => {
+  it("모달이 사라지고 · 이어 조회가 성공으로 바뀌어도 저절로 다시 열리지 않는다(진행 단추는 다시 선다)", async () => {
+    const user = userEvent.setup();
+    await renderHeader();
+    await user.click(await screen.findByRole("button", { name: PROGRESS_BUTTON_NAME }));
+    expect(screen.getByRole("dialog", { name: "공부 기록" })).toBeInTheDocument();
+
+    historyReply = () => rejection(503, "backend_unreachable");
+    act(() => { window.dispatchEvent(new Event(LEARNING_HISTORY_CHANGED_EVENT)); });
+    await settle();
+    expect(callsTo(calls, HISTORY_PATHNAME)).toHaveLength(2);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("button", { name: PROGRESS_BUTTON_NAME })).toBeNull();
+
+    historyReply = () => envelope(historyData());
+    act(() => { window.dispatchEvent(new Event(LEARNING_HISTORY_CHANGED_EVENT)); });
+    await settle();
+    expect(callsTo(calls, HISTORY_PATHNAME)).toHaveLength(3);
+    expect(await screen.findByRole("button", { name: PROGRESS_BUTTON_NAME })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
 
@@ -394,16 +468,18 @@ describe("사용자 표시의 자리 — 헤더의 오른쪽 끝(테마 단추 �
   });
 });
 
-describe("검색 칸의 placeholder — 폰 폭은 '검색'", () => {
-  it("폭 390 이면 검색 칸의 placeholder 가 '검색'", async () => {
+describe("검색 칸 — 폰 폭은 placeholder 를 비운다 · 접근 이름은 '노트 검색' 그대로(고침 1 의 4)", () => {
+  it("폭 390 이면 검색 칸의 placeholder 가 빈 글자(또는 없음) · 접근 이름은 '노트 검색'", async () => {
     stubViewport(390);
     await renderHeader();
-    await waitFor(() => expect(within(banner()).getByRole("textbox")).toHaveAttribute("placeholder", "검색"));
+    const searchBox = within(banner()).getByRole("textbox", { name: "노트 검색" });
+    await waitFor(() => expect(searchBox.getAttribute("placeholder") ?? "").toBe(""));
+    expect(within(banner()).getByRole("textbox", { name: "노트 검색" })).toBe(searchBox);
   });
 
-  it("폭 1280 이면 '노트 검색' 그대로", async () => {
+  it("폭 1280 이면 placeholder '노트 검색' 그대로 · 접근 이름도 '노트 검색'", async () => {
     stubViewport(1280);
     await renderHeader();
-    expect(within(banner()).getByRole("textbox")).toHaveAttribute("placeholder", "노트 검색");
+    expect(within(banner()).getByRole("textbox", { name: "노트 검색" })).toHaveAttribute("placeholder", "노트 검색");
   });
 });
