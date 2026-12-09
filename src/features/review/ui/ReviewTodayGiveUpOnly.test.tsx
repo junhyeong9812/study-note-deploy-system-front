@@ -35,6 +35,20 @@ const bodyOf = (call: BackendCall) => JSON.parse(call.body) as Record<string, un
 const postsTo = (pathname: string) => calls.filter((call) => call.url.pathname === pathname && call.method === "POST").map(bodyOf);
 const wholeText = () => document.body.textContent ?? "";
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+/** give_up_only 항목의 포기 단추 — 고침 4 의 4(다): "포기하고 넘어가기" 류(문구는 "넘어가기"를 담고 "정답 보기"는 없다) */
+const skipButtons = () => screen.queryAllByRole("button").filter((button) => {
+  const name = button.textContent ?? "";
+  return name.includes("넘어가기") && !name.startsWith("확인");
+});
+const skipButton = () => {
+  expect(skipButtons(), "give_up_only 의 '넘어가기' 단추가 하나여야 한다").toHaveLength(1);
+  return skipButtons()[0];
+};
+const confirmSkipButton = () => {
+  const found = screen.queryAllByRole("button").filter((button) => (button.textContent ?? "").startsWith("확인") && (button.textContent ?? "").includes("넘어가기"));
+  expect(found, "확인 단추('확인: … 넘어가기')가 하나여야 한다").toHaveLength(1);
+  return found[0];
+};
 
 /** 첫 항목이 give_up_only — 화면에는 서버처럼 파서를 거친 목록을 준다(파서가 꼴을 받아야 화면이 선다) */
 function listWithGiveUpOnly(key: ReviewKey, state: "CONFIRM" | "GRADE"): ReviewTodayData {
@@ -60,10 +74,10 @@ afterEach(() => {
 });
 
 describe("고침 2 의 2 — give_up_only 항목은 포기 칸만", () => {
-  it.each([["elements", "CONFIRM"], ["self", "GRADE"]] as const)("%s %s + give_up_only — 질문과 '포기하고 정답 보기'만 · 답 칸 · 확정 칸 · 채점 단추가 없다", async (key, state) => {
+  it.each([["elements", "CONFIRM"], ["self", "GRADE"]] as const)("%s %s + give_up_only — 질문과 '포기하고 넘어가기'만 · 답 칸 · 확정 칸 · 채점 단추가 없다", async (key, state) => {
     render(<ReviewTodayView initialData={listWithGiveUpOnly(key, state)} />);
     expect(wholeText()).toContain(REVIEW_TRUTHS[key].text);
-    expect(screen.getByRole("button", { name: "포기하고 정답 보기" })).toBeInTheDocument();
+    expect(skipButton()).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "내 답" })).toBeNull();
     expect(screen.queryAllByRole("radiogroup")).toEqual([]);
     expect(screen.queryByRole("button", { name: "확정하기" })).toBeNull();
@@ -75,10 +89,10 @@ describe("고침 2 의 2 — give_up_only 항목은 포기 칸만", () => {
   it("포기는 확인 한 번 · 새 attempt_id 의 give-ups 하나 = { attempt_id, topic, question, question_hash, variant } → 정답 글", async () => {
     const user = userEvent.setup();
     render(<ReviewTodayView initialData={listWithGiveUpOnly("elements", "CONFIRM")} />);
-    await user.click(screen.getByRole("button", { name: "포기하고 정답 보기" }));
+    await user.click(skipButton());
     await settle();
     expect(postsTo("/api/review/give-ups")).toEqual([]);
-    await user.click(screen.getByRole("button", { name: "확인: 포기하고 정답 보기" }));
+    await user.click(confirmSkipButton());
     await waitFor(() => expect(postsTo("/api/review/give-ups")).toHaveLength(1), WAIT);
     const truth = REVIEW_TRUTHS.elements;
     expect(postsTo("/api/review/give-ups")[0]).toEqual({
@@ -108,8 +122,8 @@ describe("고침 2 의 3 — 포기의 재전송이 200 · already 면 처음 �
 describe("고침 3 의 2 — give_up_only 포기 뒤의 알림 · 빈 목록", () => {
   /** give_up_only 항목을 포기한다(확인 한 번) */
   async function giveUpPending(user: ReturnType<typeof userEvent.setup>) {
-    await user.click(screen.getByRole("button", { name: "포기하고 정답 보기" }));
-    await user.click(screen.getByRole("button", { name: "확인: 포기하고 정답 보기" }));
+    await user.click(skipButton());
+    await user.click(confirmSkipButton());
     await waitFor(() => expect(postsTo("/api/review/give-ups")).toHaveLength(1), WAIT);
   }
   const onlyGiveUpOnly = () => reviewTodayOf(JSON.parse(JSON.stringify(reviewTodayData([giveUpOnlyItemAt("elements", "CONFIRM", PENDING_ID)]))))
@@ -157,5 +171,17 @@ describe("고침 3 의 2 — 확정이 409 content_changed 뒤 확정 칸에서 
     expect(wholeText()).toContain("위키");
     expect(wholeText()).not.toContain("정답을 보이고");
     expect(wholeText()).not.toContain(REVIEW_TRUTHS.elements.answerText.split(":")[0]);
+  });
+});
+
+describe("고침 4 의 4(다) — give_up_only 항목의 단추 · 안내문", () => {
+  it.each([["elements", "CONFIRM"], ["self", "GRADE"]] as const)("%s %s — '정답 보기'가 없고 '넘어가기'를 담는다(확인 단추도)", async (key, state) => {
+    const user = userEvent.setup();
+    render(<ReviewTodayView initialData={listWithGiveUpOnly(key, state)} />);
+    expect(wholeText()).toContain("넘어가기");
+    expect(wholeText()).not.toContain("정답 보기");
+    await user.click(skipButton());
+    expect(confirmSkipButton()).toBeInTheDocument();
+    expect(wholeText()).not.toContain("정답 보기");
   });
 });
