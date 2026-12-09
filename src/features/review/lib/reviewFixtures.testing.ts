@@ -12,7 +12,10 @@ export interface ReviewTruth {
   elements: string[]; answerText: string; variantAnswer: string | null;
 }
 
-export type ReviewKey = "elements" | "self" | "plain";
+/** newQuestion = 새 질문 `N1`(조각 5 — elements 모드 · 바꾼 질문 없음 · 정답 글은 요소의 `- <요소>` 목록) — elements 와 같은 주제 */
+export type ReviewKey = "elements" | "self" | "plain" | "newQuestion";
+
+const NEW_QUESTION_ELEMENTS = ["새복습요소표지가: 커널 모드에서만 실행된다.", "새복습요소표지나: 사용자 모드에서 쓰면 예외가 난다."];
 
 export const REVIEW_TRUTHS: Record<ReviewKey, ReviewTruth> = {
   elements: {
@@ -34,6 +37,13 @@ export const REVIEW_TRUTHS: Record<ReviewKey, ReviewTruth> = {
     text: "복습질문표지3: 프로그램이 커널의 일을 부탁하는 정해진 길은?", variant: null, mode: "elements",
     elements: ["복습요소표지3가: 정해진 명령으로 커널에 들어간다.", "복습요소표지3나: 번호로 할 일을 고른다."],
     answerText: "복습정답표지3: 시스템 호출 명령으로 커널에 들어가 번호로 처리기를 고른다.",
+    variantAnswer: null,
+  },
+  newQuestion: {
+    topic: "cs/os/kernel-mode", question: "N1", question_hash: "d".repeat(64),
+    text: "N1. (개념) 새복습질문표지: 특권 명령이란 무엇인가?", variant: null, mode: "elements",
+    elements: NEW_QUESTION_ELEMENTS,
+    answerText: NEW_QUESTION_ELEMENTS.map((element) => `- ${element}`).join("\n"),
     variantAnswer: null,
   },
 };
