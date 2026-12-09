@@ -244,7 +244,7 @@ describe("꼴이 틀린 답 · 조회 실패", () => {
   it("groups 의 원소에 paths 배열이 없으면 /learn 은 서고 안내만 · 홈 카드는 없다", async () => {
     pathsReply = () => envelope({ ...learningPathsData(), groups: [{ id: "part-1", title: "Part 1", parallel: false }] });
     await renderLearnPage();
-    expect(screen.getByRole("heading", { level: 1, name: "학습 경로" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "로드맵" })).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("학습 경로를 불러오지 못했습니다.");
     cleanup();
     render(await HomePage());

@@ -112,7 +112,7 @@ describe("모달의 Esc — 뒤의 창 · 드로어(window 의 keydown)에 닿�
   });
 });
 
-describe("답의 안쪽 칸의 꼴이 틀리면 머리띠는 그리지 않는다(쪽은 무너지지 않는다)", () => {
+describe("답의 안쪽 칸의 꼴이 틀리면 진행 단추 · 사용자 표시를 그리지 않는다(쪽은 무너지지 않는다)", () => {
   const LONG_LABEL = "a".repeat(300);
   const withoutVisitorLabel = () => { const data = historyData(); delete data.visitor_label; return data; };
   const CASES: [string, () => unknown][] = [
@@ -136,7 +136,7 @@ describe("답의 안쪽 칸의 꼴이 틀리면 머리띠는 그리지 않는다
     expect(callsTo(calls, HISTORY_PATHNAME)).toHaveLength(1);
     expect(screen.queryByRole("button", { name: PROGRESS_BUTTON_NAME })).toBeNull();
     expect(screen.queryByRole("button", { name: USER_BUTTON_NAME })).toBeNull();
-    expect(screen.getByRole("link", { name: "학습 경로" })).toHaveAttribute("href", "/learn");
+    expect(screen.getByRole("link", { name: "로드맵" })).toHaveAttribute("href", "/learn");
     expect(consoleError).not.toHaveBeenCalled();
   });
 });

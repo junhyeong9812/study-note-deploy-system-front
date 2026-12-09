@@ -77,7 +77,7 @@ describe("첫 화면 — 오늘 복습할 것", () => {
     render(await homePageWithin(1_000));
     expect(serverPaths).toEqual(["/api/tree", `/api/doc?path=${encodeURIComponent("README.md")}`]);
     await screen.findByRole("region", { name: REVIEW_REGION_NAME });
-    expect([...browserPaths].sort()).toEqual(["/api/learning/history", "/api/quiz/review"]);
+    expect([...browserPaths].sort()).toEqual(["/api/learning/history", "/api/quiz/review", "/api/review/today"]);
   });
 
   it("복습 목록이 오래 걸려도 서버 렌더는 끝나고 첫 화면의 나머지(README · 사이드바)는 그대로 보인다", async () => {
@@ -108,7 +108,7 @@ describe("첫 화면 — 오늘 복습할 것", () => {
     reviewReply = () => reviewResponse({ progress: "none", items: [] });
     render(await HomePage());
     await new Promise((resolve) => setTimeout(resolve, 20));
-    expect([...browserPaths].sort()).toEqual(["/api/learning/history", "/api/quiz/review"]);
+    expect([...browserPaths].sort()).toEqual(["/api/learning/history", "/api/quiz/review", "/api/review/today"]);
     expect(screen.queryByRole("region", { name: REVIEW_REGION_NAME })).toBeNull();
     expect(screen.getByText(README_TEXT)).toBeVisible();
   });

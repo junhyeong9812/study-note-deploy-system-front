@@ -5,11 +5,29 @@ import { renderMarked } from "@/features/search/lib/mark";
 
 interface SuggestItem { path: string; title: string; doc_kind: string; snippet: string }
 
+/** 폰 폭(<720)의 검색 칸은 좁다(두 글자도 들지 않는다) — placeholder 를 비우고 돋보기만(접근 이름은 aria-label) */
+const PHONE_WIDTH_QUERY = "(max-width: 719px)";
+
+/** 폰 폭이면 true — 서버 렌더 · 첫 그림은 false(넓은 글자), 마운트 뒤 맞춘다(matchMedia 가 없는 곳은 넓은 폭으로) */
+function usePhoneWidth(): boolean {
+  const [phoneWidth, setPhoneWidth] = useState(false);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const query = window.matchMedia(PHONE_WIDTH_QUERY);
+    const update = () => setPhoneWidth(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  return phoneWidth;
+}
+
 export default function SearchBar() {
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<SuggestItem[]>([]);
   const [active, setActive] = useState(-1);
   const router = useRouter();
+  const phoneWidth = usePhoneWidth();
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {                                   // 입력 → 200ms 디바운스 → ES 자동완성
@@ -54,7 +72,8 @@ export default function SearchBar() {
               if (event.key === "ArrowUp") { event.preventDefault(); setActive((a) => Math.max(a - 1, -1)); }
               if (event.key === "Escape") setItems([]);
             }}
-            placeholder="노트 검색"
+            placeholder={phoneWidth ? "" : "노트 검색"}
+            aria-label="노트 검색"
             style={{ flex: 1, padding: "0.5rem 0.9rem", border: "none", outline: "none",
                      background: "transparent", color: "var(--fg)", fontSize: "0.9rem" }}
           />

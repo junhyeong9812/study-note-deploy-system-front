@@ -14,7 +14,7 @@
 /* 공부 기록의 모달은 머리띠 안에서 화면에 고정된다 — 열린 동안 머리띠의 쌓임을 드로어(좁은 화면의 트리) 위로 올린다 */
 .header:has([role="dialog"]) { z-index: calc(var(--z-drawer) + 1); }
 
-/* 중간 폭 — 검색 칸의 자리(입력 140px 이상)를 남기게 틈을 줄이고 머리의 링크(학습 경로 · 최근 바뀐 글)는 두 글자로
+/* 중간 폭 — 검색 칸의 자리(입력 140px 이상)를 남기게 틈을 줄이고 머리의 링크(최근 바뀐 글)는 두 글자로
    (글자를 0 크기로 두고 짧은 이름을 그린다 — 접근 이름은 aria-label). 좁은 화면(<720)도 같다 */
 @media (max-width: 959px) {
   .header { gap: var(--space-4); padding: 0 var(--space-4); }
@@ -26,6 +26,6 @@
   .header { gap: var(--space-2); padding: 0 var(--space-3); }
   /* 좁은 화면의 머리는 자리가 없다 — 밖으로 나가는 링크는 넓은 화면에서만 */
   .referenceLink { display: none; }
-  /* 진행 단추가 있으면 "경로" 글자 링크를 감춘다 — 모달의 "전체 보기"가 /learn 으로 간다(단추가 없는 방문자에게는 그대로) */
-  .header:has([data-learning-progress]) .learnLink { display: none; }
+  /* 진행 단추 · "공부 시작하기"가 그려졌으면 "로드맵" 글자 링크를 감춘다 — 그것(모달의 "전체 보기")이 /learn 으로 간다(그려지지 않았으면 그대로) */
+  .header:has([data-header-learning]) .learnLink { display: none; }
 }

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { reviewTodayOf, type ReviewItem, type ReviewTodayData } from "@/features/review/lib/reviewToday";
+import { announceReviewTodayChanged } from "@/features/review/lib/reviewTodayCount";
 import {
   codePointLength, hasForbiddenCharacter, lengthWithoutSpaces, type StudyGrade, type StudyQuizQuestion, type StudySuggestion,
 } from "@/features/study/lib/studyTopic";
@@ -213,6 +214,7 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
         return;
       }
       showData(next);
+      announceReviewTodayChanged(next);   // 머리띠의 "복습 N" — 이 목록의 수로
       setCurrentKey(null);
       setNotice(NOTICE.reloaded);
       setFocusRequest((count) => count + 1);
@@ -243,6 +245,7 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
           return "saved";
         }
         showData(next);
+        announceReviewTodayChanged(next);   // 머리띠의 "복습 N" — 이 목록의 수로
         setSubmittedHere(true);
         setCurrentKey(keyOf(item));
         setNotice(next.already === true ? NOTICE.already : savedNotice);
