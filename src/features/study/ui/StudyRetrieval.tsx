@@ -62,8 +62,9 @@ export function useAttemptId() {
   };
 }
 
-/** 포기 — 처음 누름은 확인을 묻고 "확인: 포기하고 정답 보기"로 새 시도 id 의 `give_up` 을 낸다(실패 뒤 다시 누르면 같은 id) */
-export function GiveUp({ question, actions }: { question: StudyQuizQuestion; actions: GiveUpActions }) {
+/** 포기 — 처음 누름은 확인을 묻고 "확인: <label>"로 새 시도 id 의 `give_up` 을 낸다(실패 뒤 다시 누르면 같은 id).
+ *  `label` 은 단추의 글(오늘의 복습의 give_up_only 는 "포기하고 넘어가기" — 정답을 보이지 않는 포기) */
+export function GiveUp({ question, actions, label = "포기하고 정답 보기" }: { question: StudyQuizQuestion; actions: GiveUpActions; label?: string }) {
   const [confirming, setConfirming] = useState(false);
   const giveUpId = useAttemptId();
   const giveUp = async () => {
@@ -72,11 +73,11 @@ export function GiveUp({ question, actions }: { question: StudyQuizQuestion; act
   };
   return confirming ? (
     <>
-      <button type="button" className={styles.verdict} disabled={actions.saving} onClick={giveUp}>확인: 포기하고 정답 보기</button>
+      <button type="button" className={styles.verdict} disabled={actions.saving} onClick={giveUp}>확인: {label}</button>
       <button type="button" className={styles.verdict} onClick={() => setConfirming(false)}>취소</button>
     </>
   ) : (
-    <button type="button" className={styles.verdict} onClick={() => setConfirming(true)}>포기하고 정답 보기</button>
+    <button type="button" className={styles.verdict} onClick={() => setConfirming(true)}>{label}</button>
   );
 }
 

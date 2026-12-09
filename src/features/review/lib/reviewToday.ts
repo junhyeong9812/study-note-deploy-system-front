@@ -29,7 +29,7 @@ export interface ReviewItem {
   grade?: StudyGrade;
   /** 고침 2 의 2 — 풀 수 없게 된 대기 시도(CONFIRM · GRADE · 요소 · 정답 글 없음): 화면은 포기 칸만 보인다(껍데기: 타입만 — 테스트 워커) */
   give_up_only?: true;
-  /** 고침 4 의 2 — 그 시도에 방문자가 쓴 글(CONFIRM · GRADE · DONE — 포기 · give_up_only · ANSWER 에는 없다)(껍데기: 타입만 — 테스트 워커) */
+  /** 고침 4 의 2 — 그 시도에 방문자가 쓴 글(CONFIRM · GRADE · DONE — 포기 · give_up_only · ANSWER 에는 없다) */
   my_answer?: string;
 }
 
@@ -68,6 +68,9 @@ function filteredItem(value: unknown): ReviewItem | null {
     mode: value.mode as ReviewMode, stage: value.stage, ...(value.next_review_on !== undefined ? { next_review_on: value.next_review_on } : {}), state,
   };
   if (state === "ANSWER") return item;
+  // 내 답(고침 4 의 2) — 있으면 글이어야 한다(아니면 그 항목만 버린다) · give_up_only 에는 싣지 않는다
+  if (value.my_answer !== undefined && !isText(value.my_answer)) return null;
+  const mine = isText(value.my_answer) ? { my_answer: value.my_answer } : {};
   const attempt = isFilledText(value.attempt_id) ? { attempt_id: value.attempt_id } : null;
   // 풀 수 없게 된 대기 시도(고침 2 의 2) — 질문과 포기 칸만: 요소 · 정답 글 · 제안은 받았어도 싣지 않는다
   if ((state === "CONFIRM" || state === "GRADE") && value.give_up_only === true) return { ...item, ...(attempt ?? {}), give_up_only: true };
@@ -76,18 +79,18 @@ function filteredItem(value: unknown): ReviewItem | null {
     if (attempt === null || !isTextList(value.elements)) return null;
     const elements = value.elements;
     return {
-      ...item, ...attempt, elements,
+      ...item, ...attempt, elements, ...mine,
       ...(value.suggestion === undefined || value.suggestion === null ? {} : { suggestion: filteredSuggestion(value.suggestion, elements.length) }),
     };
   }
   if (state === "GRADE") {
     // 스스로 채점 대기 — 정답 글만(바꾼 질문의 답 · 채점은 아직 없다)
     if (attempt === null || !isText(value.answer_text)) return null;
-    return { ...item, ...attempt, answer_text: value.answer_text };
+    return { ...item, ...attempt, answer_text: value.answer_text, ...mine };
   }
   // DONE — 결과의 칸은 없어도 된다(받은 것만)
   return {
-    ...item, ...(attempt ?? {}),
+    ...item, ...(attempt ?? {}), ...mine,
     ...(isTextList(value.elements) ? { elements: value.elements } : {}),
     ...(isText(value.answer_text) ? { answer_text: value.answer_text } : {}),
     ...(isText(value.variant_answer) ? { variant_answer: value.variant_answer } : {}),

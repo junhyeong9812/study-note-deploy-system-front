@@ -87,7 +87,7 @@ function ReviewList({ review }: { review: ReviewData }) {
         </ul>
       )}
       {/* 오늘의 복습 화면(S4)으로 — 주제 링크들 뒤(키보드 차례가 주제부터) · 수는 이 목록의 질문 수 */}
-      {review.items.length > 0 && <p><Link href="/review">복습 시작 — 오늘 {review.items.length}개</Link></p>}
+      {review.items.length > 0 && <p className={styles.start}><Link href="/review" className={styles.startLink}>복습 시작 — 오늘 {review.items.length}개</Link></p>}
       {review.truncated && <p className={styles.quiet}>기록이 많아 최근 기록만으로 계산했습니다.</p>}
       {leftOut && <p className={styles.quiet}>내용이 바뀌어 목록에 넣지 못한 기록이 있습니다.</p>}
     </>
