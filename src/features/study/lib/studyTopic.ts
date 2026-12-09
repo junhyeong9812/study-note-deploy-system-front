@@ -67,6 +67,7 @@ export interface StudyTopicData {
   already?: boolean;
   integration?: StudyIntegration;   // 3b — 없으면 통합이 없는 주제(3a 의 응답)
   review_gate?: StudyReviewGate;    // S4 — 오늘 복습의 잠금(없거나 꼴이 틀리면 싣지 않는다 — 잠그지 않는 쪽)
+  summary_path?: string;            // 정리 글의 경로(변천사 편 = `<주제>/post.md`) — 없으면(옛 backend · 빈 글자 · 꼴이 틀림) 화면이 `<주제>/2-summary.md`
 }
 
 /** S4 — 오늘 복습이 남은 수(DONE 이 아닌 항목 수) · 계산 실패면 `{pending: null, unavailable: true}`(잠그지 않는다) — 명세 "조각 4 의 계약 — 고침 1" 의 10 */
@@ -270,5 +271,6 @@ export function studyTopicOf(data: unknown): StudyTopicData | null {
     ...(typeof data.already === "boolean" ? { already: data.already } : {}),
     ...(integration !== undefined ? { integration } : {}),
     ...(reviewGate !== undefined ? { review_gate: reviewGate } : {}),
+    ...(isText(data.summary_path) && data.summary_path !== "" ? { summary_path: data.summary_path } : {}),
   };
 }

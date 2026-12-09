@@ -259,7 +259,7 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
     }
     (element ?? statusRef.current)?.focus();
   }, [focusTarget]);
-  const summaryPath = `${topic}/2-summary.md`;
+  const summaryPath = data?.summary_path ?? `${topic}/2-summary.md`;   // backend 가 준 정리 글의 경로(변천사 편 = post.md) · 없으면 지금처럼
 
   // 제안의 응답이 올 때의 지금 상태 — 확정 뒤에 온 제안을 버리려고 본다
   const dataRef = useRef<StudyTopicData | null>(initialData);
