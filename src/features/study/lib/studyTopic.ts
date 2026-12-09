@@ -4,8 +4,8 @@
  *  서버(쪽 — `loadStudyTopic.ts`)와 브라우저(화면 — 예측 · 대조의 응답)가 함께 쓴다 — 서버 쪽 모듈을 끌어오지 않는다. */
 
 export type StudySectionKind = "STAGED" | "READ_ONLY";
-/** 열린 절 = CONTRAST · QUIZ · CONTRASTED · OPEN / 닫힌 절 = LOCKED · PREDICT */
-export type StudySectionState = "LOCKED" | "PREDICT" | "CONTRAST" | "QUIZ" | "CONTRASTED" | "OPEN";   // QUIZ(3b) = 대조 뒤 퀴즈가 남은 절 · CONTRASTED = 퀴즈까지 끝난(또는 퀴즈 없는) 절
+/** 열린 절 = CONTRAST · QUIZ · CONTRASTED · OPEN / 닫힌 절 = LOCKED · PREDICT · REVIEW_LOCKED(S4 — 오늘 복습이 남아 잠긴 예측 차례) */
+export type StudySectionState = "LOCKED" | "PREDICT" | "REVIEW_LOCKED" | "CONTRAST" | "QUIZ" | "CONTRASTED" | "OPEN";   // QUIZ(3b) = 대조 뒤 퀴즈가 남은 절 · CONTRASTED = 퀴즈까지 끝난(또는 퀴즈 없는) 절
 export type StudyContrastVerdict = "SAME" | "SAME_DIRECTION" | "DIFFERENT";
 
 export interface StudyPrediction { text: string; submitted_at: string }
@@ -66,7 +66,11 @@ export interface StudyTopicData {
   thinking_prompts: string[];
   already?: boolean;
   integration?: StudyIntegration;   // 3b — 없으면 통합이 없는 주제(3a 의 응답)
+  review_gate?: StudyReviewGate;    // S4 — 오늘 복습의 잠금(없거나 꼴이 틀리면 싣지 않는다 — 잠그지 않는 쪽)
 }
+
+/** S4 — 오늘 복습이 남은 수(DONE 이 아닌 항목 수) · 계산 실패면 `{pending: null, unavailable: true}`(잠그지 않는다) — 명세 "조각 4 의 계약 — 고침 1" 의 10 */
+export interface StudyReviewGate { pending: number | null; unavailable?: true }
 
 /** 공백 = 유니코드 White_Space 속성(U+FEFF 는 아니다 — JS 의 `\s` 와 다르다) — backend 의 입력 검사와 같은 집합(명세 "고침 2" 의 3) */
 const WHITE_SPACE = /[\u0009-\u000D\u0020\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]/gu;
@@ -85,7 +89,7 @@ export const hasForbiddenCharacter = (text: string) => FORBIDDEN_CHARACTER.test(
 export const hasLineBreak = (text: string) => LINE_BREAK.test(text);
 
 const SECTION_KINDS: readonly unknown[] = ["STAGED", "READ_ONLY"];
-const SECTION_STATES: readonly unknown[] = ["LOCKED", "PREDICT", "CONTRAST", "QUIZ", "CONTRASTED", "OPEN"];
+const SECTION_STATES: readonly unknown[] = ["LOCKED", "PREDICT", "REVIEW_LOCKED", "CONTRAST", "QUIZ", "CONTRASTED", "OPEN"];
 const QUIZ_STATES: readonly unknown[] = ["LOCKED", "ANSWER", "CONFIRM", "RETRY", "DONE"];
 const GRADES: readonly unknown[] = ["CORRECT", "PARTIAL", "WRONG"];
 const INTEGRATION_STATES: readonly unknown[] = ["LOCKED", "CONNECT", "QUIZ", "DONE"];
@@ -98,9 +102,9 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 const isText = (value: unknown): value is string => typeof value === "string";
 const isTextList = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText);
 
-/** 닫힌 절 — 제목 · 글을 화면에 싣지 않는다(LOCKED 는 번호만 · PREDICT 는 + 예측을 보낼 `id` 와 읽기 전 질문) */
+/** 닫힌 절 — 제목 · 글을 화면에 싣지 않는다(LOCKED 는 번호만 · PREDICT 는 + 예측을 보낼 `id` 와 읽기 전 질문 · REVIEW_LOCKED 는 + `id` 만) */
 export function isClosedSection(section: StudySection): boolean {
-  return section.state === "LOCKED" || section.state === "PREDICT";
+  return section.state === "LOCKED" || section.state === "PREDICT" || section.state === "REVIEW_LOCKED";
 }
 
 /** 인출 중인 질문이 있는가(ANSWER · CONFIRM · RETRY) — 그 절(또는 통합이면 모든 네 단계 절)의 글을 가린다(고침 1 의 4) */
@@ -108,8 +112,9 @@ export function isRetrieving(quiz: StudyQuizQuestion[]): boolean {
   return quiz.some((question) => question.state === "ANSWER" || question.state === "CONFIRM" || question.state === "RETRY");
 }
 
-/** 제안 — 성공이면 요소마다 `present` · `quote`(요소 수가 맞지 않거나 꼴이 틀리면 직접 고르기와 같다) · 실패면 `{manual: true}` */
-function filteredSuggestion(value: unknown, elementCount: number): StudySuggestion {
+/** 제안 — 성공이면 요소마다 `present` · `quote`(요소 수가 맞지 않거나 꼴이 틀리면 직접 고르기와 같다) · 실패면 `{manual: true}`.
+ *  오늘의 복습(S4)의 확정 칸도 같은 규칙으로 거른다 */
+export function filteredSuggestion(value: unknown, elementCount: number): StudySuggestion {
   if (!isObject(value) || value.manual === true || !Array.isArray(value.elements) || value.elements.length !== elementCount) return { manual: true };
   const elements: StudyElementSuggestion[] = [];
   for (const item of value.elements) {
@@ -199,6 +204,8 @@ function filteredSection(value: unknown, hideStaged: boolean): StudySection | nu
   if (!isText(value.id) || value.id === "") return null;
   const question = isText(value.pre_reading_question) ? { pre_reading_question: value.pre_reading_question } : {};
   if (base.state === "PREDICT") return isText(value.pre_reading_question) ? { ...base, id: value.id, ...question } : null;
+  // S4 — 오늘 복습이 남아 잠긴 예측 차례: `id` 만(읽기 전 질문 · 제목 · 글은 받았어도 버린다 — 고침 1 의 10)
+  if (base.state === "REVIEW_LOCKED") return { ...base, id: value.id };
   if (!isText(value.title)) return null;
   // 3b — 열린 절의 퀴즈(칸이 없으면 퀴즈 없는 절 · 꼴이 틀린 질문이 있으면 절 전체가 틀림)
   let quiz: StudyQuizQuestion[] | undefined;
@@ -227,6 +234,13 @@ function filteredSection(value: unknown, hideStaged: boolean): StudySection | nu
   return open;
 }
 
+/** 오늘 복습의 잠금 — `{pending: N}`(N ≥ 0) · 계산 실패 `{pending: null, unavailable: true}`. 꼴이 틀리면 undefined(싣지 않는다) */
+function filteredReviewGate(value: unknown): StudyReviewGate | undefined {
+  if (!isObject(value)) return undefined;
+  if (value.unavailable === true) return { pending: null, unavailable: true };
+  return Number.isInteger(value.pending) && (value.pending as number) >= 0 ? { pending: value.pending as number } : undefined;
+}
+
 /** 답의 `data`(주제 상태 · POST 의 응답) → 화면이 그릴 주제 상태 — 절은 상태로 걸러(닫힌 절의 제목 · 글 · LOCKED 의 id · 인출 중인 절의 글 ·
  *  시도 전 질문의 요소 · 정답 글 · 열지 않은 힌트를 버린다) 차례(`order`)대로.
  *  꼴이 틀리면(칸이 없음 · 모르는 상태 · 그 상태에 있어야 할 칸이 없음 · 같은 차례가 둘) null — 받지 못한 것과 같다 */
@@ -248,11 +262,13 @@ export function studyTopicOf(data: unknown): StudyTopicData | null {
   }
   if (new Set(sections.map((section) => section.order)).size !== sections.length) return null;
   sections.sort((left, right) => left.order - right.order);
+  const reviewGate = filteredReviewGate(data.review_gate);
   return {
     topic: data.topic, available: data.available,
     unavailable_reason: UNAVAILABLE_REASONS.includes(data.unavailable_reason) ? data.unavailable_reason as StudyTopicData["unavailable_reason"] : null,
     sections, thinking_prompts: data.thinking_prompts as string[],
     ...(typeof data.already === "boolean" ? { already: data.already } : {}),
     ...(integration !== undefined ? { integration } : {}),
+    ...(reviewGate !== undefined ? { review_gate: reviewGate } : {}),
   };
 }

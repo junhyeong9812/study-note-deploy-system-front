@@ -10,3 +10,10 @@
 .count { color: var(--muted); font-size: var(--text-sm); white-space: nowrap; }
 .quiet { color: var(--muted); font-size: var(--text-sm); }
 .quiet + .quiet, .topics + .quiet { margin-top: var(--space-2); }
+/* 복습 시작 — 주제 목록과 떼어 단추 모양의 링크로(목록의 한 줄처럼 보이지 않게 — 고침 4 의 3) */
+.start { margin-top: var(--space-3); }
+.startLink {
+  display: inline-block; padding: var(--space-1) var(--space-3); border: 1px solid var(--accent); border-radius: var(--radius-sm);
+  color: var(--accent); font-weight: 700; text-decoration: none;
+}
+.startLink:hover { background: var(--accent-bg); }

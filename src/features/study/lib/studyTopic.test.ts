@@ -91,8 +91,8 @@ describe("studyTopicOf — backend 의 표본(topic-contract.json — backend �
   const samples = JSON.parse(readFileSync(join(process.cwd(), "src/features/study/lib/topic-contract.json"), "utf8")) as
     Record<string, { success: boolean; data: Record<string, unknown> }>;
 
-  it("표본에 상태 셋(connecting · integrating · retrieving)이 있다", () => {
-    expect(Object.keys(samples).sort()).toEqual(["connecting", "integrating", "retrieving"]);
+  it("표본에 상태 넷(connecting · integrating · retrieving · review_locked — S4)이 있다", () => {
+    expect(Object.keys(samples).sort()).toEqual(["connecting", "integrating", "retrieving", "review_locked"]);
   });
 
   it.each(["connecting", "integrating", "retrieving"])("%s 표본을 받아 질문 · 통합이 모두 살아 있다(null 아님)", (name) => {

@@ -1,0 +1,3 @@
+/* 오늘의 복습 — 칸 · 글의 모양은 단계 학습의 것(StudyTopicView.module.css)을 함께 쓰고 여기에는 복습만의 것만. */
+/* 알림 글이 없을 때는 알림 줄이 자리를 차지하지 않는다(고침 4 의 4 가) — 읽어 주기(role=status)는 그대로 */
+.status:empty { min-height: 0; margin-top: 0; }

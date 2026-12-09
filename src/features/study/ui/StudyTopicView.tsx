@@ -52,6 +52,7 @@ const NOTICE = {
   suggestionWaiting: "Claude 가 내 답을 살피는 중입니다 — 기다리는 동안 먼저 골라도 됩니다.",
   suggestionFilled: "Claude 의 제안을 채웠습니다 — 근거 구절을 살펴보고 확정해 주세요.",
   suggestionFailed: "Claude 의 제안을 받지 못했습니다 — 요소마다 직접 골라 확정해 주세요.",
+  reviewPending: "오늘 복습할 것이 남아 새 절을 열 수 없습니다 — 복습을 먼저 끝내 주세요. 쓰던 예측은 칸에 남겨 둡니다.",
 } as const;
 
 /** 초점을 줄 곳 — 열린 절의 제목 · 지금 할 일의 단계 제목(`data-step` — PREDICT · CONTRAST · `<질문>:ANSWER|CONFIRM|RESULT` · CONNECT) · 알림 줄 */
@@ -218,6 +219,18 @@ function ContrastRecord({ section }: { section: StudySection }) {
   );
 }
 
+/** 오늘 복습이 남아 잠긴 새 절(REVIEW_LOCKED)의 자리 — 남은 수와 오늘의 복습으로 가는 길(예측 칸 · 읽기 전 질문은 없다) */
+function ReviewLockedNotice({ pending }: { pending: number | null }) {
+  return (
+    <div className={styles.step}>
+      <p className={styles.notice}>
+        {pending !== null && pending > 0 ? `오늘 복습 ${pending}개를 먼저` : "오늘 복습을 먼저"} 끝내면 이 절의 예측이 열립니다.
+      </p>
+      <p><Link href="/review">오늘의 복습으로 가기</Link></p>
+    </div>
+  );
+}
+
 export default function StudyTopicView({ topic, initialData }: StudyTopicViewProps) {
   const router = useRouter();
   const [data, setData] = useState<StudyTopicData | null>(initialData);
@@ -253,6 +266,8 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
   const requestedSuggestions = useRef(new Set<string>());
   const [submittedAnswers, setSubmittedAnswers] = useState<Record<string, string>>({});
   const [contentChangedAttempts, setContentChangedAttempts] = useState<ReadonlySet<string>>(new Set());
+  // 예측이 409 review_pending 을 받았다 — 다시 받지 않고(쓰던 예측 글을 지킨다) 오늘의 복습으로 가는 길을 보인다(S4 고침 1 의 10)
+  const [reviewPending, setReviewPending] = useState(false);
 
   /** 새 주제 상태로 다시 그린다 — 채팅의 대상 절이 더 이상 열린 절이 아니면 대상을 푼다 */
   const showData = useCallback((next: StudyTopicData) => {
@@ -306,6 +321,7 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
           return "saved";
         }
         showData(next);
+        setReviewPending(false);
         const { notice: savedNotice, focus } = next.already === true ? { notice: NOTICE.already, focus: "status" as const } : after(next);
         setNotice(savedNotice);
         if (focus !== null) setFocusTarget(focus);
@@ -315,6 +331,11 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
       if (response.status === 409 && (code === "not_current" || code === "content_changed")) {
         await reload();
         return code === "content_changed" ? "content_changed" : "failed";
+      }
+      if (response.status === 409 && code === "review_pending") {
+        setNotice(NOTICE.reviewPending);
+        setReviewPending(true);
+        return "failed";
       }
       if (code === "daily_limit") setNotice(NOTICE.dailyLimit);
       else if (code === "invalid_request") setNotice(NOTICE.invalid);
@@ -413,6 +434,7 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
         <StageProgress data={data} />
         <p className={styles.back}><Link href={`/wiki/${topic}`}>주제 화면으로 가기</Link></p>
         <p role="status" ref={statusRef} tabIndex={-1} className={styles.status}>{notice}</p>
+        {reviewPending && <p className={styles.back}><Link href="/review">오늘의 복습 먼저 하기</Link></p>}
       </div>
       <div className={styles.columns}>
         <div className={styles.study}>
@@ -436,7 +458,10 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
               <section key={section.order} id={closed ? undefined : `s-${section.id}`} className={styles.section}
                        aria-label={closed ? `절 ${section.order}` : intro ? undefined : `절 ${section.order}: ${section.title}`}>
                 {closed ? (
-                  <p className={styles.number}>절 {section.order}</p>
+                  <>
+                    <p className={styles.number}>절 {section.order}</p>
+                    {section.state === "REVIEW_LOCKED" && <ReviewLockedNotice pending={data.review_gate?.pending ?? null} />}
+                  </>
                 ) : (
                   <>
                     {!intro && (
