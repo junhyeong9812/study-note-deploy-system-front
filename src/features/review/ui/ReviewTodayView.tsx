@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { reviewTodayOf, type ReviewItem, type ReviewTodayData } from "@/features/review/lib/reviewToday";
+import { announceReviewTodayChanged } from "@/features/review/lib/reviewTodayCount";
 import {
   codePointLength, hasForbiddenCharacter, lengthWithoutSpaces, type StudyGrade, type StudyQuizQuestion, type StudySuggestion,
 } from "@/features/study/lib/studyTopic";
@@ -237,6 +238,7 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
       }
       const envelope = await response.json().catch(() => null);
       if (response.ok && envelope?.success === true) {
+        announceReviewTodayChanged();   // 머리띠의 "복습 N" — 쥔 수를 버리고 다시 부른다
         const next = reviewTodayOf(envelope.data);
         if (next === null) {   // 저장은 되었을 수 있다 — 지금 목록을 다시 받는다
           await reload();

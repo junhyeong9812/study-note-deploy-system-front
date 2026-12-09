@@ -102,7 +102,7 @@ export default function LearningPathsView({ data }: { data: LearningPathsData | 
     <div>
       <Header />
       <main className={styles.page}>
-        <h1 className={styles.title}>학습 경로</h1>
+        <h1 className={styles.title}>로드맵</h1>
         {data === null ? (
           <LoadFailedNotice />
         ) : (

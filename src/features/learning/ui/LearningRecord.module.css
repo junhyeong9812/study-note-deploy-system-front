@@ -1,7 +1,7 @@
 /* 공부 기록 — 머리띠의 진행 단추 · 사용자 표시 · 공부 기록의 모달. 색은 기존 토큰만(다크 모드는 토큰이 바꾼다). */
 
-/* 머리띠 — "학습 경로" 링크 옆. 머리띠의 높이(--header-h)를 넘지 않는다 */
-.headerProgress { display: flex; align-items: center; gap: var(--space-2); flex-shrink: 0; }
+/* 머리띠 — 진행 단추("로드맵" 링크 옆) · 사용자 표시(테마 단추 앞) · "공부 시작하기". 머리띠의 높이(--header-h)를 넘지 않는다 */
+.progressButton, .userButton, .startLink { flex-shrink: 0; }
 .progressButton, .userButton {
   display: inline-flex; align-items: center; gap: var(--space-2);
   border: 1px solid var(--line); background: transparent; color: var(--fg);
@@ -11,6 +11,7 @@
 .userButton { padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); color: var(--muted); }
 .progressButton:hover, .userButton:hover { border-color: var(--accent); }
 .progressText { color: var(--muted); }
+.startLink { color: var(--fg); font-size: var(--text-sm); white-space: nowrap; }
 .narrowOnly { display: none; }
 
 /* 막대 그림 — 날마다 막대 하나(바닥에 붙는다) · 시도가 없는 날은 바닥의 1px 옅은 선 */
@@ -103,6 +104,9 @@
   /* 감춘 "경로" 링크(약 28px)의 자리에 든다 — 테두리 없이 머리의 글자 링크처럼 · 누를 자리는 높이 32px */
   .progressButton { min-height: 32px; padding: 0 var(--space-1); border: none; border-radius: 0; }
   .progressText { color: var(--fg); }
+  /* "공부 시작하기"는 두 글자로(글자를 0 크기로 두고 짧은 이름을 그린다 — 접근 이름은 원래 글자) */
+  .startLink { font-size: 0; }
+  .startLink::after { content: attr(data-short-label); font-size: var(--text-sm); }
   /* 모달은 화면을 가득 */
   .dialog { width: 100vw; height: 100dvh; border: none; border-radius: 0; }
 }
