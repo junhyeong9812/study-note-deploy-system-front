@@ -13,7 +13,7 @@ import LearnPage from "./page";
 /*
  * ⑩ S4 조각 1(T2) — 쪽 `/learn`. 서버가 backend `GET /api/learning/paths` 를 방문자의 쿠키(study_visitor)와 함께 불러 그린다.
  * 고정하는 계약(TESTING-learning-path.md):
- * - 제목 h1 "학습 경로". 묶음(Part)마다 section — 접근 이름 = 묶음의 title. Part 0(parallel) 에는 "필요할 때 당겨 읽는 도구 트랙".
+ * - 제목 h1 "로드맵"(12-09 header-progress-review — 옛 "학습 경로"). 묶음(Part)마다 section — 접근 이름 = 묶음의 title. Part 0(parallel) 에는 "필요할 때 당겨 읽는 도구 트랙".
  * - 경로마다 카드: 이름 h3 · 이름은 `/learn/<경로 id>` 링크 · "N 가운데 M"(N = topics_total · M = topics_completed) ·
  *   progressbar(aria-valuenow = M · aria-valuemax = N · aria-label "<이름> 진행") · 링크 "다음: <주제 이름>"(→ /wiki/<topic>) 또는 "모두 끝냄".
  * - 맨 위 링크 "이어서 공부: <주제 이름>" — resume 이 null 이면 "처음부터 시작: <Part 1 첫 경로의 next_topic 이름>".
@@ -65,7 +65,7 @@ afterEach(() => {
 async function renderLearnPage() {
   const page = LearnPage as unknown as (props: unknown) => Promise<ReactElement>;
   render(await page({ params: Promise.resolve({}), searchParams: Promise.resolve({}) }));
-  await screen.findByRole("heading", { level: 1, name: "학습 경로" });
+  await screen.findByRole("heading", { level: 1, name: "로드맵" });
 }
 
 /** 경로 이름의 카드 — 그 이름의 h3 에서 위로 올라가 그 경로의 진행 막대를 품은 가장 가까운 요소 */
@@ -101,7 +101,7 @@ describe("/learn — 서버가 backend 를 방문자의 쿠키와 함께 부른�
 });
 
 describe("/learn — 묶음과 경로의 카드", () => {
-  it("제목은 '학습 경로'이고 묶음(Part)마다 그 title 을 이름으로 한 section 이 backend 가 준 차례로 있다", async () => {
+  it("제목은 '로드맵'이고 묶음(Part)마다 그 title 을 이름으로 한 section 이 backend 가 준 차례로 있다", async () => {
     await renderLearnPage();
     const regions = ["Part 0", "Part 1", "Part 2"].map((title) => screen.getByRole("region", { name: title }));
     expect(regions[0].compareDocumentPosition(regions[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
