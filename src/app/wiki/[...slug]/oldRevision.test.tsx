@@ -217,6 +217,18 @@ describe("옛 판 보기 — 옛 판이 정답 글이면 열지 않는다(판정
     expect(docAtCalls()).toEqual([]);
   });
 
+  it("판의 옛 이름이 변천사 편의 학습용 글(history/…/1-Question.md — 대소문자 무시)이면 backend 를 부르기 전에 404 — 답이 질문 글이어도", async () => {
+    const SHA_HISTORY_QUESTION = "a".repeat(40);
+    const oldName = "history/rust/01-소유권/1-Question.md";
+    backend.docHistory[SUMMARY_PATH] = summaryHistory({
+      revisions: [...summaryHistory().revisions, { sha: SHA_HISTORY_QUESTION, at: "2026-09-29T09:00:00+09:00", title: "옛 이름 질문 글", path: oldName }],
+    });
+    MARKDOWN_AT[`${oldName}@${SHA_HISTORY_QUESTION}`] = "질문 판의 본문 MARK-HISTORY-QUESTION";
+    backend.docKindAt[`${oldName}@${SHA_HISTORY_QUESTION}`] = "question";
+    await expect(renderPage("cs/os/process/2-summary", { at: SHA_HISTORY_QUESTION })).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(docAtCalls()).toEqual([]);
+  });
+
   it("정답으로 판정된 답은 쥠에 남아도 다시 404", async () => {
     withOldNames();
     const { page } = await loadModules();

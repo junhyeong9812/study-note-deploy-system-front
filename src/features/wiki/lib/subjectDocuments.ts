@@ -11,7 +11,10 @@ export function isHistoryPost(node: TreeNode): boolean {
  *  사이트는 이 글을 열지 않는다(직접 주소 · 옛 판도 없는 글 — backend 의 숨김이 되돌려졌을 때의 겹) */
 const HISTORY_STUDY_FILE_NAMES = ["1-question.md", "3-answer.md", "4-study.md"];
 export function isHistoryStudyDocPath(docPath: string): boolean {
-  return docPath.startsWith("history/") && HISTORY_STUDY_FILE_NAMES.includes((docPath.split("/").pop() ?? "").toLowerCase());
+  // 빈 마디 · `.` 마디(앞의 `/` · `./` · `//`)는 건너뛰고 첫 마디를 본다 — `..` 은 backend 의 경로 검사가 막는다
+  const segments = docPath.split("/").filter((segment) => segment !== "" && segment !== ".");
+  return segments.length > 1 && segments[0] === "history" &&
+    HISTORY_STUDY_FILE_NAMES.includes(segments[segments.length - 1].toLowerCase());
 }
 
 /** 화면 · 대표 글이 보는 주제 — 변천사 편은 트리가 무엇을 주든 그 편의 `post.md` 하나만 있는 주제로 본다(학습용 질문 · 정답과 그 밖의 글을
