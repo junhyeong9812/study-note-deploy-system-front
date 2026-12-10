@@ -7,13 +7,24 @@ export function isHistoryPost(node: TreeNode): boolean {
   return node.is_subject && node.path.startsWith("history/");
 }
 
+/** 변천사 편의 학습용 글 — `history/` 아래의 `1-question.md` · `3-answer.md` · `4-study.md`(파일 이름의 대소문자 무시).
+ *  사이트는 이 글을 열지 않는다(직접 주소 · 옛 판도 없는 글 — backend 의 숨김이 되돌려졌을 때의 겹) */
+const HISTORY_STUDY_FILE_NAMES = ["1-question.md", "3-answer.md", "4-study.md"];
+export function isHistoryStudyDocPath(docPath: string): boolean {
+  return docPath.startsWith("history/") && HISTORY_STUDY_FILE_NAMES.includes((docPath.split("/").pop() ?? "").toLowerCase());
+}
+
 /** 화면 · 대표 글이 보는 주제 — 변천사 편은 트리가 무엇을 주든 그 편의 `post.md` 하나만 있는 주제로 본다(학습용 질문 · 정답과 그 밖의 글을
- *  그리지도 가져오지도 않는다 — backend 의 숨김이 되돌려졌을 때의 겹). `post.md` 가 트리에 없으면 질문 · 정리 · 정답을 뺀 글로(그 뒤는 다른 주제의 규칙).
+ *  그리지도 가져오지도 않는다 — backend 의 숨김이 되돌려졌을 때의 겹). `post.md` 가 트리에 없으면 질문 · 정리 · 정답 · 학습 글을 뺀 글로(그 뒤는 다른 주제의 규칙).
  *  그 밖의 노드는 그대로 */
 export function withHistoryPostOnly(node: TreeNode): TreeNode {
   if (!isHistoryPost(node)) return node;
   const post = node.docs.filter((doc) => doc.path === `${node.path}/post.md`);
-  return { ...node, docs: post.length > 0 ? post : node.docs.filter((doc) => !CHAPTER_KINDS.includes(doc.doc_kind)) };
+  return {
+    ...node,
+    docs: post.length > 0 ? post
+      : node.docs.filter((doc) => !CHAPTER_KINDS.includes(doc.doc_kind) && doc.doc_kind !== "study" && !isHistoryStudyDocPath(doc.path)),
+  };
 }
 
 /** 주제 화면(묶음 · 여러 기록 · 폴백)을 그리려고 서버가 backend 에서 가져올 문서.

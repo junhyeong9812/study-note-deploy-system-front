@@ -6,7 +6,7 @@ import PaneReader from "@/features/wiki/ui/PaneReader";
 import { BackendError, backendGet, type DocData, type TreeData } from "@/shared/api/backend";
 import { serverRequestId } from "@/shared/api/requestId";
 import { CHAPTER_KINDS, findNode, isAnswerDocPath, openableDoc, otherDocs } from "@/features/wiki/lib/tree";
-import { documentsToLoad, isHistoryPost, withHistoryPostOnly } from "@/features/wiki/lib/subjectDocuments";
+import { documentsToLoad, isHistoryPost, isHistoryStudyDocPath, withHistoryPostOnly } from "@/features/wiki/lib/subjectDocuments";
 import { quizTopicOf } from "@/features/quiz/lib/csTopic";
 import CsTopicView from "@/features/quiz/ui/CsTopicView";
 import { loadSummarySections } from "@/features/quiz/lib/loadSummarySections";
@@ -41,6 +41,7 @@ const COMMIT_SHA = /^[0-9a-f]{40}$/;
 async function OldRevisionPage({ currentPath, at, requestId }: { currentPath: string; at: string | string[]; requestId: string }) {
   if (typeof at !== "string" || !COMMIT_SHA.test(at)) notFound();
   const docPath = `${currentPath}.md`;
+  if (isHistoryStudyDocPath(docPath)) notFound();   // 변천사 편의 학습용 글은 옛 판도 없는 글
   const treeData = await backendGet<TreeData>("/api/tree", requestId);
   if (openableDoc(treeData.tree, docPath) === null) notFound();
   const folderPath = currentPath.split("/").slice(0, -1).join("/");
@@ -52,7 +53,7 @@ async function OldRevisionPage({ currentPath, at, requestId }: { currentPath: st
   try {
     const history = await loadDocHistory(docPath, requestId);
     revision = history.revisions.find((candidate) => candidate.sha === at) ?? null;
-    if (revision === null || isAnswerDocPath(revision.path)) missing = true;   // 옛 이름이 정답 글이던 판 — backend 를 부르기 전의 한 겹
+    if (revision === null || isAnswerDocPath(revision.path) || isHistoryStudyDocPath(revision.path)) missing = true;   // 옛 이름이 정답 글이던 판 — backend 를 부르기 전의 한 겹
     else {
       const doc = await loadDocAt(revision.path, at, requestId);
       // 판정은 backend 의 답(doc_kind)으로 — 쥠에서 꺼낸 답도 매번 본다
@@ -160,6 +161,7 @@ export default async function WikiPage({ params, searchParams }: WikiPageProps) 
       body = <SubjectView node={node} docsByKind={docsByKind} extras={otherDocs(node)} />;
     }
   } else {
+    if (isHistoryStudyDocPath(currentPath + ".md")) notFound();   // 변천사 편의 학습용 글(질문 · 정답 · 학습 글)의 직접 주소는 없는 글
     try {
       const doc = await fetchDoc(currentPath + ".md");
       singleDoc = { path: doc.path, markdown: doc.markdown || "" };   // 문서 직접 보기 → 리더
@@ -170,8 +172,9 @@ export default async function WikiPage({ params, searchParams }: WikiPageProps) 
 
   if (singleDoc) {
     // 단일 문서 보기 = 분할 리더. 챗은 LayoutShell 소유 — 기본 문서는 이 문서, 분할 중에는 오른쪽 열 대신 맨 위 창 안의 채팅(PaneReader)
-    // 변천사 편의 종류가 quiz(학습 경로가 준 것 하나가 신호 — 학습 API 를 묻지 않는다)면 경로 줄 · 글 끝에 "단계로 공부하기", 글 끝의 "다 읽음" 대신 "다음 편"
-    const studyLinked = singleDocPlace?.kind === "quiz" && node !== null && isHistoryPost(node);
+    // 변천사 편의 종류가 quiz(학습 경로가 적어 준 것 하나가 신호 — 칸이 없으면 세우지 않는다 · 학습 API 를 묻지 않는다)면
+    // 경로 줄 · 글 끝에 "단계로 공부하기", 글 끝의 "다 읽음" 대신 "다음 편"
+    const studyLinked = singleDocPlace?.statedKind === "quiz" && node !== null && isHistoryPost(node);
     let firstDocEnd: React.ReactNode = null;
     if (singleDocPlace?.kind === "reading") firstDocEnd = <ReadingMarkButton place={singleDocPlace} />;
     else if (singleDocPlace && studyLinked) firstDocEnd = <StudyTopicEnd place={singleDocPlace} />;

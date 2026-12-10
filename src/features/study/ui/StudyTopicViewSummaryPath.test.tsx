@@ -163,3 +163,24 @@ describe("단계 학습 화면 — 글 안의 링크는 정리 글(post.md)의 �
     expect(decodeURI(router.push.mock.calls[0][0] as string)).toBe("/wiki/history/rust/02-에디션/post");
   });
 });
+
+describe("단계 학습 화면 — 한 번 받은 정리 글의 경로는 그 화면에서 유지한다(명세 front 3 의 덧붙임)", () => {
+  it("처음 응답에만 summary_path 가 있고 예측의 응답에는 없을 때 — 예측 뒤의 채팅 · Claude 로 넘기는 본문의 doc_path 가 계속 post.md", async () => {
+    owner = true;
+    predictionReply = () => backendResponse(200, {
+      success: true, data: submittedStudyTopic(topicData(studyTopicAt("predicted2", { prediction2: MY_PREDICTION }), HISTORY_TOPIC, undefined)),
+    });
+    const user = userEvent.setup();
+    render(<StudyTopicView topic={HISTORY_TOPIC} initialData={topicData(studyTopicAt("start"), HISTORY_TOPIC, HISTORY_POST_PATH)} />);
+    expect((await askInChat(user, "예측 전의 질문")).doc_path).toBe(HISTORY_POST_PATH);
+    await user.click(screen.getByRole("textbox", { name: "내 예측" }));
+    await user.paste(MY_PREDICTION);
+    await user.click(screen.getByRole("button", { name: "예측 내기" }));
+    await waitFor(() => expect(postsTo("/api/study/predictions")).toHaveLength(1), WAIT);
+    await screen.findByRole("button", { name: "대조 내기" }, WAIT);
+    expect((await askInChat(user, "예측 뒤의 질문")).doc_path).toBe(HISTORY_POST_PATH);
+    await user.click((await within(chatRegion()).findAllByRole("button", { name: "더 정확한 답변 (Claude)" }, WAIT)).at(-1)!);
+    await within(chatRegion()).findByText(CLAUDE_ANSWER, undefined, WAIT);
+    expect(postsTo("/api/chat/escalate").map((body) => body.doc_path)).toEqual([HISTORY_POST_PATH]);
+  });
+});

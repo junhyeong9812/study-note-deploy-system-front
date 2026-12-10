@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TreeNode } from "@/shared/api/backend";
-import { representativeDocument } from "./subjectDocuments";
+import { isHistoryStudyDocPath, representativeDocument, withHistoryPostOnly } from "./subjectDocuments";
 
 /*
  * 변천사(`history/`) 갱신 task 02 — front 1(명세 `2026-12-10/history-update/requirement-spec.md` 「task 02 의 계약 (확정)」).
@@ -9,7 +9,7 @@ import { representativeDocument } from "./subjectDocuments";
  */
 
 const KIND_BY_FILE_NAME: Record<string, string> = {
-  "1-question.md": "question", "2-summary.md": "summary", "3-answer.md": "answer", "README.md": "readme",
+  "1-question.md": "question", "2-summary.md": "summary", "3-answer.md": "answer", "README.md": "readme", "4-study.md": "study",
 };
 
 function subjectNode(path: string, fileNames: string[]): TreeNode {
@@ -39,4 +39,36 @@ describe("representativeDocument — 변천사 편의 대표 글은 post.md", ()
   it("cs 밖의 묶음 주제는 지금 그대로 — 정리 글이 없으면 질문 글", () => {
     expect(representativePath(subjectNode("languages/legacy", ["1-question.md", "3-answer.md"]))).toBe("languages/legacy/1-question.md");
   });
+});
+
+describe("withHistoryPostOnly — post.md 가 트리에 없는 변천사 편 · 비슷한 이름의 주제", () => {
+  const docPaths = (node: TreeNode) => withHistoryPostOnly(node).docs.map((doc) => doc.path);
+
+  it("post.md 가 없으면 질문 · 정리 · 정답 · 학습 글(4-study.md)을 거른 글만 남는다", () => {
+    const node = subjectNode(HISTORY_POST, ["1-question.md", "2-summary.md", "3-answer.md", "4-study.md", "notes.md"]);
+    expect(docPaths(node)).toEqual([`${HISTORY_POST}/notes.md`]);
+    expect(representativePath(node)).toBe(`${HISTORY_POST}/notes.md`);
+  });
+
+  it("post.md 가 없고 학습 글의 이름이 대문자 섞인 꼴(4-Study.md · 종류가 post 로 와도)이어도 거른다", () => {
+    const node = subjectNode(HISTORY_POST, ["4-Study.md", "notes.md"]);
+    expect(docPaths(node)).toEqual([`${HISTORY_POST}/notes.md`]);
+  });
+
+  it("history 로 시작하지만 history/ 가 아닌 주제(history-extra/…)는 변천사 편이 아니다 — 그대로(대표 글은 정리 글)", () => {
+    const node = subjectNode("history-extra/rust/01-x", ["1-question.md", "2-summary.md", "3-answer.md"]);
+    expect(withHistoryPostOnly(node)).toBe(node);
+    expect(representativePath(node)).toBe("history-extra/rust/01-x/2-summary.md");
+  });
+});
+
+describe("isHistoryStudyDocPath — 변천사 편의 학습용 글", () => {
+  it.each(["1-question.md", "3-answer.md", "4-study.md", "3-ANSWER.md", "1-Question.md"])("history/… 의 %s 는 학습용 글", (fileName) => {
+    expect(isHistoryStudyDocPath(`${HISTORY_POST}/${fileName}`)).toBe(true);
+  });
+  it.each(["history/rust/01-소유권/post.md", "cs/os/process/3-answer.md", "history-extra/rust/01-x/3-answer.md", "history/rust/01-소유권/2-summary.md"])(
+    "%s 는 아니다", (docPath) => {
+      expect(isHistoryStudyDocPath(docPath)).toBe(false);
+    },
+  );
 });

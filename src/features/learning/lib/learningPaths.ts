@@ -74,10 +74,11 @@ export function learningPathIdOfTopic(topic: string): string | null {
   return LEARNING_PATH_ROOTS.includes(segments[0]) && segments.length >= 3 ? `${segments[0]}/${segments[1]}` : null;
 }
 
-/** 주제가 경로의 차례에서 선 자리 — position 은 1 부터 · nextTopic 은 차례의 바로 다음 주제(마지막이면 null) · kind 는 이 주제의 종류 */
+/** 주제가 경로의 차례에서 선 자리 — position 은 1 부터 · nextTopic 은 차례의 바로 다음 주제(마지막이면 null) · kind 는 이 주제의 종류(응답에 없으면 quiz) ·
+ *  statedKind 는 응답에 적힌 종류 그대로(없으면 null — 변천사 편의 학습 링크는 적힌 quiz 에만 선다) */
 export interface TopicPlace {
   pathId: string; pathName: string; position: number; total: number; nextTopic: LearningTopicRef | null;
-  topic: string; kind: LearningTopicKind;
+  topic: string; kind: LearningTopicKind; statedKind?: LearningTopicKind | null;
 }
 
 /** 주제 화면의 경로 줄 — 경로의 차례에서 이 주제의 자리와 바로 다음 주제(진행과 무관). 경로 밖 · 조회 실패면 null */
@@ -94,6 +95,6 @@ export async function loadTopicPlace(topic: string, requestId: string): Promise<
   return {
     pathId, pathName: path.name, position: index + 1, total: path.topics.length,
     nextTopic: next ? { topic: next.topic, name: next.name } : null,
-    topic, kind: path.topics[index].kind ?? "quiz",
+    topic, kind: path.topics[index].kind ?? "quiz", statedKind: path.topics[index].kind ?? null,
   };
 }

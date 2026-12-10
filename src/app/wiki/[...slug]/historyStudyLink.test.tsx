@@ -425,3 +425,93 @@ describe("cs 의 주제 화면은 지금 그대로(같은 링크 이름 — 다�
     expect(within(screen.getByRole("navigation", { name: "학습 경로" })).getByRole("link", { name: "경로 보기" })).toHaveAttribute("href", "/learn/cs/os");
   });
 });
+
+describe("편 아래 학습용 글의 직접 주소는 없는 글(명세 front 1 의 덧붙임) — 트리에 질문 · 정답 글이 보여도", () => {
+  /** 주소의 조각을 그 글로 — 지금 판 · 옛 판(`at`) */
+  const renderAddress = async (path: string, at?: string) =>
+    render(await WikiPage({
+      params: Promise.resolve({ slug: path.split("/").map(encodeURIComponent) }),
+      ...(at === undefined ? {} : { searchParams: Promise.resolve({ at }) }),
+    }));
+  /** 그 글을 backend 에 물었는가 — 어떤 요청의 질의에든 그 파일 이름이 들어 있으면 물은 것 */
+  const askedFor = (fileName: string) => calls.some((call) => decodeURIComponent(call.url.search).toLowerCase().includes(fileName.toLowerCase()));
+
+  it.each(["1-question", "3-answer", "4-study", "3-Answer"])("지금 판 /wiki/<편>/%s 는 404 이고 그 글을 backend 에 묻지 않는다", async (fileName) => {
+    treeShape = "with-study-files";
+    await expect(renderAddress(`${FIRST}/${fileName}`)).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(askedFor(`${fileName}.md`)).toBe(false);
+  });
+
+  it.each(["1-question", "3-answer", "4-study"])("옛 판 /wiki/<편>/%s?at=<커밋> 도 404 이고 그 글 · 이력을 묻지 않는다", async (fileName) => {
+    treeShape = "with-study-files";
+    await expect(renderAddress(`${FIRST}/${fileName}`, "a".repeat(40))).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(askedFor(`${fileName}.md`)).toBe(false);
+  });
+
+  it("같은 편의 /wiki/<편>/post 는 열린다", async () => {
+    treeShape = "with-study-files";
+    await renderAddress(`${FIRST}/post`);
+    await settle();
+    expect(screen.getByText(POST_BODY)).toBeInTheDocument();
+  });
+
+  it("cs 의 /wiki/<주제>/3-answer 는 지금 그대로 — 그 글을 가져와 그린다", async () => {
+    await renderAddress("cs/os/process/3-answer");
+    await settle();
+    expect(requestedDocPaths()).toEqual(["cs/os/process/3-answer.md"]);
+    expect(screen.getByText(ANSWER_MARK)).toBeInTheDocument();
+  });
+});
+
+describe("경로 응답에 종류 칸이 없으면(옛 backend) 변천사 편은 지금 그대로 — 학습 링크는 응답에 quiz 가 적혀 있을 때만", () => {
+  it("종류 칸이 없는 응답 — '단계로 공부하기' 0 · '다 읽음' 없음 · 경로 줄은 있다 · 학습 API 0 번", async () => {
+    const withoutKind = rustPath("quiz");
+    pathReply = pathById({
+      "history/rust": { ...withoutKind, topics: withoutKind.topics.map(({ kind: _kind, ...topic }) => topic) },
+    });
+    await renderPost(FIRST);
+    expect(await screen.findByRole("navigation", { name: "학습 경로" })).toHaveTextContent("rust 경로의 1 번째 (전체 3)");
+    await settle(200);
+    expect(studyLinks()).toHaveLength(0);
+    expect(screen.queryByRole("link", { name: /^다음 편/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: READ_BUTTON_NAME })).toBeNull();
+    expect(studyTopicCalls()).toHaveLength(0);
+  });
+});
+
+describe("변천사 밖의 단일 글 주제는 종류가 quiz 여도 '단계로 공부하기'가 서지 않는다(지금 그대로)", () => {
+  it("playground 의 단일 글 주제 + 경로의 kind quiz — 경로 줄은 있고 '단계로 공부하기' · '다음 편' · '다 읽음'이 없다", async () => {
+    const playgroundTree: TreeData = {
+      commit_sha: "c".repeat(40),
+      tree: {
+        name: "", path: "", prev: null, is_subject: false, docs: [],
+        children: [folder("playground", [folder("playground/redis", ["01-strings", "02-lists"].map((name) => ({
+          name, path: `playground/redis/${name}`, prev: "playground/redis", is_subject: true, children: [],
+          docs: [{ path: `playground/redis/${name}/post.md`, doc_kind: "post", form: "post" }],
+        })))])],
+      },
+    };
+    ({ calls } = fakeFrontRoutes((call) => {
+      switch (call.url.pathname) {
+        case "/api/tree": return envelopeOf(playgroundTree);
+        case "/api/doc": return envelopeOf({ path: call.url.searchParams.get("path"), topic: "playground", subject: "01-strings", doc_kind: "post", form: "post", markdown: "# 문자열\n\n본문" });
+        case "/api/learning/path": return envelopeOf({
+          id: "playground/redis", name: "redis", progress: "loaded", content_sha: "d".repeat(40), next_topic: { topic: "playground/redis/01-strings", name: "01-strings" },
+          topics: ["01-strings", "02-lists"].map((name) => ({
+            topic: `playground/redis/${name}`, name, kind: "quiz", state: "not_started", questions_total: 3, questions_answered: 0, questions_correct: 0,
+          })),
+        });
+        case "/api/chat/history": return envelopeOf({ messages: [] });
+        case "/api/owner": return envelopeOf({ owner: false });
+        default: return rejectionOf(404, "not_found");
+      }
+    }));
+    render(await WikiPage({ params: Promise.resolve({ slug: ["playground", "redis", "01-strings"] }) }));
+    await settle(200);
+    expect(screen.getByRole("navigation", { name: "학습 경로" })).toHaveTextContent("redis 경로의 1 번째 (전체 2)");
+    expect(studyLinks()).toHaveLength(0);
+    expect(screen.queryByRole("link", { name: /^다음 편/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: READ_BUTTON_NAME })).toBeNull();
+    expect(studyTopicCalls()).toHaveLength(0);
+  });
+});
