@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { callQuizRoute } from "@/features/quiz/lib/browserQuizApi";
 import { announceLearningHistoryChanged, loadBrowserLearningPath } from "@/features/learning/lib/learningHistory";
-import type { TopicPlace } from "@/features/learning/lib/learningPaths";
+import type { LearningTopicRef, TopicPlace } from "@/features/learning/lib/learningPaths";
 import styles from "./LearningPath.module.css";
 
 const FAILED_TEXT = "기록하지 못했습니다. 다시 눌러 주세요.";
@@ -22,6 +22,22 @@ function savedOutcome(status: number, body: unknown, wanted: boolean): { saved: 
     return { saved: false, notice: FAILED_TEXT };
   }
   return { saved: true, notice: "" };
+}
+
+/** 경로 차례의 다음 편 — 그 편의 읽는 화면으로 */
+function NextPostLink({ nextTopic }: { nextTopic: LearningTopicRef }) {
+  return <Link href={`/wiki/${nextTopic.topic}`}>{`다음 편: ${nextTopic.name} →`}</Link>;
+}
+
+/** 퀴즈로 끝내는 변천사 편(경로의 quiz 주제)의 끝 — "다 읽음" 대신 "단계로 공부하기"(`/study/<주제>`)와 "다음 편"(마지막 편이면 없음).
+ *  끝냄은 단계 학습의 질문을 모두 맞히는 것이라 여기서 보내는 것은 없다 */
+export function StudyTopicEnd({ place }: { place: TopicPlace }) {
+  return (
+    <div className={styles.readingMark}>
+      <Link href={`/study/${place.topic}`} className={styles.readingButton}>단계로 공부하기</Link>
+      {place.nextTopic && <NextPostLink nextTopic={place.nextTopic} />}
+    </div>
+  );
 }
 
 /** 읽을 글(경로의 reading 주제)의 끝 — "다 읽음" 단추(누름 = 읽음 · 다시 누름 = 취소)와 읽은 뒤의 "다음 편" 링크.
@@ -73,7 +89,7 @@ export default function ReadingMarkButton({ place }: { place: TopicPlace }) {
         {read && <span aria-hidden="true">✓ </span>}다 읽음
       </button>
       {read && !saving && (place.nextTopic ? (
-        <Link href={`/wiki/${place.nextTopic.topic}`}>{`다음 편: ${place.nextTopic.name} →`}</Link>
+        <NextPostLink nextTopic={place.nextTopic} />
       ) : (
         <span className={styles.readingDone}>
           경로를 다 읽었습니다 <Link href={`/learn/${place.pathId}`}>경로 보기</Link>

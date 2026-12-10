@@ -259,7 +259,11 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
     }
     (element ?? statusRef.current)?.focus();
   }, [focusTarget]);
-  const summaryPath = `${topic}/2-summary.md`;
+  // 정리 글의 경로 — backend 가 준 것(변천사 편 = post.md). 한 번 받은 경로는 이 화면에서 유지한다
+  // (뒤의 응답에 칸이 없어도 2-summary.md 로 돌아가지 않는다 · 칸이 있으면 그 값) · 한 번도 받지 못했으면 지금처럼
+  const [receivedSummaryPath, setReceivedSummaryPath] = useState(initialData?.summary_path);
+  if (data?.summary_path !== undefined && data.summary_path !== receivedSummaryPath) setReceivedSummaryPath(data.summary_path);
+  const summaryPath = receivedSummaryPath ?? `${topic}/2-summary.md`;
 
   // 제안의 응답이 올 때의 지금 상태 — 확정 뒤에 온 제안을 버리려고 본다
   const dataRef = useRef<StudyTopicData | null>(initialData);
