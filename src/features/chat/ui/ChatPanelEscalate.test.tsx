@@ -243,7 +243,7 @@ describe("단추의 응답", () => {
     routes.escalate = [backendResponse(503, { success: false, error: { code: "escalate_unavailable" } })];
     await renderPanel();
     await pressClaude();
-    expect(await screen.findByText("지금은 로컬 답변만 가능합니다 (Claude 브리지 오프라인).")).toBeVisible();
+    expect(await screen.findByText("지금은 Claude에게 물을 수 없어 로컬 답변만 가능합니다.")).toBeVisible();
   });
 
   it.each([

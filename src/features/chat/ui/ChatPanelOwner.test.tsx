@@ -190,7 +190,7 @@ describe("Claude 로 물은 답의 실패", () => {
     await renderPanel();
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: BUTTON_NAME }));
-    expect(await screen.findByText("지금은 로컬 답변만 가능합니다 (Claude 브리지 오프라인).")).toBeVisible();
+    expect(await screen.findByText("지금은 Claude에게 물을 수 없어 로컬 답변만 가능합니다.")).toBeVisible();
   });
 
   it("그 밖의 실패 문구는 지금 그대로", async () => {
