@@ -16,7 +16,7 @@ import ChatPanel from "./ChatPanel";
  * - 꺼졌을 때(스트림의 error `llm_unreachable`): 주인이면 "로컬 모델 서버가 꺼져 있어요. 아래 Claude 버튼으로 물어볼 수 있어요.",
  *   주인이 아니면 "로컬 모델 서버가 꺼져 있어요. 잠시 후 다시 시도해주세요." — 방문자의 DOM 에 "Claude" 라는 글자가 없다.
  * - Claude 로 물은 답이 403 `owner_only` 면 말풍선에 "이 브라우저는 주인으로 표시되어 있지 않아요."(Claude 꼬리표 없이) · 그 뒤 주인이 아닌 것으로 — 단추가 사라지고
- *   꺼졌을 때의 문구도 방문자의 것. `escalate_unavailable` · 그 밖의 실패 문구는 지금 그대로.
+ *   꺼졌을 때의 문구도 방문자의 것. `escalate_unavailable` → "지금은 Claude에게 물을 수 없어 로컬 답변만 가능합니다." · 그 밖의 실패 문구는 지금 그대로.
  * - 서버 렌더(HTML)에는 주인 여부도 Claude 단추도 없다(`/api/owner` 는 브라우저만 부른다).
  */
 
@@ -184,7 +184,7 @@ describe("Claude 로 물은 답의 실패", () => {
     expect(await screen.findByText(VISITOR_DOWN)).toBeVisible();
   });
 
-  it("escalate_unavailable 의 문구는 지금 그대로", async () => {
+  it("escalate_unavailable 이면 '지금은 Claude에게 물을 수 없어 로컬 답변만 가능합니다.'", async () => {
     routes.owner = [ownerAnswer(true)];
     routes.escalate = [backendResponse(503, { success: false, error: { code: "escalate_unavailable" } })];
     await renderPanel();
