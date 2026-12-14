@@ -16,7 +16,7 @@ import ChatPanel from "./ChatPanel";
  *   `claude_limit` · `claude_disabled` 뒤에는 없다(다시 눌러도 같은 거절) · `claude_busy` · `claude_timeout` · `claude_unavailable` 뒤에는 있다(다시 해 볼 수 있다).
  * - 단추의 응답: 200 `{answer, truncated}` → 답(+ 잘림 한 줄) · 꼬리표. 429 `claude_busy` · `claude_limit` · `claude_disabled` · 504 `claude_timeout` ·
  *   503 `escalate_failed`("Claude 도 응답하지 못했어요.") → 자동 넘김과 같은 문구 · 꼬리표 없음 · 단추의 규칙도 같다.
- *   `escalate_unavailable` · `owner_only` · 그 밖은 지금 그대로. 응답이 JSON 이 아니면 "Claude 응답에 실패했습니다."로 끝난다("묻는 중"에 남지 않는다 · 입력이 다시 열린다).
+ *   `escalate_unavailable` → "지금은 Claude에게 물을 수 없어 로컬 답변만 가능합니다." · `owner_only` · 그 밖은 지금 그대로. 응답이 JSON 이 아니면 "Claude 응답에 실패했습니다."로 끝난다("묻는 중"에 남지 않는다 · 입력이 다시 열린다).
  * - 이력: `source` 가 정확히 "claude" 인 항목만 꼬리표(새로 고친 뒤에도). 다른 값 · 문자열이 아닌 값 · 칸 없음은 꼬리표 없음.
  * - 방문자(주인이 아님): `escalated` 뒤의 답은 주인과 같이 꼬리표 Claude · 단추 없음(방문자 넘김 명세 2026-12-03 불변식 10 으로 바뀜).
  *   `claude_*` 거절은 일반 실패 문구 — DOM 에 "claude" 라는 글자가 없다(2c 그대로).
@@ -238,12 +238,12 @@ describe("단추의 응답", () => {
     else expect(button()).toBeNull();
   });
 
-  it("escalate_unavailable 의 문구는 지금 그대로", async () => {
+  it("escalate_unavailable 이면 '지금은 Claude에게 물을 수 없어 로컬 답변만 가능합니다.'", async () => {
     routes.owner = [ownerAnswer(true)];
     routes.escalate = [backendResponse(503, { success: false, error: { code: "escalate_unavailable" } })];
     await renderPanel();
     await pressClaude();
-    expect(await screen.findByText("지금은 로컬 답변만 가능합니다 (Claude 브리지 오프라인).")).toBeVisible();
+    expect(await screen.findByText("지금은 Claude에게 물을 수 없어 로컬 답변만 가능합니다.")).toBeVisible();
   });
 
   it.each([

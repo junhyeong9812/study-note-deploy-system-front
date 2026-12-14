@@ -39,7 +39,7 @@ function escalateMessage(body: { success?: unknown; data?: { answer?: unknown; t
   }
   return {
     role: "assistant", source: "claude",
-    content: code === "escalate_unavailable" ? "지금은 로컬 답변만 가능합니다 (Claude 브리지 오프라인)." : "Claude 응답에 실패했습니다.",
+    content: code === "escalate_unavailable" ? "지금은 Claude에게 물을 수 없어 로컬 답변만 가능합니다." : "Claude 응답에 실패했습니다.",
   };
 }
 
