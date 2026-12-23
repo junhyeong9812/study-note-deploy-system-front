@@ -45,16 +45,18 @@ export function expectInlineCode(scope: HTMLElement, code: string) {
   expect(scope.textContent).not.toContain("`");
 }
 
-/** 질문의 상대 링크가 그 주제의 질문 글을 기준으로 풀린다 */
+/** 질문의 상대 링크가 그 주제의 글로 풀리고 새 탭에서 열린다 — 지금 탭에서 열면 쓰던 답이 사라진다 */
 export function expectTopicLink(scope: HTMLElement, topic: string) {
   const links = Array.from(scope.querySelectorAll("a")).filter((link) => link.textContent === "정리 글");
   expect(links.map((link) => link.getAttribute("href")), "질문의 링크가 그 주제의 글로 풀리지 않았다").toEqual([`/wiki/${topic}/2-summary`]);
+  expect(links.map((link) => [link.getAttribute("target"), link.getAttribute("rel")]), "질문의 링크가 새 탭에서 열리지 않는다")
+    .toEqual([["_blank", "noopener noreferrer"]]);
 }
 
-/** 질문 글의 날 HTML 이 요소로 그려지지 않고 javascript: 링크가 없다 */
+/** 질문 글의 날 HTML 이 요소로 그려지지 않고, javascript: 링크는 글자만 남는다 */
 export function expectNoRawHtml(scope: HTMLElement) {
   expect(scope.textContent, "빈 화면에서 거저 통과하지 않게 — 질문이 먼저 있어야 한다").toContain("날글표지");
   expect(scope.querySelectorAll("script, img, iframe, [onerror]")).toHaveLength(0);
-  const hrefs = Array.from(scope.querySelectorAll("a")).map((link) => link.getAttribute("href") ?? "");
-  expect(hrefs.filter((href) => /^\s*javascript:/i.test(href))).toEqual([]);
+  expect(scope.textContent, "링크의 글자까지 사라졌다").toContain("누르기");
+  expect(Array.from(scope.querySelectorAll("a")).filter((link) => link.textContent === "누르기")).toEqual([]);
 }

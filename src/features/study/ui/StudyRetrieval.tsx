@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useId, useRef, useState } from "react";
+import { memo, useEffect, useId, useRef, useState } from "react";
 import {
   HINT_SLOTS, codePointLength, hasForbiddenCharacter, lengthWithoutSpaces,
   type StudyGrade, type StudyIntegration, type StudyQuizQuestion, type StudyTopicData,
@@ -49,14 +49,17 @@ export const questionStep = (question: StudyQuizQuestion) =>
 export const CONNECT_STEP = "CONNECT";
 
 /** 질문 글 — 퀴즈 화면(`QuizPanel`)과 같은 마크다운으로 그린다. `file` 은 그 글이 든 파일(상대 링크의 기준).
- *  코드 블록(`<pre>`)이 들 수 있어 `<p>` 가 아니라 `<div>` 로 감싼다. 오늘의 복습(S4)도 이 칸을 그대로 쓴다 */
-export function QuestionText({ text, topic, file }: { text: string; topic: string; file: "1-question.md" | "4-study.md" }) {
+ *  코드 블록(`<pre>`)이 들 수 있어 `<p>` 가 아니라 `<div>` 로 감싼다. 오늘의 복습(S4)도 이 칸을 그대로 쓴다.
+ *  `memo` — 답을 쓰는 글자마다 마크다운을 다시 풀지 않는다 */
+export const QuestionText = memo(function QuestionText({ text, topic, file }: {
+  text: string; topic: string; file: "1-question.md" | "4-study.md";
+}) {
   return (
     <div className={styles.question}>
-      <Markdown markdown={text} docPath={`${topic}/${file}`} />
+      <Markdown markdown={text} docPath={`${topic}/${file}`} linksInNewTab />
     </div>
   );
-}
+});
 
 /** 글을 받을 수 있는가 — 상한 · 받지 않는 글자 */
 const writable = (text: string) => codePointLength(text) <= ANSWER_MAX_LENGTH && !hasForbiddenCharacter(text);

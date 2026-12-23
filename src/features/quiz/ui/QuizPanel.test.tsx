@@ -205,6 +205,14 @@ describe("QuizPanel — 계약", () => {
 });
 
 describe("QuizPanel — 처음", () => {
+  it("질문 글의 링크는 새 탭에서 열린다 — 쓰던 답이 남는다", async () => {
+    renderQuiz({ questions: [questionsResponse({ questions: [question(1, "1. [정리 글](2-summary.md)의 두 모드는?")] })] });
+    await waitForAnswerBox();
+    const link = screen.getByRole("link", { name: "정리 글" });
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
   it("질문 목록을 부르는 동안 '불러오는 중'이 role=status 로 보조 기술에 알려진다", async () => {
     const pending = deferred<Response>();
     renderQuiz({ questions: [() => pending.promise] });

@@ -175,7 +175,7 @@ export default function QuizPanel({ topic }: QuizPanelProps) {
       {position !== null && <p className={styles.position}>{position} / {total}</p>}
       {state.progress === "unavailable" && <p className={styles.quiet}>기록을 불러올 수 없습니다 — 이번에 푼 것도 저장되지 않을 수 있습니다.</p>}
       <div className={styles.question}>
-        <Markdown markdown={question.text} docPath={`${state.topic}/1-question.md`} />
+        <Markdown markdown={question.text} docPath={`${state.topic}/1-question.md`} linksInNewTab />
       </div>
       {phase === "loading" && <p role="status" className={styles.quiet}>불러오는 중…</p>}
 

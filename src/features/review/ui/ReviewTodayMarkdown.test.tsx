@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { backendRejection, fakeFrontRoutes } from "@/shared/api/fakeBackend.testing";
 import type { ReviewItem } from "@/features/review/lib/reviewToday";
 import { giveUpOnlyItemAt, reviewItemAt, reviewTodayData } from "@/features/review/lib/reviewFixtures.testing";
@@ -68,4 +68,11 @@ describe.each(STEPS)("오늘의 복습의 질문 글 — %s", (_step, item) => {
   it("날 HTML 은 요소로 그려지지 않고 javascript: 링크도 없다", async () => {
     expectNoRawHtml(await renderQuestion(item, HTML_QUESTION));
   });
+});
+
+it("오늘의 복습의 답을 쓰는 동안 질문 글을 다시 그리지 않는다", async () => {
+  const scope = await renderQuestion(reviewItemAt("elements", "ANSWER"), LINK_QUESTION);
+  const link = screen.getByRole("link", { name: "정리 글" });
+  fireEvent.change(screen.getByRole("textbox", { name: "내 답" }), { target: { value: "쓰는 중" } });
+  expect(scope.contains(link), "링크 요소가 새로 만들어졌다 — 글자마다 질문을 다시 그린다").toBe(true);
 });

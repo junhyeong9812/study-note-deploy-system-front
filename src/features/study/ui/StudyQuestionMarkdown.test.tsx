@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { backendRejection, backendResponse, fakeFrontRoutes } from "@/shared/api/fakeBackend.testing";
 import type { StudyQuizQuestion, StudyTopicData } from "@/features/study/lib/studyTopic";
 import { STUDY_TOPIC, studyTopicAt } from "@/features/study/lib/studyFixtures.testing";
@@ -73,6 +73,13 @@ describe.each(STEPS)("단계 학습의 퀴즈 질문 글 — %s", (_step, questi
   });
 });
 
+it("단계 학습의 답을 쓰는 동안 질문 글을 다시 그리지 않는다", () => {
+  const scope = renderQuestion(questionAt(1, "ANSWER"), LINK_QUESTION);
+  const link = screen.getByRole("link", { name: "정리 글" });
+  fireEvent.change(screen.getByRole("textbox", { name: "내 답" }), { target: { value: "쓰는 중" } });
+  expect(scope.contains(link), "링크 요소가 새로 만들어졌다 — 글자마다 질문을 다시 그린다").toBe(true);
+});
+
 describe("단계 학습의 한 줄 질문 — 읽기 전 질문 · 연결 물음", () => {
   const INLINE_QUESTION = "한줄질문표지: `wait` 는 락을 언제 놓는가?";
 
@@ -96,6 +103,14 @@ describe("단계 학습의 한 줄 질문 — 읽기 전 질문 · 연결 물음
 
   it.each(["CONNECT", "DONE"] as const)("통합(%s)의 연결 물음의 인라인 코드가 그려진다", (state) => {
     expectInlineCode(renderConnectingQuestion(state, INLINE_QUESTION), "wait");
+  });
+
+  it("읽기 전 질문의 상대 링크는 그 주제의 글로 풀린다", () => {
+    expectTopicLink(renderPreReadingQuestion(LINK_QUESTION), STUDY_TOPIC);
+  });
+
+  it.each(["CONNECT", "DONE"] as const)("통합(%s)의 연결 물음의 상대 링크는 그 주제의 글로 풀린다", (state) => {
+    expectTopicLink(renderConnectingQuestion(state, LINK_QUESTION), STUDY_TOPIC);
   });
 
   it("읽기 전 질문의 날 HTML 은 요소로 그려지지 않는다", () => {
