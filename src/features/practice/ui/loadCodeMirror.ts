@@ -119,7 +119,7 @@ async function buildKit(): Promise<PracticeEditorKit> {
    *  변수의 색. 그 줄 안에서만이고 번지지는 않는다. 읽기를 해치면 다시 본다.
    *  go 도 이미 있는 legacy-modes 의 스트림 문법을 위의 감싼 꼴로 쓴다(의존성을 더하지 않는다).
    *  단순화: 내장 타입(`string` · `int` · `error`)은 keyword 의 색이고 직접 만든 타입은 글의 기본 색 · 내장 함수(`len` · `append` · `panic`)는
-   *  `true` · `nil` 과 같은 수의 색. 읽기를 해치면 다시 본다 */
+   *  `true` · `nil` 과 같은 수의 색 · 밑줄 든 수(`50_000`)는 밑줄 앞(`50`)만 수의 색. 읽기를 해치면 다시 본다 */
   const languageOf = (language: string) => {
     if (language === "python") return [python(), indentUnit.of("    ")];
     if (language === "javascript") return [javascript(), indentUnit.of("  ")];

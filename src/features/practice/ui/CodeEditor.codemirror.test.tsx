@@ -698,8 +698,8 @@ describe("편집기(실제 CodeMirror) — Go 문제는 Go 문법으로 칠한�
   });
 });
 
-describe("편집기(실제 CodeMirror) — 언어가 바뀌면 강조와 들여쓰기도 바뀐다(Java · Kotlin 포함)", () => {
-  it("python → java → typescript → kotlin → javascript", async () => {
+describe("편집기(실제 CodeMirror) — 언어가 바뀌면 강조와 들여쓰기도 바뀐다(Java · Kotlin · Go 포함)", () => {
+  it("python → java → typescript → kotlin → go → javascript", async () => {
     const { container, rerender } = renderEditor({ label: "solution.py", value: PYTHON_TEXT, readOnly: false, onChange: () => {}, language: "python" });
     const editorView = await editorViewOf(container);
     expect(languageNameOf(editorView)).toBe("python");
@@ -718,9 +718,14 @@ describe("편집기(실제 CodeMirror) — 언어가 바뀌면 강조와 들여�
     expect(indentOf(editorView), "kotlin 으로 옮겼는데 들여쓰기가 네 칸이 아니다").toBe("    ");
     await expectLineHighlights(container, editorView, 2, tags.keyword, "keyword", ["fun", "when"]);
 
+    rerender({ label: "cache.go", value: GO_TEXT, language: "go" });
+    expect(languageNameOf(editorView), "kotlin 에서 go 문제로 옮겼는데 Go 문법이 아니다").toBe("go");
+    expect(indentOf(editorView), "go 로 옮겼는데 들여쓰기가 탭이 아니다").toBe("\t");
+    await expectLineHighlights(container, editorView, 1, tags.keyword, "keyword", ["package"]);
+
     rerender({ label: "solution.mjs", value: JAVASCRIPT_TEXT, language: "javascript" });
-    expect(languageNameOf(editorView), "kotlin 에서 javascript 문제로 옮겼는데 JS 문법이 아니다").toBe("javascript");
-    expect(indentOf(editorView)).toBe("  ");
+    expect(languageNameOf(editorView), "go 에서 javascript 문제로 옮겼는데 JS 문법이 아니다").toBe("javascript");
+    expect(indentOf(editorView), "go 의 탭 들여쓰기가 javascript 로 샜다").toBe("  ");
   });
 
   it("파일 이름이 같아도 언어만 바뀌면 강조가 바뀐다 — javascript → java → kotlin", async () => {
