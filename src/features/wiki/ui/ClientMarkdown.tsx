@@ -16,11 +16,12 @@ export default function ClientMarkdown({ markdown, docPath, onOpenDoc }: {
   return (
     <div className="markdown">
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={[[remarkGfm, { singleTilde: false }]]}
         rehypePlugins={[rehypeHighlight]}
         components={{
           a: ({ href, children }) => {
             const resolved = resolveHref(href, docDir);
+            if (resolved === "") return <>{children}</>;   // 걸러진 주소(javascript: 등) · 위키 밖 — 글자만
             if (resolved.startsWith("/wiki/")) {
               return (
                 <a
