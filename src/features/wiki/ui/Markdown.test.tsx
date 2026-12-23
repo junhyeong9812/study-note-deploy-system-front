@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import ClientMarkdown from "./ClientMarkdown";
 import Markdown from "./Markdown";
 
@@ -51,5 +52,31 @@ describe("Markdown — 링크를 여는 곳", () => {
     expect(link.getAttribute("href")).toBe("/wiki/cs/os/kernel-mode/2-summary");
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+  });
+
+  const LINKS = "[정리 글](2-summary.md) [바깥 글](https://example.com/page) [아래 절](#state) [편지](mailto:someone@example.com)";
+  const linkOf = (name: string) => screen.getByRole("link", { name });
+
+  it.each(["정리 글", "바깥 글"])("linksInNewTab 이면 다른 쪽으로 가는 링크(%s)는 새 탭이고, 화면 낭독기가 새 탭이라고 읽는다", (name) => {
+    render(<Markdown markdown={LINKS} docPath={DOC_PATH} linksInNewTab />);
+    expect(linkOf(name)).toHaveAttribute("target", "_blank");
+    expect(linkOf(name)).toHaveAccessibleDescription("새 탭에서 열림");
+  });
+
+  it.each(["아래 절", "편지"])("linksInNewTab 이어도 앵커 · mailto:(%s)는 새 탭이 아니고 새 탭 안내도 없다", (name) => {
+    render(<Markdown markdown={LINKS} docPath={DOC_PATH} linksInNewTab />);
+    expect(linkOf(name)).not.toHaveAttribute("target");
+    expect(linkOf(name)).not.toHaveAccessibleDescription();
+  });
+
+  it("고르지 않으면 새 탭 안내가 없다", () => {
+    const { container } = render(<Markdown markdown={LINKS} docPath={DOC_PATH} />);
+    expect(linkOf("정리 글")).not.toHaveAccessibleDescription();
+    expect(container.textContent).not.toContain("새 탭");
+  });
+
+  it("새 탭 안내는 화면에 보이지 않는다", () => {
+    render(<Markdown markdown={LINKS} docPath={DOC_PATH} linksInNewTab />);
+    expect(screen.getByText("새 탭에서 열림")).not.toBeVisible();
   });
 });
