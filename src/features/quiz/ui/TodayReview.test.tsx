@@ -86,6 +86,13 @@ describe("TodayReview — 목록이 있을 때", () => {
     expect(osRow).toHaveTextContent(/복습할 질문\s*1\s*개/);
   });
 
+  it("언어 주제의 링크는 퀴즈가 있는 위키 화면(/wiki/<주제>)으로 간다 — 단계 학습(/study)이 아니다", async () => {
+    reviewRoute([reviewResponse({ items: [reviewItem("languages/java/syntax/39-collections-map", 2)] })]);
+    render(<TodayReview />);
+    expect(within(await reviewRegion()).getByRole("link", { name: "languages/java/syntax/39-collections-map" }))
+      .toHaveAttribute("href", "/wiki/languages/java/syntax/39-collections-map");
+  });
+
   it("주제의 차례는 backend 가 준 목록에서 처음 나온 차례다(복습일이 이른 것이 먼저)", async () => {
     reviewRoute([reviewResponse({ items: [reviewItem("cs/os/process-thread", 3), ...TWO_TOPIC_ITEMS] })]);
     render(<TodayReview />);
