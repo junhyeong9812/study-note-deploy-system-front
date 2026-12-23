@@ -20,6 +20,7 @@ const FAILURE_REASONS = [
 
 /** 결과에 맞는 이 사이트의 경로 — `ok` 면 돌아갈 경로(여기서 다시 검사한다), 아니면 결과 쪽 */
 function landingPath(result: unknown, returnTo: unknown): string {
+  // 검사한 글자를 그대로 싣는다 · URL 로 풀어 다시 조립하지 않는다(`/.//evil.example` 의 pathname 은 `//evil.example` 이다).
   // Location 에는 ASCII 만 — 이미 인코딩된 글자(%XX)는 두 번 인코딩하지 않는다
   if (result === "ok") return encodeURI(safeReturnPath(returnTo)).replaceAll("%25", "%");
   const reason = typeof result === "string" && FAILURE_REASONS.includes(result) ? result : "unknown";

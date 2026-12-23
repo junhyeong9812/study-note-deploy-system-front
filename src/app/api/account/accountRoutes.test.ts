@@ -21,7 +21,8 @@ async function load<T>(importModule: () => Promise<T>): Promise<T> {
 }
 const callback = async (query = "?code=code-value&state=state-value", headers: Record<string, string> = {}) =>
   (await load(() => import("./github/callback/route"))).GET(new NextRequest(`http://front.test/api/account/github/callback${query}`, { headers }));
-const login = async (query = "") => (await load(() => import("./login/route"))).GET(new NextRequest(`http://front.test/api/account/login${query}`));
+const login = async (query = "", headers: Record<string, string> = {}) =>
+  (await load(() => import("./login/route"))).GET(new NextRequest(`http://front.test/api/account/login${query}`, { headers }));
 const finished = (result: unknown, returnTo: unknown = null, setCookies: string[] = []) =>
   backendResponse(200, { success: true, data: { result, return_to: returnTo } }, setCookies);
 
@@ -52,6 +53,18 @@ describe("로그인의 시작", () => {
     expect(response.headers.getSetCookie()).toEqual([]);
   });
 
+  it.each([
+    ["cross-site", 0, `${RESULT_PAGE}invalid_request`],
+    ["same-origin", 1, AUTHORIZE_URL], ["same-site", 1, AUTHORIZE_URL], ["none", 1, AUTHORIZE_URL], [null, 1, AUTHORIZE_URL],
+  ])("Sec-Fetch-Site %s — backend 호출 %i · %s", async (site, backendCalls, location) => {
+    const { calls } = fakeBackend(() => backendResponse(200, { success: true, data: { authorize_url: AUTHORIZE_URL } }, [CHAT_COOKIE_ISSUED]));
+    const response = await login("", site === null ? {} : { "sec-fetch-site": site });
+    expect(calls).toHaveLength(backendCalls);
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe(location);
+    expect(response.headers.getSetCookie()).toHaveLength(backendCalls);
+  });
+
   it("기능이 꺼졌거나(404) 닿지 못하면 결과 쪽으로", async () => {
     fakeBackend(() => backendResponse(404, { success: false, error: { code: "login_unavailable" } }));
     expect((await login()).headers.get("location")).toBe(`${RESULT_PAGE}login_unavailable`);
@@ -77,6 +90,7 @@ describe("GitHub 에서 돌아온 뒤", () => {
     ["바깥 주소는 첫 화면으로", "//evil.example", "/"],
     ["절대 주소는 첫 화면으로", "https://evil.example/", "/"],
     ["이미 인코딩된 경로는 그대로", "/wiki/cs/%EC%9A%B4?x=%2F", "/wiki/cs/%EC%9A%B4?x=%2F"],
+    ["점 뒤의 빗금 둘은 줄이지 않고 그대로(줄이면 //evil.example)", "/.//evil.example", "/.//evil.example"],
     ["한글은 인코딩해서", "/wiki/운", "/wiki/%EC%9A%B4"],
   ])("돌아갈 경로를 다시 검사한다 — %s", async (_label, returnTo, location) => {
     fakeBackend(() => finished("ok", returnTo));
