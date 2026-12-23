@@ -53,7 +53,7 @@ describe("quizTopicOf — playground 주제의 퀴즈 진입", () => {
     expect(quizTopicOf(treeNode("playgroundx/cse/05-number-theory", CHAPTER_FILES))).toBeNull();
     expect(quizTopicOf(treeNode("playground-extra/cse/05-number-theory", CHAPTER_FILES))).toBeNull();
     expect(quizTopicOf(treeNode("Playground/cse/05-number-theory", CHAPTER_FILES))).toBeNull();
-    expect(quizTopicOf(treeNode("languages/kotlin/basics", CHAPTER_FILES))).toBeNull();
+    expect(quizTopicOf(treeNode("reference/kotlin/basics", CHAPTER_FILES))).toBeNull();
     expect(quizTopicOf(treeNode("practice/playground/x", CHAPTER_FILES))).toBeNull();
   });
 });

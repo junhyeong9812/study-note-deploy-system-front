@@ -45,7 +45,7 @@ const TREE: TreeData = {
     subject: false,
     children: [
       treeNode("cs", ["README.md"], { subject: false, children: [treeNode("cs/os", ["README.md"], { subject: false, children: [treeNode("cs/os/process", CHAPTER_FILES, { subject: true })] })] }),
-      treeNode("languages", [], { subject: false, children: [treeNode("languages/basics", CHAPTER_FILES, { subject: true })] }),
+      treeNode("reference", [], { subject: false, children: [treeNode("reference/basics", CHAPTER_FILES, { subject: true })] }),
     ],
   }),
 };
@@ -134,7 +134,7 @@ describe("위키 화면 — cs 주제의 실습 영역", () => {
   });
 
   it("cs 주제가 아닌 화면은 문제 목록을 부르지 않는다", async () => {
-    await renderWikiPage("languages/basics");
+    await renderWikiPage("reference/basics");
     await settle();
     expect(practiceRequestUrls).toEqual([]);
     expect(screen.queryByRole("region", { name: "실습" })).toBeNull();

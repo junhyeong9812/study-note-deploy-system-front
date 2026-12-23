@@ -156,6 +156,20 @@ describe("/learn — 갈래마다 section", () => {
   });
 });
 
+describe("/learn — 언어 갈래(languages)", () => {
+  it("제목은 '언어'이고, 언어의 묶음 하나에 문법(languages/css)과 훈련(playground/css)의 카드가 함께 선다", async () => {
+    const data = sectionedPathsData() as LearningPathsData;
+    const card = (id: string, name: string) => ({ id, name, topics_total: 60, topics_completed: 0, topics_started: 0, next_topic: null });
+    pathsData = { ...data, groups: [...data.groups, { id: "lang-css", title: "CSS", parallel: true, section: "languages",
+      paths: [card("languages/css", "CSS 문법"), card("playground/css", "CSS 훈련")] }] };
+    await renderLearnPage();
+    const group = within(sectionRegion("언어")).getByRole("region", { name: "CSS" });
+    expect(within(group).getByRole("link", { name: "CSS 문법" })).toHaveAttribute("href", "/learn/languages/css");
+    expect(within(group).getByRole("link", { name: "CSS 훈련" })).toHaveAttribute("href", "/learn/playground/css");
+    expect(group).not.toHaveTextContent(TOOL_TRACK_HINT);
+  });
+});
+
 describe("/learn — section 칸이 없는 답(옛 backend)", () => {
   it("모든 묶음을 cs 로 본다 — 'CS 커리큘럼' 하나 아래에 Part 0 · 1 · 2 · 도구 트랙 문구 · 다른 갈래는 없다", async () => {
     pathsData = learningPathsData();

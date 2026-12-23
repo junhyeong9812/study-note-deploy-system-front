@@ -5,7 +5,7 @@
 ## 지키는 계약
 - 창이 하나일 때(링크를 열지 않음)는 지금과 같다 — 창 안에 탭 · 퀴즈 · 채팅이 없다.
 - 링크로 B 글을 열면 맨 위(오른쪽) 창 안, 글 아래에 `role="tablist"`(이름 "질문과 채팅") · 탭 "질문" · "채팅"(`role="tab"` · `aria-selected`) · 고른 탭의 내용 `role="tabpanel"`. 왼쪽 창 · 불러오는 동안 · 오류일 때는 없다.
-- 퀴즈가 되는 글 = 실제 글의 경로가 `cs/` · `playground/` 로 시작하고 파일 이름이 `1-question.md` · `2-summary.md` — 주제 값은 부모 폴더의 경로(`quizTopicOfDocPath`).
+- 퀴즈가 되는 글 = 실제 글의 경로가 `cs/` · `playground/` · `languages/` 로 시작하고 파일 이름이 `1-question.md` · `2-summary.md` — 주제 값은 부모 폴더의 경로(`quizTopicOfDocPath`).
 - 질문 탭: `role="group"`(이름 "퀴즈를 풀 글") 안에 퀴즈가 되는 글마다 단추(글자 = 주제 폴더 이름 · `aria-pressed`), 차례는 A 다음 B. 처음 눌린 쪽은 B(B 가 안 되면 A). 고른 주제로 `/api/quiz/questions?topic=<주제>`.
 - 둘 다 퀴즈가 안 되면 "채팅" 탭만 있고 열려 있다. 퀴즈가 되는 글이 있으면 처음 열린 탭은 "질문".
 - 채팅 탭: `POST /api/chat` · `POST /api/chat/escalate` 의 본문 = `{ doc_path: B, companion_doc_path: A, question }` · 기록 = `/api/chat/history?doc_path=B`. 함께 보는 글을 주지 않은 채팅은 본문에 `companion_doc_path` 칸이 없다.

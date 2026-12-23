@@ -11,7 +11,7 @@ export interface LearningPathSummary {
   topics_total: number; topics_completed: number; topics_started: number;
   next_topic: LearningTopicRef | null;               // 첫 미완료 주제 — 모두 끝냈으면 null
 }
-/** section = 갈래 — 묶음이 선 뿌리 폴더(`cs` · `history` · `playground`). 옛 backend 의 답에는 없다(모두 cs) */
+/** section = 갈래 — 로드맵의 큰 제목(`cs` · `history` · `playground` · `languages`). `languages` 의 묶음에는 `playground/…` 경로도 선다(언어의 문법과 훈련). 옛 backend 의 답에는 없다(모두 cs) */
 export interface LearningGroup { id: string; title: string; parallel: boolean; section?: string; paths: LearningPathSummary[] }
 export interface LearningPathsData {
   progress: LearningProgress; content_sha: string;
@@ -66,9 +66,9 @@ export function startingLink(data: LearningPathsData): { text: string; topic: Le
 }
 
 /** 경로가 선 뿌리 폴더 — 경로의 id 는 `<뿌리>/<영역>` */
-const LEARNING_PATH_ROOTS = ["cs", "history", "playground"];
+const LEARNING_PATH_ROOTS = ["cs", "history", "playground", "languages"];
 
-/** 주제가 속한 경로의 id — 주제 경로의 앞 두 마디(`cs/<영역>` · `history/<주제>` · `playground/<갈래>`). 세 뿌리 밖의 주제면 null */
+/** 주제가 속한 경로의 id — 주제 경로의 앞 두 마디(`cs/<영역>` · `history/<주제>` · `playground/<갈래>` · `languages/<언어>`). 네 뿌리 밖의 주제면 null */
 export function learningPathIdOfTopic(topic: string): string | null {
   const segments = topic.split("/");
   return LEARNING_PATH_ROOTS.includes(segments[0]) && segments.length >= 3 ? `${segments[0]}/${segments[1]}` : null;
