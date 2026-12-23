@@ -45,12 +45,14 @@ async function buildKit(): Promise<PracticeEditorKit> {
     { javascript },
     { java },
     { kotlin },
+    { go },
     { tags },
   ] = await Promise.all([
     import("@codemirror/state"), import("@codemirror/view"), import("@codemirror/language"),
     import("@codemirror/commands"), import("@codemirror/lang-python"), import("@codemirror/lang-javascript"),
-    // legacy-modes 는 mode/clike 만 — 다른 언어의 문법이 덩이에 들지 않게
-    import("@codemirror/lang-java"), import("@codemirror/legacy-modes/mode/clike"), import("@lezer/highlight"),
+    // legacy-modes 는 mode/clike(Kotlin) · mode/go 만 — 다른 언어의 문법이 덩이에 들지 않게
+    import("@codemirror/lang-java"), import("@codemirror/legacy-modes/mode/clike"), import("@codemirror/legacy-modes/mode/go"),
+    import("@lezer/highlight"),
   ]);
 
   /** legacy 의 kotlin 문법을 감싼다 — 그 문법은 백틱을 따로 읽지 않아 이름(``fun `it's empty`()``) 안의 `'` 가 문자 리터럴을 열고
@@ -73,6 +75,17 @@ async function buildKit(): Promise<PracticeEditorKit> {
     },
   };
   const kotlinLanguage = StreamLanguage.define(kotlinWithBacktickNames);
+
+  /** legacy 의 go 문법을 감싼다 — 그 문법은 점 하나(`cache.Get` 의 `.`)도 수로 읽어 수의 색으로 칠한다. 수로 읽은 것이 점 하나뿐이면
+   *  갈래를 없앤다(`1.5` · `.5` 는 그대로 수) */
+  const goGrammar = go as StreamParser<unknown>;
+  const goLanguage = StreamLanguage.define({
+    ...goGrammar,
+    token(stream, state) {
+      const kind = goGrammar.token(stream, state);
+      return kind === "number" && stream.current() === "." ? null : kind;
+    },
+  });
 
   // 색은 CSS 변수로만 — 사이트의 밝은/어두운 테마(globals.css 의 변수 · CodeEditor.module.css 의 강조색)를 그대로 따른다
   const theme = EditorView.theme({
@@ -98,18 +111,22 @@ async function buildKit(): Promise<PracticeEditorKit> {
     { tag: [tags.self, tags.special(tags.variableName)], color: "var(--code-number)" },
   ]);
 
-  /** 문제의 언어에 맞춘 강조와 들여쓰기 — Python · Java · Kotlin 은 네 칸, JavaScript · TypeScript 는 두 칸.
-   *  단순화: 강조는 python · javascript · typescript · java · kotlin 만, 다른 언어는 강조 없이 연다(언어를 더할 때 여기에 더한다).
+  /** 문제의 언어에 맞춘 강조와 들여쓰기 — Python · Java · Kotlin 은 네 칸, JavaScript · TypeScript 는 두 칸, Go 는 탭.
+   *  단순화: 강조는 python · javascript · typescript · java · kotlin · go 만, 다른 언어는 강조 없이 연다(언어를 더할 때 여기에 더한다).
    *  kotlin 은 CodeMirror 에 공식 Kotlin 묶음이 없어 legacy-modes 의 스트림 문법(줄을 앞에서부터 낱말 단위로 읽는다)을 위의 감싼 꼴로 쓴다.
    *  단순화: 스트림 방식이라 줄 안에서 어긋난다 — 범위 `1..10` 이 `1` 과 `.10` 으로 갈라지고(둘 다 수의 색) · `get` 은 함수 이름일 때도
    *  keyword 의 색 · 문법의 내장 목록에 없는 타입 이름(`Iterable` · 직접 만든 클래스)은 변수의 색 · 중위 함수 `until` · `downTo` · `step` · `to` 는
-   *  변수의 색. 그 줄 안에서만이고 번지지는 않는다. 읽기를 해치면 다시 본다 */
+   *  변수의 색. 그 줄 안에서만이고 번지지는 않는다. 읽기를 해치면 다시 본다.
+   *  go 도 이미 있는 legacy-modes 의 스트림 문법을 위의 감싼 꼴로 쓴다(의존성을 더하지 않는다).
+   *  단순화: 내장 타입(`string` · `int` · `error`)은 keyword 의 색이고 직접 만든 타입은 글의 기본 색 · 내장 함수(`len` · `append` · `panic`)는
+   *  `true` · `nil` 과 같은 수의 색. 읽기를 해치면 다시 본다 */
   const languageOf = (language: string) => {
     if (language === "python") return [python(), indentUnit.of("    ")];
     if (language === "javascript") return [javascript(), indentUnit.of("  ")];
     if (language === "typescript") return [javascript({ typescript: true }), indentUnit.of("  ")];
     if (language === "java") return [java(), indentUnit.of("    ")];
     if (language === "kotlin") return [kotlinLanguage, indentUnit.of("    ")];
+    if (language === "go") return [goLanguage, indentUnit.of("\t")];
     return [];
   };
 
