@@ -64,7 +64,7 @@ const TREE: TreeData = {
         children: [treeNode("playground/redis", ["README.md"], { subject: false, children: [treeNode(PLAYGROUND_TOPIC, CHAPTER_FILES, { subject: true })] })],
       }),
       treeNode("history", ["README.md"], { subject: false, children: [treeNode("history/01-war", ["war.md"], { subject: true })] }),
-      treeNode("languages", [], { subject: false, children: [treeNode("languages/basics", CHAPTER_FILES, { subject: true })] }),
+      treeNode("reference", [], { subject: false, children: [treeNode("reference/basics", CHAPTER_FILES, { subject: true })] }),
     ],
   }),
 };
@@ -196,7 +196,7 @@ describe("주제 화면 — 학습 콘텐츠가 있을 때만 '단계로 공부�
   it.each([
     ["단일 글(cs 아래의 단일 기록)", "cs/gc-tuning"],
     ["history 의 편", "history/01-war"],
-    ["cs 가 아닌 묶음 주제", "languages/basics"],
+    ["cs 가 아닌 묶음 주제", "reference/basics"],
     ["폴더의 README", "cs/os"],
   ])("퀴즈 주제가 아닌 화면(%s)은 학습 상태를 묻지 않고 링크가 없다", async (_label, path) => {
     await renderWikiPage(path);

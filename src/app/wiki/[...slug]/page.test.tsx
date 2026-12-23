@@ -36,6 +36,7 @@ function treeNode(path: string, fileNames: string[], options: { subject: boolean
 }
 
 const CHAPTER_FILES = ["1-question.md", "2-summary.md", "3-answer.md", "metadata.md"];
+const LANGUAGE_TOPIC = "languages/java/syntax/39-collections-map";
 const TREE: TreeData = {
   commit_sha: "c".repeat(40),
   tree: treeNode("", [], {
@@ -48,7 +49,10 @@ const TREE: TreeData = {
           treeNode("cs/gc-tuning", ["gc-tuning.md"], { subject: true }),
         ],
       }),
-      treeNode("languages", [], { subject: false, children: [treeNode("languages/basics", CHAPTER_FILES, { subject: true })] }),
+      treeNode("reference", [], { subject: false, children: [treeNode("reference/basics", CHAPTER_FILES, { subject: true })] }),
+      treeNode("languages", [], { subject: false, children: [treeNode("languages/java", [], { subject: false, children: [
+        treeNode("languages/java/syntax", [], { subject: false, children: [treeNode(LANGUAGE_TOPIC, CHAPTER_FILES, { subject: true })] }),
+      ] })] }),
       treeNode("csharp", [], { subject: false, children: [treeNode("csharp/linq", CHAPTER_FILES, { subject: true })] }),
     ],
   }),
@@ -63,10 +67,13 @@ const MARKDOWN_BY_PATH: Record<string, string> = {
   "cs/os/process/3-answer.md": "## 정답\n\n### 1. 차이\n\n정답 글: 프로세스는 자원을 갖는 단위다.",
   "cs/os/process/metadata.md": "메타 글: 출처",
   "cs/gc-tuning/gc-tuning.md": "단일 기록 글: GC 튜닝",
-  "languages/basics/1-question.md": "언어 질문 글",
-  "languages/basics/2-summary.md": "언어 정리 글",
-  "languages/basics/3-answer.md": "언어 정답 글",
-  "languages/basics/metadata.md": "언어 메타 글",
+  "reference/basics/1-question.md": "참고 질문 글",
+  "reference/basics/2-summary.md": "참고 정리 글",
+  "reference/basics/3-answer.md": "참고 정답 글",
+  "reference/basics/metadata.md": "참고 메타 글",
+  [`${LANGUAGE_TOPIC}/1-question.md`]: "언어 질문 글",
+  [`${LANGUAGE_TOPIC}/2-summary.md`]: "언어 정리 글",
+  [`${LANGUAGE_TOPIC}/3-answer.md`]: "언어 정답 글",
   "csharp/linq/1-question.md": "링크 질문 글",
   "csharp/linq/2-summary.md": "링크 정리 글",
   "csharp/linq/3-answer.md": "링크 정답 글",
@@ -185,28 +192,43 @@ describe("위키 화면 — cs 주제의 퀴즈", () => {
     expect(document.body.textContent).not.toContain("퀴즈를 준비하고 있습니다.");
   });
 
-  it.each(["languages/basics", "csharp/linq", "cs/os", "cs/gc-tuning"])("cs 주제가 아닌 화면(%s)에서는 /api/quiz/ 요청이 나가지 않는다", async (path) => {
+  it.each(["reference/basics", "csharp/linq", "cs/os", "cs/gc-tuning"])("cs 주제가 아닌 화면(%s)에서는 /api/quiz/ 요청이 나가지 않는다", async (path) => {
     await renderWikiPage(path);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(quizRequestUrls).toEqual([]);
   });
 });
 
+describe("위키 화면 — 언어 주제(languages/)도 cs 주제와 같은 퀴즈 화면", () => {
+  it("답을 내기 전에는 정답이 없다 — 정리 문서만 가져오고, 정답 탭 · 정답 글 · 질문 글이 DOM 에 없고, 그 주제 값으로 질문 목록만 부른다", async () => {
+    await renderWikiPage(LANGUAGE_TOPIC);
+    const quiz = screen.getByRole("region", { name: "퀴즈" });
+    expect(await within(quiz).findByRole("textbox", { name: "답" })).toBeVisible();
+    expect(requestedDocPaths).toEqual([`${LANGUAGE_TOPIC}/2-summary.md`]);
+    expect(quizRequestUrls.map((url) => [url.pathname, url.searchParams.get("topic")])).toEqual([["/api/quiz/questions", LANGUAGE_TOPIC]]);
+    const pageText = document.body.textContent ?? "";
+    expect(pageText).toContain("언어 정리 글");
+    expect(pageText).not.toContain("언어 정답 글");
+    expect(pageText).not.toContain("언어 질문 글");
+    expect(screen.queryByRole("button", { name: "3 · 정답", hidden: true })).toBeNull();
+  });
+});
+
 describe("위키 화면 — 다른 화면은 그대로", () => {
   it("cs 가 아닌 묶음 주제는 질문 · 정리 · 정답 세 탭이고, 셋을 가져오며, 채팅은 오른쪽 aside 하나다", async () => {
     const user = userEvent.setup();
-    await renderWikiPage("languages/basics");
+    await renderWikiPage("reference/basics");
     expect([...requestedDocPaths].sort()).toEqual([
-      "languages/basics/1-question.md", "languages/basics/2-summary.md", "languages/basics/3-answer.md",
+      "reference/basics/1-question.md", "reference/basics/2-summary.md", "reference/basics/3-answer.md",
     ]);
     expect(screen.queryByRole("region", { name: "퀴즈" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "3 · 정답" }));
-    expect(screen.getByText("언어 정답 글")).toBeVisible();
+    expect(screen.getByText("참고 정답 글")).toBeVisible();
 
     const chatAside = screen.getByRole("complementary", { name: "문서 질문 챗" });
     expect(within(chatAside).getByRole("button", { name: "보내기" })).toBeVisible();
     expect(screen.getAllByRole("button", { name: "보내기", hidden: true })).toHaveLength(1);
-    expect(chatHistoryDocPaths).toEqual(["languages/basics/2-summary.md"]);
+    expect(chatHistoryDocPaths).toEqual(["reference/basics/2-summary.md"]);
   });
 
   it("csharp 의 묶음 주제는 cs 주제가 아니다 — 정답 탭이 있는 지금 화면이다", async () => {

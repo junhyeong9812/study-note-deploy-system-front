@@ -37,7 +37,7 @@ describe("representativeDocument — 변천사 편의 대표 글은 post.md", ()
   });
 
   it("cs 밖의 묶음 주제는 지금 그대로 — 정리 글이 없으면 질문 글", () => {
-    expect(representativePath(subjectNode("languages/legacy", ["1-question.md", "3-answer.md"]))).toBe("languages/legacy/1-question.md");
+    expect(representativePath(subjectNode("reference/legacy", ["1-question.md", "3-answer.md"]))).toBe("reference/legacy/1-question.md");
   });
 });
 
