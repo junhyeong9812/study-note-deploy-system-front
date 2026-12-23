@@ -1,0 +1,66 @@
+// @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import LoginResultPage, { metadata } from "./page";
+
+/* 로그인 결과 쪽 — 주소의 글자를 그리지 않고 낱말마다의 고정 문구만(설계 5.2 · 6절) */
+
+afterEach(cleanup);
+
+async function open(reason?: string | string[]) {
+  return render(await LoginResultPage({ searchParams: Promise.resolve({ reason }) })).container;
+}
+
+const MISMATCH = "로그인 요청이 맞지 않습니다";
+const EXPIRED = "시간이 지났습니다";
+const GITHUB_UNAVAILABLE = "지금 GitHub 로그인을 쓸 수 없습니다";
+
+describe("로그인 결과 쪽", () => {
+  it.each([
+    ["denied", "로그인을 취소했습니다"],
+    ["state_mismatch", MISMATCH],
+    ["state_reused", MISMATCH],
+    ["state_expired", EXPIRED],
+    ["code_rejected", EXPIRED],
+    ["busy", "잠시 뒤 다시"],
+    ["github_unavailable", GITHUB_UNAVAILABLE],
+    ["login_unavailable", "로그인을 쓸 수 없습니다"],
+    ["not_allowed", "이 GitHub 계정은 이 사이트에 로그인할 수 없습니다. 이 브라우저의 기록은 그대로입니다."],
+    ["storage_unavailable", "기록을 합치지 못했습니다 — 브라우저의 기록은 그대로입니다."],
+    ["backend_unreachable", "로그인이 끝났는지 확인하지 못했습니다. 다시 로그인하면 이 브라우저의 기록은 계정에서 보입니다."],
+  ])("%s — %s", async (reason, text) => {
+    expect(await open(reason)).toHaveTextContent(text);
+  });
+
+  it("state_reused 는 state_mismatch 와 글자까지 같다", async () => {
+    const mismatch = (await open("state_mismatch")).innerHTML;
+    cleanup();
+    expect((await open("state_reused")).innerHTML).toBe(mismatch);
+  });
+
+  it.each([
+    ["스크립트", "<script>alert(1)</script>"],
+    ["요소", "<img src=x onerror=alert(1)>"],
+    ["주소", "https://evil.example/login"],
+    ["모르는 낱말", "secret-looking-value"],
+    ["객체에 물려받은 이름", "constructor"],
+    ["객체에 물려받은 이름 둘", "__proto__"],
+    ["둘 이상", ["denied", "<script>alert(1)</script>"]],
+    ["없음", undefined],
+  ])("모르는 값은 unknown 과 같은 화면이고 주소의 글자를 그리지 않는다: %s", async (_label, reason) => {
+    const unknown = (await open("unknown")).innerHTML;
+    cleanup();
+    expect((await open(reason)).innerHTML).toBe(unknown);
+    expect(unknown).not.toBe("");
+  });
+
+  it("나가는 길은 다시 로그인과 첫 화면 둘뿐 — 바깥 자원이 없고 검색에 싣지 않는다", async () => {
+    const container = await open("not_allowed");
+    expect(screen.getByRole("link", { name: "다시 로그인" })).toHaveAttribute("href", "/api/account/login");
+    expect(screen.getByRole("link", { name: "돌아가기" })).toHaveAttribute("href", "/");
+    expect(screen.getAllByRole("link")).toHaveLength(2);
+    expect(container.querySelector("img, script, iframe, link, style, [src]")).toBeNull();
+    expect(metadata.robots).toEqual({ index: false, follow: false });
+  });
+});
