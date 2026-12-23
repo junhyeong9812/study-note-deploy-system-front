@@ -36,7 +36,7 @@ beforeEach(() => {
   vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
   window.localStorage.clear();
 });
-afterEach(() => { cleanup(); announceAccount(null); vi.unstubAllGlobals(); window.localStorage.clear(); });
+afterEach(() => { cleanup(); announceAccount(undefined); vi.unstubAllGlobals(); window.localStorage.clear(); });
 
 async function openMeTab() {
   const user = userEvent.setup();
@@ -47,13 +47,13 @@ async function openMeTab() {
 
 describe("머리띠와 '나' 탭", () => {
   it.each([
-    ["기능이 꺼짐", () => accountReply()],
-    ["실패", () => backendRejection(503, "storage_unavailable")],
-    ["꼴이 틀린 답", () => backendResponse(200, { success: true, data: {} })],
-  ])("%s — 로그인 링크가 없고 '나' 탭의 글자는 지금 그대로", async (_label, me) => {
+    ["기능이 꺼짐", () => accountReply(), "이 브라우저에만 남는 기록입니다. 로그인은 준비 중입니다."],
+    ["실패", () => backendRejection(503, "storage_unavailable"), "로그인 상태를 확인하지 못했습니다. 잠시 뒤 쪽을 새로 열어 주세요."],
+    ["꼴이 틀린 답", () => backendResponse(200, { success: true, data: {} }), "로그인 상태를 확인하지 못했습니다. 잠시 뒤 쪽을 새로 열어 주세요."],
+  ])("%s — 로그인 링크가 없고, 꺼짐과 모름의 글이 다르다", async (_label, me, text) => {
     routes(me);
     const { panel } = await openMeTab();
-    expect(panel).toHaveTextContent("세션 a1b2c3이 브라우저에만 남는 기록입니다. 로그인은 준비 중입니다.");
+    await waitFor(() => expect(panel).toHaveTextContent(new RegExp(`^세션 a1b2c3${text}$`)));
     expect(document.querySelector('a[href^="/api/account"]')).toBeNull();
   });
 
@@ -92,10 +92,11 @@ describe("푸터의 고지 — 머리띠가 받은 로그인 상태를 따른다
     expect(notice()).toContain(ANONYMOUS_NOTICE);
     await waitFor(() => expect(notice()).toContain("로그인한 계정의 퀴즈 기록과 읽음 표시는 직접 지우기 전까지 남습니다. 대화는 마지막 대화부터 7일이 지나면 지워지고"));
     expect(notice()).not.toContain("1년");
+    expect(notice()).toContain("GitHub 계정의 번호와 이름, 처음과 마지막 로그인 시각도 저장합니다. '내 기록 지우기'는 학습 기록을 지우고, 이것들은 남습니다.");
     expect(calls.filter((call) => call.url.pathname === "/api/account/me")).toHaveLength(1);
   });
 
-  it.each([["로그인 전", () => accountReply(ANONYMOUS)], ["기능이 꺼짐", () => accountReply()], ["실패", () => backendRejection(503, "storage_unavailable")]])(
+  it.each([["로그인 전", () => accountReply(ANONYMOUS)], ["기능이 꺼짐", () => accountReply()]])(
     "%s — 지금 글자 그대로", async (_label, me) => {
       const { calls } = routes(me);
       render(<><Header /><SiteFooter /></>);
@@ -128,6 +129,45 @@ describe("내 기록 지우기의 확인", () => {
     await pressDelete();
     expect(await screen.findByRole("group", { name: "내 기록 지우기 확인" }))
       .toHaveTextContent(/^퀴즈 기록 3개, 읽음 기록 2개와 문서 질문 대화 이력을 지웁니다. 되돌릴 수 없습니다./);
+  });
+
+  const ACCOUNT_TEXT = "이 계정의 퀴즈 · 학습 기록(모든 기기)";
+  const member = (login: string) => () => accountReply({ ...MEMBER, login });
+  it.each([
+    ["다른 탭에서 로그인", () => accountReply(ANONYMOUS), member("octocat"), true],
+    ["다른 탭에서 로그아웃", member("octocat"), () => accountReply(ANONYMOUS), false],
+    ["다른 계정으로 바꿈", member("octocat"), member("hubot"), true],
+  ])("확인을 연 뒤 상태가 바뀌었으면 지우지 않고 새 문구로 다시 묻는다: %s", async (_label, asked, now, wholeAccount) => {
+    let me = asked;
+    const { calls } = routes(() => me());
+    const deletions = () => calls.filter((call) => call.method === "DELETE");
+    const user = userEvent.setup();
+    render(<SiteFooter />);
+    await user.click(screen.getByRole("button", { name: "내 기록 지우기" }));
+    await screen.findByRole("group", { name: "내 기록 지우기 확인" });
+    me = now;
+    await user.click(screen.getByRole("button", { name: "모두 지우기" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("로그인 상태가 바뀌어 지우지 않았습니다."));
+    const confirmation = await screen.findByRole("group", { name: "내 기록 지우기 확인" });
+    expect(confirmation.textContent?.includes(ACCOUNT_TEXT)).toBe(wholeAccount);
+    expect(confirmation).toHaveFocus();
+    expect(deletions()).toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "모두 지우기" }));
+    await waitFor(() => expect(deletions()).toHaveLength(1));
+  });
+
+  it("확인을 연 뒤 상태를 알 수 없게 되면 지우지 않고 알린다", async () => {
+    let me = () => accountReply(ANONYMOUS);
+    const { calls } = routes(() => me());
+    const user = userEvent.setup();
+    render(<SiteFooter />);
+    await user.click(screen.getByRole("button", { name: "내 기록 지우기" }));
+    await screen.findByRole("group", { name: "내 기록 지우기 확인" });
+    me = () => backendRejection(503, "storage_unavailable");
+    await user.click(screen.getByRole("button", { name: "모두 지우기" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("확인하지 못했습니다");
+    expect(screen.queryByRole("group", { name: "내 기록 지우기 확인" })).toBeNull();
+    expect(calls.filter((call) => call.method === "DELETE")).toHaveLength(0);
   });
 
   it("로그인 상태를 확인하지 못하면 지우기를 내밀지 않는다", async () => {

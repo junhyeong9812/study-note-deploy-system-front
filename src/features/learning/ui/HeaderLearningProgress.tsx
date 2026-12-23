@@ -11,13 +11,13 @@ import HistoryBarChart from "./HistoryBarChart";
 import LearningRecordDialog, { LoginLink, type LearningRecordTab } from "./LearningRecordDialog";
 import styles from "./LearningRecord.module.css";
 
-/** 머리띠가 받은 공부 기록 — 응답 전은 null · 기록 있음(`loaded`) · 기록 없음 · 실패. 로그인 상태(`account`)는 응답 전 · 실패면 null */
+/** 머리띠가 받은 공부 기록 — 응답 전은 null · 기록 있음(`loaded`) · 기록 없음 · 실패. 로그인 상태(`account`)는 응답 전이면 undefined · 확인하지 못했으면 null */
 interface HeaderLearningRecordValue {
   load: HistoryLoad | null;
-  account: Account | null;
+  account: Account | null | undefined;
   open: (tab: LearningRecordTab, opener: HTMLButtonElement) => void;
 }
-const HeaderLearningRecordContext = createContext<HeaderLearningRecordValue>({ load: null, account: null, open: () => {} });
+const HeaderLearningRecordContext = createContext<HeaderLearningRecordValue>({ load: null, account: undefined, open: () => {} });
 
 /** 머리띠의 공부 기록 — 진행 단추(`HeaderLearningProgress`)와 사용자 표시(`HeaderUserButton`)가 머리띠의 다른 자리에서 같은 기록을 쓴다.
  *  서버 렌더에는 없다: 마운트 뒤 브라우저가 front 의 `/api/learning/history` 를 한 번 부르고(60초 안에 쥔 답이 있으면 그것을 쓴다),
@@ -25,7 +25,7 @@ const HeaderLearningRecordContext = createContext<HeaderLearningRecordValue>({ l
  *  공부 기록의 모달도 여기서 그린다(머리띠 안 — 감싼 것 뒤). DOM 요소를 더하지 않는다(머리띠의 줄은 그대로). */
 export function HeaderLearningRecord({ children }: { children: ReactNode }) {
   const [load, setLoad] = useState<HistoryLoad | null>(null);
-  const [account, setAccount] = useState<Account | null>(null);
+  const [account, setAccount] = useState<Account | null>();
   const [openTab, setOpenTab] = useState<LearningRecordTab | null>(null);
   const openerRef = useRef<HTMLButtonElement | null>(null);
 
@@ -88,7 +88,10 @@ export function HeaderLearningRecord({ children }: { children: ReactNode }) {
   return (
     <HeaderLearningRecordContext.Provider value={{ load, account, open }}>
       {children}
-      {openTab !== null && load?.kind === "loaded" && <LearningRecordDialog history={load.history} account={account} initialTab={openTab} onClose={close} />}
+      {/* 로그인했으면 공부 기록이 없거나 받지 못했어도 연다 — 로그아웃할 길이 있어야 한다 */}
+      {openTab !== null && (load?.kind === "loaded" || account?.kind === "member") && (
+        <LearningRecordDialog history={load?.kind === "loaded" ? load.history : null} account={account} initialTab={openTab} onClose={close} />
+      )}
     </HeaderLearningRecordContext.Provider>
   );
 }
@@ -126,19 +129,23 @@ export default function HeaderLearningProgress() {
   );
 }
 
-/** 머리띠 오른쪽 끝(테마 단추 앞)의 사용자 표시("세션 a1b2c3" · 로그인했으면 GitHub 의 이름) — 누르면 공부 기록의 모달("나" 탭). 기록이 있을 때만 그린다.
+/** 머리띠 오른쪽 끝(테마 단추 앞)의 사용자 표시("세션 a1b2c3" · 로그인했으면 GitHub 의 이름) — 누르면 공부 기록의 모달("나" 탭). 세션의 표시는 기록이 있을 때만,
+ *  GitHub 의 이름은 기록 조회가 끝나면 그 성패와 무관하게 그린다 — 기록이 없으면 진행 단추도 없어 모달을 여는 길이 이것뿐이므로(`onlyEntry`) 좁은 화면에서도 남긴다.
  *  로그인 기능이 켜졌고 로그인 전이면 그 옆에 "로그인" 링크(기록이 없어도). 꺼졌거나 상태를 받지 못했으면 링크가 없다 */
 export function HeaderUserButton() {
   const { load, account, open } = useContext(HeaderLearningRecordContext);
   const visitorLabel = load?.kind === "loaded" && load.history.visitor_label !== null ? `세션 ${load.history.visitor_label}` : null;
   // GitHub 의 이름은 39자까지 — 머리띠의 검색 칸을 밀어내지 않게 넘치는 글자를 줄인다
-  const label = account?.kind === "member" && load?.kind === "loaded"
-    ? <span style={{ maxWidth: "10rem", overflow: "hidden", textOverflow: "ellipsis" }}>{account.login ?? "GitHub 계정"}</span>
+  const memberShown = account?.kind === "member" && load !== null;
+  const onlyEntry = memberShown && load.kind !== "loaded";
+  const label = memberShown
+    ? <span className={styles.memberName} style={{ maxWidth: "9rem", overflow: "hidden", textOverflow: "ellipsis" }}>{account.login ?? "GitHub 계정"}</span>
     : visitorLabel;
   return (
     <>
       {label !== null && (
-        <button type="button" className={styles.userButton} aria-label="사용자 정보 열기" aria-haspopup="dialog"
+        <button type="button" className={onlyEntry ? `${styles.userButton} ${styles.onlyEntry}` : styles.userButton}
+                aria-label="사용자 정보 열기" aria-haspopup="dialog" data-header-only-entry={onlyEntry ? "" : undefined}
                 onClick={(event) => open("me", event.currentTarget)}>
           {label}
         </button>

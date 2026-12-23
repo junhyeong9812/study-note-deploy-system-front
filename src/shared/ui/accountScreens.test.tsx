@@ -54,7 +54,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  announceAccount(null);
+  announceAccount(undefined);
   vi.unstubAllGlobals();
   window.localStorage.clear();
   window.history.replaceState(null, "", "/");
@@ -80,6 +80,7 @@ describe("로그인 기능이 꺼졌으면 로그인이 없던 때와 같은 화
     ["available: false", () => accountReply()],
     ["available: false 인데 로그인했다고 하는 답", () => accountReply({ available: false, logged_in: true, login: "octocat" })],
     ["옛 backend 의 404(봉투가 아님)", () => backendResponse(404, { status: 404, error: "Not Found", path: "/api/account/me" })],
+    ["옛 backend 의 500(없는 경로 — NoResourceFoundException)", () => backendResponse(500, { success: false, error: { code: "internal", detail: "NoResourceFoundException" } })],
   ])("머리띠 · '나' 탭 · 푸터 · 지우기의 확인이 글자까지 같다: %s", async (_label, answer) => {
     accountAnswer = answer;
     const user = await openScreen();
@@ -94,16 +95,21 @@ describe("로그인 기능이 꺼졌으면 로그인이 없던 때와 같은 화
 
   it.each([
     ["503", () => backendRejection(503, "storage_unavailable")],
+    ["없는 경로가 아닌 500", () => backendResponse(500, { success: false, error: { code: "internal", detail: "NullPointerException" } })],
     ["닿지 못함", () => { throw new TypeError("fetch failed"); }],
     ["깨진 JSON", () => new Response("{", { status: 200 })],
     ["몸이 null", () => backendResponse(200, null)],
-  ])("상태를 받지 못해도 머리띠 · '나' 탭 · 푸터는 같다: %s", async (_label, answer) => {
+  ])("상태를 받지 못하면 머리띠는 같고, '나' 탭과 푸터는 로그인했는지를 단정하지 않는 한 줄씩만 다르다: %s", async (_label, answer) => {
     accountAnswer = answer;
     const user = await openScreen();
     expect(domLines(screen.getByRole("banner"))).toEqual(HEADER_BEFORE_LOGIN);
-    expect(domLines(screen.getByRole("contentinfo"))).toEqual(FOOTER_BEFORE_LOGIN);
+    expect(domLines(screen.getByRole("contentinfo"))).toEqual(FOOTER_BEFORE_LOGIN.map((line) =>
+      line.replace("마지막 방문부터 1년,", "마지막 방문부터 1년(로그인한 계정의 것은 직접 지우기 전까지),")));
+    expect(screen.getByRole("contentinfo")).toHaveTextContent("로그인한 계정의 것은");
     await user.click(screen.getByRole("button", { name: USER_BUTTON }));
-    expect(domLines(screen.getByRole("dialog"))).toEqual(DIALOG_BEFORE_LOGIN);
+    expect(domLines(screen.getByRole("dialog"))).toEqual(DIALOG_BEFORE_LOGIN.map((line) =>
+      line.replace("이 브라우저에만 남는 기록입니다. 로그인은 준비 중입니다.", "로그인 상태를 확인하지 못했습니다. 잠시 뒤 쪽을 새로 열어 주세요.")));
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("준비 중");
   });
 
   it("서버가 그린 HTML 에는 로그인이라는 글자가 없고 상태를 묻지도 않는다", () => {
@@ -224,6 +230,7 @@ describe("내 기록 지우기 — 누를 때의 로그인 상태를 말한다",
 
   it.each([
     ["503", () => backendRejection(503, "storage_unavailable")],
+    ["없는 경로가 아닌 500", () => backendResponse(500, { success: false, error: { code: "internal", detail: "NullPointerException" } })],
     ["닿지 못함 · 시간 초과", () => { throw new DOMException("timed out", "TimeoutError"); }],
   ])("상태를 확인하지 못하면 알리고, 지우기를 내밀지도 보내지도 않는다: %s", async (_label, answer) => {
     accountAnswer = () => accountReply(MEMBER);

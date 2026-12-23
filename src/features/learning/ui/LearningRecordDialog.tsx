@@ -20,14 +20,16 @@ const TABS: { tab: LearningRecordTab; label: string }[] = [
 ];
 
 /** 공부 기록의 모달 — 탭 "기록"(최근 12주의 막대 · 날짜별 목록) · "경로"(Part 마다 경로의 진행 — 처음 고를 때 경로 전체를 부른다) · "나".
+ *  `history` 가 null(로그인했는데 기록이 없거나 받지 못함)이면 보일 것이 없는 "기록" 탭을 두지 않는다.
  *  머리띠 안에 그린다(화면에 고정 — 열린 동안 머리띠가 드로어 위로 올라선다: Header.module.css). 닫기 = 단추 · Esc(window 의 capture 에서 가로챈다 · 한글 조합 중은 무시) · 배경 · Tab 은 안에서 돈다 — 닫힌 뒤의 포커스는 부르는 쪽(onClose)이 돌린다.
  *  열린 동안 뒤의 쪽은 스크롤되지 않는다(body 의 overflow — 닫으면 원래 값). */
 export default function LearningRecordDialog({ history, account, initialTab, onClose }: {
-  history: LearningHistoryData;
-  account: Account | null;
+  history: LearningHistoryData | null;
+  account: Account | null | undefined;
   initialTab: LearningRecordTab;
   onClose: () => void;
 }) {
+  const tabs = history === null ? TABS.filter(({ tab }) => tab !== "record") : TABS;
   const [active, setActive] = useState<LearningRecordTab>(initialTab);
   const [pathsOpened, setPathsOpened] = useState(initialTab === "paths");
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -64,8 +66,8 @@ export default function LearningRecordDialog({ history, account, initialTab, onC
   const onTabKey = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
-    const index = TABS.findIndex((entry) => entry.tab === active);
-    const next = TABS[(index + (event.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length].tab;
+    const index = tabs.findIndex((entry) => entry.tab === active);
+    const next = tabs[(index + (event.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length].tab;
     select(next);
     document.getElementById(tabId(next))?.focus();
   };
@@ -96,7 +98,7 @@ export default function LearningRecordDialog({ history, account, initialTab, onC
           <button ref={closeButtonRef} type="button" className={styles.closeButton} onClick={onClose}>닫기</button>
         </div>
         <div role="tablist" aria-label="공부 기록의 보기" className={styles.tabList}>
-          {TABS.map(({ tab, label }) => (
+          {tabs.map(({ tab, label }) => (
             <button key={tab} type="button" role="tab" id={tabId(tab)} aria-selected={tab === active}
                     aria-controls={tab === active ? panelId(tab) : undefined}
                     tabIndex={tab === active ? 0 : -1} className={styles.tab} onClick={() => select(tab)} onKeyDown={onTabKey}>
@@ -105,7 +107,7 @@ export default function LearningRecordDialog({ history, account, initialTab, onC
           ))}
         </div>
         <div role="tabpanel" id={panelId(active)} aria-labelledby={tabId(active)} className={styles.panel}>
-          {active === "record" && <RecordTab history={history} />}
+          {active === "record" && history !== null && <RecordTab history={history} />}
           {/* 경로 탭은 처음 고를 때 그리고 그 뒤로는 살려 둔다 — 다시 골라도 경로를 다시 부르지 않는다 */}
           {pathsOpened && <div hidden={active !== "paths"}><PathsTab /></div>}
           {active === "me" && <MeTab history={history} account={account} />}
@@ -267,11 +269,18 @@ export function LoginLink({ className, children }: { className?: string; childre
   );
 }
 
-function MeTab({ history, account }: { history: LearningHistoryData; account: Account | null }) {
+/** 로그인도 로그인 전도 아닌 때의 글 — 꺼짐이면 로그인이 없던 때의 글자 그대로, 모르면 로그인했는지를 단정하지 않는다 */
+function accountStateText(account: Account | null | undefined): string {
+  if (account === undefined) return "로그인 상태를 확인하는 중…";
+  if (account === null) return "로그인 상태를 확인하지 못했습니다. 잠시 뒤 쪽을 새로 열어 주세요.";
+  return "이 브라우저에만 남는 기록입니다. 로그인은 준비 중입니다.";
+}
+
+function MeTab({ history, account }: { history: LearningHistoryData | null; account: Account | null | undefined }) {
   if (account?.kind === "member") return <MemberTab login={account.login} />;
   return (
     <>
-      <p className={styles.meLabel}>{`세션 ${history.visitor_label ?? "없음"}`}</p>
+      <p className={styles.meLabel}>{`세션 ${history?.visitor_label ?? "없음"}`}</p>
       {account?.kind === "anonymous" ? (
         <>
           <p className={styles.quiet}>
@@ -280,7 +289,7 @@ function MeTab({ history, account }: { history: LearningHistoryData; account: Ac
           <p><LoginLink>GitHub 로 로그인</LoginLink></p>
         </>
       ) : (
-        <p className={styles.quiet}>이 브라우저에만 남는 기록입니다. 로그인은 준비 중입니다.</p>
+        <p className={styles.quiet}>{accountStateText(account)}</p>
       )}
     </>
   );
