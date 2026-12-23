@@ -6,6 +6,25 @@ import styles from "./SiteFooter.module.css";
 /** 퀴즈 기록을 지웠을 때 window 에 내는 사건 — 같은 화면의 오늘 복습할 것이 듣고 사라진다 */
 export const QUIZ_RECORDS_DELETED_EVENT = "quiz-records-deleted";
 
+/** 이 브라우저의 로그인 상태 — 기능이 꺼짐 · 로그인 전 · 로그인함(`login` 은 GitHub 의 이름 — 모르면 null) */
+export type Account = { kind: "off" } | { kind: "anonymous" } | { kind: "member"; login: string | null };
+
+/** 로그인 상태를 묻는다 — 머리띠와 "내 기록 지우기"가 함께 쓴다. 확인하지 못하면(실패 · 꼴이 틀린 답) null(던지지 않는다).
+ *  404 는 로그인을 모르는 옛 backend 다 — 꺼진 것과 같다 */
+export async function loadAccount(): Promise<Account | null> {
+  try {
+    const { status, body } = await callQuizRoute("/api/account/me");
+    if (status === 404) return { kind: "off" };
+    const envelope = body as { success?: boolean; data?: { available?: unknown; logged_in?: unknown; login?: unknown } } | null;
+    const data = envelope?.data;
+    if (status !== 200 || envelope?.success !== true || typeof data?.available !== "boolean" || typeof data.logged_in !== "boolean") return null;
+    if (!data.available) return { kind: "off" };
+    return data.logged_in ? { kind: "member", login: typeof data.login === "string" ? data.login : null } : { kind: "anonymous" };
+  } catch {
+    return null;
+  }
+}
+
 const STORAGE_NOTICE =
   "이 브라우저의 퀴즈 기록(쓴 답 · 채점 · 모델의 의견), 읽음 표시와 문서 질문 대화를 서버에 저장합니다. " +
   "쓴 답과 질문은 답을 만드는 모델에 보내며, 로컬 모델이 꺼져 있을 때는 Claude 에 보낼 수 있습니다. 이 브라우저를 구분하는 값은 쿠키에 둡니다. " +
@@ -20,11 +39,13 @@ export const VISIT_NOTICE =
 
 /** 지워질 것 — backend 의 `GET /api/quiz/my-records`(readingMarks = 지금 "읽음"인 글의 수 — 옛 backend 의 답에는 없어 0) */
 interface RecordCounts { quizAttempts: number; readingMarks: number; chatHistory: boolean }
+/** 확인에 보일 것 — `wholeAccount` 면 로그인한 상태라 계정의 기록 전부(모든 기기)가 지워진다 */
+interface Deletion extends RecordCounts { wholeAccount: boolean }
 
 /** 쉼 · 지워질 수를 묻는 중 · 확인을 보이는 중 · 지우는 중 */
 type DeletionStep =
   | { kind: "idle" } | { kind: "checking" }
-  | { kind: "confirming"; counts: RecordCounts } | { kind: "deleting"; counts: RecordCounts };
+  | { kind: "confirming"; deletion: Deletion } | { kind: "deleting"; deletion: Deletion };
 
 /** 알림 — status(된 일 · 진행)와 alert(실패)를 가른다. 실패의 화면에는 된 일의 글을 남기지 않는다 */
 type FooterMessage = { role: "status" | "alert"; text: string } | null;
@@ -46,13 +67,18 @@ function recordCounts(status: number, body: unknown): RecordCounts | null {
 /** 지울 것이 있는가 — 셋 가운데 하나라도 */
 const hasRecords = ({ quizAttempts, readingMarks, chatHistory }: RecordCounts) => quizAttempts > 0 || readingMarks > 0 || chatHistory;
 
-/** 확인에 보일 글 — 지워질 것만 말한다(예 "퀴즈 기록 3개, 읽음 기록 2개와 문서 질문 대화 이력을 지웁니다.") */
-function confirmationText({ quizAttempts, readingMarks, chatHistory }: RecordCounts): string {
+/** 확인에 보일 글 — 지워질 것만 말한다(예 "퀴즈 기록 3개, 읽음 기록 2개와 문서 질문 대화 이력을 지웁니다.").
+ *  로그인한 상태면 계정의 기록 전부가 지워지고 모든 기기에서 로그아웃됨을 먼저 말하고 수를 잇는다 */
+function confirmationText({ quizAttempts, readingMarks, chatHistory, wholeAccount }: Deletion): string {
   const parts = [
     quizAttempts > 0 ? `퀴즈 기록 ${quizAttempts}개` : null,
     readingMarks > 0 ? `읽음 기록 ${readingMarks}개` : null,
     chatHistory ? "문서 질문 대화 이력" : null,
   ].filter((part) => part !== null);
+  if (wholeAccount) {
+    return "이 계정의 퀴즈 · 학습 기록(모든 기기)과 이 브라우저의 대화 이력을 지웁니다. 지우면 모든 기기에서 로그아웃됩니다. " +
+      `지워질 것: ${parts.join(", ")}.`;
+  }
   const last = parts[parts.length - 1];
   // 앞의 것은 모두 "…개"로 끝나 "와" · 마지막이 대화 이력이면 "을", 기록의 수면 "를"
   const listed = parts.length > 1 ? `${parts.slice(0, -1).join(", ")}와 ${last}` : last;
@@ -115,28 +141,32 @@ export default function SiteFooter({ visitNotice = false }: { visitNotice?: bool
     setMessage(null);
     setStep({ kind: "checking" });
     let counts: RecordCounts | null = null;
+    // 누를 때 묻는다 — 쪽을 연 뒤 다른 탭에서 로그인했을 수 있다
+    const accountLoad = loadAccount();
     try {
       const { status, body } = await callQuizRoute("/api/quiz/my-records");
       counts = recordCounts(status, body);
     } catch { /* 닿지 못함 — 확인하지 못한 것으로 */ }
-    if (counts === null) {
+    const account = await accountLoad;
+    // 로그인 상태를 모르면 묻지 않는다 — 계정 전부가 지워지는 일을 이 브라우저의 것이라고 말할 수 있다
+    if (counts === null || account === null) {
       backToIdle({ role: "alert", text: "지워질 기록을 확인하지 못했습니다. 잠시 뒤 다시 시도해 주세요." });
     } else if (!hasRecords(counts)) {
       backToIdle({ role: "status", text: "지울 기록이 없습니다." });
     } else {
-      setStep({ kind: "confirming", counts });
+      setStep({ kind: "confirming", deletion: { ...counts, wholeAccount: account.kind === "member" } });
     }
   }
 
-  async function deleteRecords(counts: RecordCounts) {
-    setStep({ kind: "deleting", counts });
+  async function deleteRecords(deletion: Deletion) {
+    setStep({ kind: "deleting", deletion });
     setMessage({ role: "status", text: "지우는 중…" });
     let outcome: ReturnType<typeof deletionOutcome>;
     try {
       const { status, body } = await callQuizRoute("/api/quiz/my-records", { method: "DELETE" });
-      outcome = deletionOutcome(status, body, counts.readingMarks);
+      outcome = deletionOutcome(status, body, deletion.readingMarks);
     } catch {
-      outcome = deletionOutcome(0, null, counts.readingMarks);
+      outcome = deletionOutcome(0, null, deletion.readingMarks);
     }
     if (outcome.quizDeleted) window.dispatchEvent(new Event(QUIZ_RECORDS_DELETED_EVENT));
     backToIdle(outcome.message);
@@ -154,12 +184,12 @@ export default function SiteFooter({ visitNotice = false }: { visitNotice?: bool
         <div role="group" aria-label="내 기록 지우기 확인" aria-describedby={confirmationTextId}
              ref={confirmationRef} tabIndex={-1} className={styles.confirmation}>
           <p id={confirmationTextId}>
-            {confirmationText(step.counts)} <strong>되돌릴 수 없습니다.</strong>
+            {confirmationText(step.deletion)} <strong>되돌릴 수 없습니다.</strong>
           </p>
           <div className={styles.actions}>
             {/* 지우는 동안 막는다 — 두 번 눌러도 지우는 요청은 하나 */}
             <button type="button" className={styles.button} disabled={step.kind === "deleting"}
-                    onClick={() => deleteRecords(step.counts)}>모두 지우기</button>
+                    onClick={() => deleteRecords(step.deletion)}>모두 지우기</button>
             <button type="button" className={styles.button} disabled={step.kind === "deleting"}
                     onClick={() => backToIdle(null)}>그만두기</button>
           </div>

@@ -3,7 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { backendResponse, fakeFrontRoutes } from "@/shared/api/fakeBackend.testing";
+import { accountReply, backendResponse, fakeFrontRoutes } from "@/shared/api/fakeBackend.testing";
 import SiteFooter from "./SiteFooter";
 
 /*
@@ -27,6 +27,7 @@ const partlyDeleted = (quizRecords: string, chatHistory: string) => backendRespo
 
 function routes(counts: Record<string, unknown>, deletion: Response = partlyDeleted("failed", "deleted")) {
   return fakeFrontRoutes((call) => {
+    if (call.url.pathname === "/api/account/me") return accountReply();
     if (call.url.pathname !== "/api/quiz/my-records") return backendResponse(500, { success: false, error: { code: "unexpected_call_in_test" } });
     return call.method === "GET" ? backendResponse(200, { success: true, data: counts }) : deletion;
   });
