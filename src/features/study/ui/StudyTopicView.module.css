@@ -40,6 +40,14 @@
 }
 .stepTitle { font-size: var(--text-md); margin-bottom: var(--space-2); }
 .question { font-weight: 600; margin-bottom: var(--space-2); }
+/* 칸의 배경이 코드 · 표 머리의 배경(--code-bg)과 같다 — 질문 안의 것은 쪽의 배경색으로 갈라 보인다 */
+.question :global(pre), .question :global(:not(pre) > code), .question :global(.markdown th) { background: var(--bg); }
+/* 굵은 것은 질문의 첫 줄뿐 — 그 아래의 설명 · 코드 · 표 · 작은 물음은 보통 굵기 */
+.question :global(pre), .question :global(.markdown > :not(:first-child)),
+.question :global(.markdown > :first-child > li > :is(ul, ol, table)) { font-weight: 400; }
+/* 한 줄 질문의 간격은 .question 의 것만 */
+.question :global(.markdown > :first-child) { margin-top: 0; }
+.question :global(.markdown > :last-child) { margin-bottom: 0; }
 .hints { margin-bottom: var(--space-3); font-size: var(--text-sm); color: var(--muted); }
 .hints summary { cursor: pointer; }
 .label { display: block; font-size: var(--text-sm); font-weight: 600; margin-bottom: var(--space-1); }

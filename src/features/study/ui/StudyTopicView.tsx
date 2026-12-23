@@ -11,7 +11,7 @@ import {
   type StudyContrastVerdict, type StudyQuizQuestion, type StudySection, type StudySuggestion, type StudyTopicData,
 } from "@/features/study/lib/studyTopic";
 import {
-  CONNECT_STEP, GRADE_WORDS, IntegrationPanel, QuizList, StageProgress, questionStep, type QuizActions, type SubmitOutcome,
+  CONNECT_STEP, GRADE_WORDS, IntegrationPanel, QuestionText, QuizList, StageProgress, questionStep, type QuizActions, type SubmitOutcome,
 } from "./StudyRetrieval";
 import styles from "./StudyTopicView.module.css";
 
@@ -124,8 +124,8 @@ function StudyUnavailable({ topic, message }: { topic: string; message: string }
 }
 
 /** 지금 절(PREDICT)의 예측 칸 — 읽기 전 질문 · 생각의 실마리(접힘) · 내 예측 · 예측 내기(건너뛰는 길은 없다) */
-function PredictionForm({ section, thinkingPrompts, saving, onSubmit }: {
-  section: StudySection; thinkingPrompts: string[]; saving: boolean;
+function PredictionForm({ topic, section, thinkingPrompts, saving, onSubmit }: {
+  topic: string; section: StudySection; thinkingPrompts: string[]; saving: boolean;
   onSubmit: (body: Record<string, unknown>) => Promise<SubmitOutcome>;
 }) {
   const fieldId = useId();
@@ -143,7 +143,7 @@ function PredictionForm({ section, thinkingPrompts, saving, onSubmit }: {
   return (
     <div className={styles.step}>
       <h3 className={styles.stepTitle} tabIndex={-1} data-step="PREDICT">예측 — 읽기 전에 생각해 보기</h3>
-      <p className={styles.question}>{section.pre_reading_question}</p>
+      <QuestionText text={section.pre_reading_question ?? ""} topic={topic} file="4-study.md" />
       <details className={styles.hints}>
         <summary>생각의 실마리</summary>
         <ul>{thinkingPrompts.map((prompt) => <li key={prompt}>{prompt}</li>)}</ul>
@@ -385,7 +385,7 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
   }, []);
 
   const quizActions: QuizActions = {
-    saving, submittedAnswers, contentChangedAttempts, requestSuggestion,
+    topic, saving, submittedAnswers, contentChangedAttempts, requestSuggestion,
     openHint: (body) => submit("/api/study/hints", { ...body, topic }, () => ({ notice: NOTICE.hintOpened, focus: null })),
     submitAnswer: async (body) => {
       const outcome = await submit("/api/study/answers", { ...body, topic },
@@ -485,7 +485,7 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
                   </>
                 )}
                 {section.state === "PREDICT" && (
-                  <PredictionForm key={section.id} section={section} thinkingPrompts={data.thinking_prompts} saving={saving} onSubmit={submitPrediction} />
+                  <PredictionForm key={section.id} topic={topic} section={section} thinkingPrompts={data.thinking_prompts} saving={saving} onSubmit={submitPrediction} />
                 )}
                 {section.state === "CONTRAST" && <ContrastForm key={section.id} section={section} saving={saving} onSubmit={submitContrast} />}
                 {(section.state === "QUIZ" || section.state === "CONTRASTED") && <ContrastRecord section={section} />}

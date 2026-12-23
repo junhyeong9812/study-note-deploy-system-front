@@ -1,9 +1,10 @@
 "use client";
-import { useEffect, useId, useRef, useState } from "react";
+import { memo, useEffect, useId, useRef, useState } from "react";
 import {
   HINT_SLOTS, codePointLength, hasForbiddenCharacter, lengthWithoutSpaces,
   type StudyGrade, type StudyIntegration, type StudyQuizQuestion, type StudyTopicData,
 } from "@/features/study/lib/studyTopic";
+import Markdown from "@/features/wiki/ui/Markdown";
 import styles from "./StudyTopicView.module.css";
 
 /* 단계 학습 3b(인출 → 통합)의 칸 — 질문 하나의 흐름(답 · 힌트 · 포기 → 확정 → 결과 · 도움 없이 한 번 더) · 통합(연결 쓰기 → 통합 퀴즈) · 단계 표시.
@@ -15,6 +16,8 @@ export type SubmitOutcome = "saved" | "failed" | "id_taken" | "content_changed";
 
 /** 화면이 질문 · 통합에서 내는 일 — `StudyTopicView` 가 요청 · 새 상태 그리기 · 알림 · 초점을 맡는다 */
 export interface QuizActions {
+  /** 질문이 속한 주제 — 질문 글의 상대 링크를 그 주제의 글로 푼다 */
+  topic: string;
   saving: boolean;
   openHint: (body: { hint_id: string; question: string; draft: string }) => Promise<SubmitOutcome>;
   submitAnswer: (body: { attempt_id: string; question: string; answer?: string; give_up?: true }) => Promise<SubmitOutcome>;
@@ -31,7 +34,7 @@ export interface QuizActions {
 /** 포기 칸이 쓰는 일 — 오늘의 복습(S4)도 이 칸을 그대로 쓴다 */
 export type GiveUpActions = Pick<QuizActions, "saving" | "submitAnswer">;
 /** 확정 칸이 쓰는 일 — 오늘의 복습(S4)도 이 칸을 그대로 쓴다 */
-export type ConfirmActions = Pick<QuizActions, "saving" | "submitAnswer" | "confirm" | "requestSuggestion" | "submittedAnswers" | "contentChangedAttempts">;
+export type ConfirmActions = Pick<QuizActions, "topic" | "saving" | "submitAnswer" | "confirm" | "requestSuggestion" | "submittedAnswers" | "contentChangedAttempts">;
 
 /** 힌트를 열 초안의 하한 · 답 · 연결 쓰기의 상한(코드 포인트 — backend 의 입력 검사와 같은 값) */
 const HINT_DRAFT_MIN_LENGTH = 10;
@@ -44,6 +47,19 @@ export const GRADE_WORDS: Record<StudyGrade, string> = { CORRECT: "맞음", PART
 export const questionStep = (question: StudyQuizQuestion) =>
   `${question.question}:${question.state === "ANSWER" ? "ANSWER" : question.state === "CONFIRM" ? "CONFIRM" : "RESULT"}`;
 export const CONNECT_STEP = "CONNECT";
+
+/** 질문 글 — 퀴즈 화면(`QuizPanel`)과 같은 마크다운으로 그린다. `file` 은 그 글이 든 파일(상대 링크의 기준).
+ *  코드 블록(`<pre>`)이 들 수 있어 `<p>` 가 아니라 `<div>` 로 감싼다. 오늘의 복습(S4)도 이 칸을 그대로 쓴다.
+ *  `memo` — 답을 쓰는 글자마다 마크다운을 다시 풀지 않는다 */
+export const QuestionText = memo(function QuestionText({ text, topic, file }: {
+  text: string; topic: string; file: "1-question.md" | "4-study.md";
+}) {
+  return (
+    <div className={styles.question}>
+      <Markdown markdown={text} docPath={`${topic}/${file}`} linksInNewTab />
+    </div>
+  );
+});
 
 /** 글을 받을 수 있는가 — 상한 · 받지 않는 글자 */
 const writable = (text: string) => codePointLength(text) <= ANSWER_MAX_LENGTH && !hasForbiddenCharacter(text);
@@ -112,7 +128,7 @@ function AnswerForm({ question, assisted, actions }: { question: StudyQuizQuesti
       <h3 ref={headingRef} className={styles.stepTitle} tabIndex={-1} data-step={`${question.question}:ANSWER`}>
         {assisted ? "인출 — 읽은 것을 떠올려 쓰기" : "인출 — 도움 없이 한 번 더"}
       </h3>
-      <p className={styles.question}>{question.text}</p>
+      <QuestionText text={question.text} topic={actions.topic} file="1-question.md" />
       {assisted && openedHints.length > 0 && (
         <ol className={styles.openedHints}>
           {openedHints.map((hint, index) => <li key={index}>힌트 {index + 1}: {hint}</li>)}
@@ -165,7 +181,7 @@ export function ConfirmForm({ question, actions }: { question: StudyQuizQuestion
   return (
     <div className={styles.step}>
       <h3 className={styles.stepTitle} tabIndex={-1} data-step={`${question.question}:CONFIRM`}>확정 — 내 답에 정답의 요소가 있나</h3>
-      <p className={styles.question}>{question.text}</p>
+      <QuestionText text={question.text} topic={actions.topic} file="1-question.md" />
       {myAnswer !== undefined && (
         <>
           <p className={styles.label}>내 답</p>
@@ -199,13 +215,13 @@ export function ConfirmForm({ question, actions }: { question: StudyQuizQuestion
 }
 
 /** 결과(RETRY · DONE) — 맞음 · 부분 · 틀림 · 포기 · 정답 글 · RETRY 면 "도움 없이 한 번 더" */
-function QuizResult({ question, onRetry }: { question: StudyQuizQuestion; onRetry: () => void }) {
+function QuizResult({ question, topic, onRetry }: { question: StudyQuizQuestion; topic: string; onRetry: () => void }) {
   return (
     <div className={styles.step}>
       <h3 className={styles.stepTitle} tabIndex={-1} data-step={`${question.question}:RESULT`}>
         결과 — {question.grade ? GRADE_WORDS[question.grade] : ""}
       </h3>
-      <p className={styles.question}>{question.text}</p>
+      <QuestionText text={question.text} topic={topic} file="1-question.md" />
       {question.gave_up && <p className={styles.record}>포기하고 정답을 보았습니다 — 틀림으로 남깁니다.</p>}
       {question.answer_text !== undefined ? (
         <>
@@ -235,7 +251,7 @@ function QuizQuestionBlock({ question, actions }: { question: StudyQuizQuestion;
       {unassisted && <AnswerForm question={question} assisted={false} actions={actions} />}
       {question.state === "CONFIRM" && <ConfirmForm key={question.attempt_id} question={question} actions={actions} />}
       {(question.state === "DONE" || (question.state === "RETRY" && !unassisted)) && (
-        <QuizResult question={question} onRetry={() => setRetrying(true)} />
+        <QuizResult question={question} topic={actions.topic} onRetry={() => setRetrying(true)} />
       )}
     </div>
   );
@@ -267,7 +283,7 @@ function ConnectForm({ questions, actions }: { questions: string[]; actions: Qui
       <h3 className={styles.stepTitle} tabIndex={-1} data-step={CONNECT_STEP}>연결 쓰기 — 절들을 이어 보기</h3>
       {questions.map((connectingQuestion, index) => (
         <div key={index}>
-          <p className={styles.question}>{connectingQuestion}</p>
+          <QuestionText text={connectingQuestion} topic={actions.topic} file="4-study.md" />
           <label htmlFor={`${fieldId}-${index}`} className={styles.label}>연결 쓰기 {index + 1}</label>
           <textarea id={`${fieldId}-${index}`} className={styles.textarea} rows={4} value={texts[index] ?? ""}
                     onChange={(event) => setTexts((current) => current.map((text, at) => (at === index ? event.target.value : text)))} />
@@ -291,7 +307,7 @@ export function IntegrationPanel({ integration, actions }: { integration: StudyI
         <div className={styles.step}>
           {integration.connecting_questions.map((connectingQuestion, index) => (
             <div key={index}>
-              <p className={styles.question}>{connectingQuestion}</p>
+              <QuestionText text={connectingQuestion} topic={actions.topic} file="4-study.md" />
               {integration.connections?.filter((connection) => connection.slot === index + 1).map((connection) => (
                 <blockquote key={connection.slot} className={styles.prediction}>{connection.text}</blockquote>
               ))}
