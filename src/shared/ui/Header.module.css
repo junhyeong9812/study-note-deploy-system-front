@@ -28,12 +28,17 @@
   .referenceLink { display: none; }
   /* 진행 단추 · "공부 시작하기"가 그려졌으면 "로드맵" 글자 링크를 감춘다 — 그것(모달의 "전체 보기")이 /learn 으로 간다(그려지지 않았으면 그대로) */
   .header:has([data-header-learning]) .learnLink { display: none; }
-  /* "로그인" 링크(머리띠의 바로 아래 것만 — 모달 안의 링크는 그대로)까지 놓을 자리가 없다: 진행 단추가 있으면 그것을 감추고(모달의 "나" 탭에 있다),
-     없으면 모달을 열 수 없으니 "로그인"을 남기고 "최근"을 감춘다 */
-  .header:has(button[data-header-learning]) > a[href^="/api/account/login"] { display: none; }
-  .header:not(:has(button[data-header-learning])):has(> a[href^="/api/account/login"]) .shortLabel { display: none; }
+  /* 진행 단추가 없으면 "로그인" · "나" 를 남기고 "최근"을 감춘다(아래의 <1060 규칙과 함께) */
+  .header:not(:has(button[data-header-learning])):has(> a[href^="/api/account/login"], > [data-header-only-entry]) .shortLabel { display: none; }
 }
 
-@media (max-width: 374px) {
-  .header:not(:has(button[data-header-learning])):has(> a[href^="/api/account/login"]) { gap: var(--space-1); }
+/* "로그인" 링크(머리띠의 바로 아래 것만 — 모달 안의 링크는 그대로)까지 놓으면 검색 입력이 140px 아래로 밀리는 폭:
+   진행 단추가 있으면 링크를 감추고(모달의 "나" 탭에 있다), 없으면 모달을 열 수 없으니 링크를 남기고 밖으로 나가는 링크를 감춘다 */
+@media (max-width: 1059px) {
+  .header:has(button[data-header-learning]) > a[href^="/api/account/login"] { display: none; }
+  .header:not(:has(button[data-header-learning])):has(> a[href^="/api/account/login"], > [data-header-only-entry]) .referenceLink { display: none; }
+}
+
+@media (max-width: 389px) {
+  .header:not(:has(button[data-header-learning])):has(> a[href^="/api/account/login"], > [data-header-only-entry]) { gap: var(--space-1); }
 }
