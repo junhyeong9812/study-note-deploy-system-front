@@ -297,6 +297,7 @@ describe("로그인 상태(me)", () => {
     ["기능 꺼짐", 200, { success: true, data: { available: false, logged_in: false, login: null } }],
     ["로그인 뒤", 200, { success: true, data: { available: true, logged_in: true, login: "octocat" } }],
     ["옛 backend 의 404", 404, { timestamp: "2026-12-24T00:00:00Z", status: 404, error: "Not Found", path: "/api/account/me" }],
+    ["옛 backend 의 500(없는 경로)", 500, { success: false, error: { code: "internal", detail: "NoResourceFoundException" } }],
     ["세션 조회의 장애", 503, { success: false, error: { code: "storage_unavailable" } }],
   ])("상태와 몸을 그대로 · 담아 두지 않는다: %s", async (_label, status, body) => {
     const { calls } = fakeBackend(() => backendResponse(status, body));
