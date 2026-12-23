@@ -28,14 +28,26 @@ export async function loadAccount(): Promise<Account | null> {
   }
 }
 
-/** 마지막으로 받은 상태 — 머리띠가 받은 답을 푸터가 다시 부르지 않고 쓴다. 받기 전은 undefined · 확인하지 못함은 null */
+/** 마지막으로 받은 상태 — 머리띠와 푸터가 함께 읽는다(쪽을 옮겨 머리띠가 다시 마운트돼도 새 답이 오기 전에 이것을 쓴다). 받기 전은 undefined · 확인하지 못함은 null */
 let latestAccount: Account | null | undefined;
 const listeners = new Set<() => void>();
+/** 마지막으로 보낸 물음의 차례 — 늦게 온 앞의 답이 뒤의 답을 덮지 않게 */
+let latestRequest = 0;
 
 /** 받은 상태를 알린다 — 듣는 쪽이 늦게 마운트돼도 마지막 값을 본다 */
 export function announceAccount(account: Account | null | undefined): void {
+  latestRequest += 1;   // 떠 있던 물음의 답은 버린다
   latestAccount = account;
   for (const listener of listeners) listener();
+}
+
+/** 상태를 물어 알리고 그 답을 돌려준다 — 그 사이 더 새 물음이 나갔으면 알리지는 않는다 */
+export async function refreshAccount(): Promise<Account | null> {
+  latestRequest += 1;
+  const thisRequest = latestRequest;
+  const account = await loadAccount();
+  if (thisRequest === latestRequest) announceAccount(account);
+  return account;
 }
 
 function subscribe(listener: () => void): () => void {

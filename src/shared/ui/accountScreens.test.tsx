@@ -119,6 +119,21 @@ describe("로그인 기능이 꺼졌으면 로그인이 없던 때와 같은 화
   });
 });
 
+describe("서버의 HTML 을 이어받을 때", () => {
+  it("이미 받은 상태가 있어도 서버가 그린 글과 어긋나지 않고, 이어받은 뒤에 그 상태를 그린다", async () => {
+    accountAnswer = () => accountReply(MEMBER);
+    const mismatches: unknown[] = [];
+    const container = document.body.appendChild(document.createElement("div"));
+    container.innerHTML = renderToString(<SiteFooter visitNotice />);
+    expect(domLines(container.querySelector("footer")!)).toEqual(FOOTER_BEFORE_LOGIN);
+    announceAccount({ kind: "member", login: "octocat" });
+    render(<SiteFooter visitNotice />, { container, hydrate: true, onRecoverableError: (error) => { mismatches.push(error); } });
+    await settle();
+    expect(mismatches).toEqual([]);
+    expect(container).toHaveTextContent("로그인한 계정의 퀴즈 기록과 읽음 표시는");
+  });
+});
+
 describe("로그인 전(기능이 켜짐)", () => {
   beforeEach(() => { accountAnswer = () => accountReply(ANONYMOUS); });
 

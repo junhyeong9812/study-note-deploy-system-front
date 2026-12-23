@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { accountReply, backendRejection, backendResponse, fakeFrontRoutes } from "@/shared/api/fakeBackend.testing";
-import { announceAccount } from "@/shared/lib/account";
+import { announceAccount, refreshAccount } from "@/shared/lib/account";
 import Header from "@/shared/ui/Header";
 import SiteFooter from "@/shared/ui/SiteFooter";
 
@@ -61,6 +61,8 @@ describe("머리띠와 '나' 탭", () => {
     routes(() => accountReply(ANONYMOUS));
     const { user, panel } = await openMeTab();
     expect(panel).toHaveTextContent("계정으로 합쳐집니다");
+    expect(panel).toHaveTextContent(
+      "로그인하면 GitHub 계정의 번호와 이름, 처음과 마지막 로그인 시각을 저장합니다. 이것들은 '내 기록 지우기'로 지워지지 않습니다.");
     const link = await screen.findByRole("link", { name: "로그인" });
     expect(link).toHaveAttribute("href", "/api/account/login?return_to=%2F");
     expect(window.localStorage.getItem(HISTORY_CACHE_KEY)).not.toBeNull();
@@ -79,6 +81,87 @@ describe("머리띠와 '나' 탭", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("로그아웃하지 못했습니다");
     const logout = calls.find((call) => call.url.pathname === "/api/account/logout");
     expect([logout?.method, logout?.headers.get("content-type"), logout?.body]).toEqual(["POST", "application/json", "{}"]);
+  });
+});
+
+describe("머리띠와 푸터는 같은 상태를 읽는다", () => {
+  const DELETED = { quiz_records: "deleted", deleted_attempts: 3, chat_history: "deleted" };
+  const notice = () => screen.getByRole("contentinfo").querySelector("p")?.textContent ?? "";
+  const userButton = () => screen.getByRole("button", { name: "사용자 정보 열기" });
+
+  it("로그인한 채 기록을 지우면 상태를 다시 물어 이름이 사라지고 푸터가 익명의 글이 된다", async () => {
+    let me: { available: boolean; logged_in: boolean; login: string | null } = MEMBER;
+    fakeFrontRoutes((call) => {
+      if (call.method === "DELETE") {
+        me = ANONYMOUS;
+        return backendResponse(200, { success: true, data: DELETED });
+      }
+      switch (call.url.pathname) {
+        case "/api/account/me": return accountReply(me);
+        case "/api/learning/history": return backendResponse(200, { success: true, data: HISTORY });
+        case "/api/quiz/my-records": return backendResponse(200, { success: true, data: { quiz_attempts: 3, reading_marks: 2, chat_history: true } });
+        default: return backendRejection(404, "not_found");
+      }
+    });
+    const user = userEvent.setup();
+    render(<><Header /><SiteFooter /></>);
+    await waitFor(() => expect(userButton()).toHaveTextContent("octocat"));
+    expect(notice()).toContain("로그인한 계정의 퀴즈 기록");
+    await user.click(screen.getByRole("button", { name: "내 기록 지우기" }));
+    await user.click(await screen.findByRole("button", { name: "모두 지우기" }));
+    await screen.findByRole("link", { name: "로그인" });
+    expect(screen.getByRole("banner")).not.toHaveTextContent("octocat");
+    expect(notice()).toContain("마지막 방문부터 1년, 대화는");
+  });
+
+  it("다른 탭에서 로그인한 것을 푸터가 알게 되면 머리띠도 함께 바뀐다", async () => {
+    let me: () => Response = () => accountReply(ANONYMOUS);
+    routes(() => me());
+    const user = userEvent.setup();
+    render(<><Header /><SiteFooter /></>);
+    await screen.findByRole("link", { name: "로그인" });
+    me = () => accountReply(MEMBER);
+    await user.click(screen.getByRole("button", { name: "내 기록 지우기" }));
+    await waitFor(() => expect(userButton()).toHaveTextContent("octocat"));
+    expect(screen.queryByRole("link", { name: "로그인" })).toBeNull();
+    expect(notice()).toContain("로그인한 계정의 퀴즈 기록");
+  });
+
+  it("쪽을 옮겨 머리띠가 다시 마운트되면 새 답이 오기 전에 마지막 상태를 쓴다", async () => {
+    routes(() => accountReply(MEMBER));
+    const first = render(<Header />);
+    await waitFor(() => expect(userButton()).toHaveTextContent("octocat"));
+    first.unmount();
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));   // 이번 답은 오지 않는다 — 공부 기록은 쥔 것을 쓴다
+    render(<Header />);
+    expect(userButton()).toHaveTextContent("octocat");
+  });
+
+  it("늦게 온 앞의 답이 뒤의 답을 덮지 않는다", async () => {
+    const answers: ((response: Response) => void)[] = [];
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => { answers.push(resolve); })));
+    const older = refreshAccount();
+    const newer = refreshAccount();
+    answers[1](accountReply(MEMBER));
+    await newer;
+    answers[0](accountReply(ANONYMOUS));
+    await older;
+    vi.unstubAllGlobals();
+    vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
+    render(<SiteFooter />);
+    expect(notice()).toContain("로그인한 계정의 퀴즈 기록");
+  });
+
+  it("답이 오기 전에 연 '나' 탭은 로그인했는지를 말하지 않는다", async () => {
+    let answer: (response: Response) => void = () => {};
+    fakeFrontRoutes((call) => {
+      if (call.url.pathname === "/api/account/me") return new Promise<Response>((resolve) => { answer = resolve; });
+      return call.url.pathname === "/api/learning/history" ? backendResponse(200, { success: true, data: HISTORY }) : backendRejection(404, "not_found");
+    });
+    const { panel } = await openMeTab();
+    expect(panel).toHaveTextContent(/^세션 a1b2c3로그인 상태를 확인하는 중…$/);
+    await act(async () => { answer(accountReply(MEMBER)); });
+    await waitFor(() => expect(panel).toHaveTextContent("GitHub octocat 으로 로그인함"));
   });
 });
 

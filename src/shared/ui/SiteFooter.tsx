@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
 import { callQuizRoute } from "@/features/quiz/lib/browserQuizApi";
-import { announceAccount, loadAccount, useLatestAccount, type Account } from "@/shared/lib/account";
+import { refreshAccount, useLatestAccount, type Account } from "@/shared/lib/account";
 import styles from "./SiteFooter.module.css";
 
 /** 퀴즈 기록을 지웠을 때 window 에 내는 사건 — 같은 화면의 오늘 복습할 것이 듣고 사라진다 */
@@ -151,13 +151,12 @@ export default function SiteFooter({ visitNotice = false }: { visitNotice?: bool
     setStep({ kind: "checking" });
     let counts: RecordCounts | null = null;
     // 누를 때 묻는다 — 쪽을 연 뒤 다른 탭에서 로그인했을 수 있다
-    const accountLoad = loadAccount();
+    const accountLoad = refreshAccount();
     try {
       const { status, body } = await callQuizRoute("/api/quiz/my-records");
       counts = recordCounts(status, body);
     } catch { /* 닿지 못함 — 확인하지 못한 것으로 */ }
     const account = await accountLoad;
-    announceAccount(account);
     // 로그인 상태를 모르면 묻지 않는다 — 계정 전부가 지워지는 일을 이 브라우저의 것이라고 말할 수 있다
     if (counts === null || account === null) {
       backToIdle(UNCONFIRMED_MESSAGE);
@@ -172,8 +171,7 @@ export default function SiteFooter({ visitNotice = false }: { visitNotice?: bool
     setStep({ kind: "deleting", deletion });
     setMessage({ role: "status", text: "지우는 중…" });
     // 확인을 연 뒤 다른 탭에서 로그인 · 로그아웃했을 수 있다 — 물은 것과 다른 것을 지우지 않는다
-    const account = await loadAccount();
-    announceAccount(account);
+    const account = await refreshAccount();
     if (account === null) {
       backToIdle(UNCONFIRMED_MESSAGE);
       return;

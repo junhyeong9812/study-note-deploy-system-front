@@ -1,7 +1,7 @@
 "use client";
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { announceAccount, loadAccount, type Account } from "@/shared/lib/account";
+import { refreshAccount, useLatestAccount, type Account } from "@/shared/lib/account";
 import { QUIZ_RECORDS_DELETED_EVENT } from "@/shared/ui/SiteFooter";
 import {
   HEADER_BAR_DAYS, LEARNING_HISTORY_CHANGED_EVENT, cachedLearningHistory, forgetLearningHistory, historyBars, keepLearningHistory, loadLearningHistory,
@@ -25,7 +25,7 @@ const HeaderLearningRecordContext = createContext<HeaderLearningRecordValue>({ l
  *  공부 기록의 모달도 여기서 그린다(머리띠 안 — 감싼 것 뒤). DOM 요소를 더하지 않는다(머리띠의 줄은 그대로). */
 export function HeaderLearningRecord({ children }: { children: ReactNode }) {
   const [load, setLoad] = useState<HistoryLoad | null>(null);
-  const [account, setAccount] = useState<Account | null>();
+  const account = useLatestAccount();
   const [openTab, setOpenTab] = useState<LearningRecordTab | null>(null);
   const openerRef = useRef<HTMLButtonElement | null>(null);
 
@@ -59,21 +59,10 @@ export function HeaderLearningRecord({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    let latestLoad = 0;
-    const askAccount = () => {
-      const thisLoad = ++latestLoad;
-      void loadAccount().then((loaded) => {
-        if (thisLoad !== latestLoad) return;
-        setAccount(loaded);
-        announceAccount(loaded);   // 푸터의 고지가 쓴다
-      });
-    };
+    const askAccount = () => { void refreshAccount(); };
     askAccount();
     window.addEventListener(QUIZ_RECORDS_DELETED_EVENT, askAccount);   // 로그인한 채 기록을 지우면 로그아웃된다
-    return () => {
-      latestLoad = -1;
-      window.removeEventListener(QUIZ_RECORDS_DELETED_EVENT, askAccount);
-    };
+    return () => window.removeEventListener(QUIZ_RECORDS_DELETED_EVENT, askAccount);
   }, []);
 
   const open = (tab: LearningRecordTab, opener: HTMLButtonElement) => {

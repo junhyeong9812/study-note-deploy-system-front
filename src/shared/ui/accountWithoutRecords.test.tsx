@@ -39,8 +39,20 @@ describe("로그인했으면 공부 기록이 없어도 머리띠에 GitHub 이�
     await act(async () => { for (let turn = 0; turn < 10; turn += 1) await new Promise((resolve) => setImmediate(resolve)); });
     expect(screen.getByRole("banner")).toHaveTextContent("octocat");
     // 이름을 누르면 로그아웃에 닿는다 — 보일 기록이 없으니 "기록" 탭은 없다
-    await userEvent.setup().click(screen.getByRole("button", { name: "사용자 정보 열기" }));
+    const nameButton = screen.getByRole("button", { name: "사용자 정보 열기" });
+    // 좁은 화면에서 이 단추를 남기는 CSS 의 표시 — 진행 단추가 없어 로그아웃에 닿는 길이 이것뿐이다
+    expect(nameButton).toHaveAttribute("data-header-only-entry");
+    expect(nameButton.className).toMatch(/onlyEntry/);
+    const user = userEvent.setup();
+    await user.click(nameButton);
     expect(screen.getByRole("button", { name: "로그아웃" })).toBeEnabled();
     expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["경로", "나"]);
+    // 화살표는 있는 두 탭만 돈다
+    screen.getByRole("tab", { name: "나" }).focus();
+    for (const [key, name] of [["{ArrowRight}", "경로"], ["{ArrowRight}", "나"], ["{ArrowLeft}", "경로"], ["{ArrowLeft}", "나"]]) {
+      await user.keyboard(key);
+      expect(screen.getByRole("tab", { selected: true })).toHaveTextContent(name);
+      expect(screen.getByRole("tab", { name })).toHaveFocus();
+    }
   });
 });

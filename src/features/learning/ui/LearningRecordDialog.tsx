@@ -286,6 +286,9 @@ function MeTab({ history, account }: { history: LearningHistoryData | null; acco
           <p className={styles.quiet}>
             GitHub 로 로그인하면 이 브라우저의 퀴즈 · 학습 기록이 계정으로 합쳐집니다. 두 기기에서 같은 단계를 공부했다면 더 최근 것이 남습니다.
           </p>
+          <p className={styles.quiet}>
+            {"로그인하면 GitHub 계정의 번호와 이름, 처음과 마지막 로그인 시각을 저장합니다. 이것들은 '내 기록 지우기'로 지워지지 않습니다."}
+          </p>
           <p><LoginLink>GitHub 로 로그인</LoginLink></p>
         </>
       ) : (
