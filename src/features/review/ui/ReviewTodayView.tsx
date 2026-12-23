@@ -7,7 +7,7 @@ import {
   codePointLength, hasForbiddenCharacter, lengthWithoutSpaces, type StudyGrade, type StudyQuizQuestion, type StudySuggestion,
 } from "@/features/study/lib/studyTopic";
 import {
-  ConfirmForm, GRADE_WORDS, GiveUp, useAttemptId, type ConfirmActions, type SubmitOutcome,
+  ConfirmForm, GRADE_WORDS, GiveUp, QuestionText, useAttemptId, type ConfirmActions, type SubmitOutcome,
 } from "@/features/study/ui/StudyRetrieval";
 import styles from "@/features/study/ui/StudyTopicView.module.css";
 import reviewStyles from "./ReviewTodayView.module.css";
@@ -84,7 +84,7 @@ function ReviewAnswerForm({ item, actions }: { item: ReviewItem; actions: Confir
   return (
     <div className={styles.step}>
       <h2 className={styles.stepTitle} tabIndex={-1} data-step="ANSWER">복습 — 도움 없이 떠올려 쓰기</h2>
-      <p className={styles.question}>{item.text}</p>
+      <QuestionText text={item.text} topic={item.topic} file="1-question.md" />
       <label htmlFor={fieldId} className={styles.label}>내 답</label>
       <textarea id={fieldId} className={styles.textarea} rows={4} value={text} aria-describedby={`${fieldId}-hint`}
                 onChange={(event) => setText(event.target.value)} />
@@ -102,7 +102,7 @@ function GiveUpOnlyForm({ item, actions }: { item: ReviewItem; actions: ConfirmA
   return (
     <div className={styles.step}>
       <h2 className={styles.stepTitle} tabIndex={-1} data-step="GIVE_UP_ONLY">복습 — 이 답은 더 채점할 수 없습니다</h2>
-      <p className={styles.question}>{item.text}</p>
+      <QuestionText text={item.text} topic={item.topic} file="1-question.md" />
       <p className={styles.hint}>정리 글이 바뀌어 이 답을 채점할 수 없습니다 — 넘어가면 틀림으로 남기고 이 문제를 끝냅니다(정답은 위키에서 볼 수 있습니다).</p>
       <div className={styles.actions}>
         <GiveUp question={quizQuestionOf(item)} actions={actions} label="포기하고 넘어가기" />
@@ -117,7 +117,7 @@ function SelfGradeForm({ item, saving, onGrade }: { item: ReviewItem; saving: bo
   return (
     <div className={styles.step}>
       <h2 className={styles.stepTitle} tabIndex={-1} data-step="GRADE">채점 — 정답과 견주어 스스로 고르기</h2>
-      <p className={styles.question}>{item.text}</p>
+      <QuestionText text={item.text} topic={item.topic} file="1-question.md" />
       {myAnswer !== undefined && (
         <>
           <p className={styles.label}>내 답</p>
@@ -155,7 +155,7 @@ function ReviewResult({ item, onNext }: { item: ReviewItem; onNext: () => void }
     <div className={styles.step}>
       <h2 className={styles.stepTitle} tabIndex={-1} data-step="DONE">결과 — {item.grade ? GRADE_WORDS[item.grade] : ""}</h2>
       <NextReviewLine item={item} />
-      <p className={styles.question}>{item.text}</p>
+      <QuestionText text={item.text} topic={item.topic} file="1-question.md" />
       {myAnswer !== undefined && (
         <>
           <p className={styles.label}>내 답</p>
@@ -315,7 +315,7 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
   const total = data.items.length;
   const done = data.items.filter((candidate) => candidate.state === "DONE").length;
   const actions: ConfirmActions | null = item === null ? null : {
-    saving, contentChangedAttempts, requestSuggestion,
+    topic: item.topic, saving, contentChangedAttempts, requestSuggestion,
     // 내 답은 응답의 my_answer(고침 4 의 2) — 없으면 칸이 없다
     submittedAnswers: item.my_answer !== undefined ? { [item.question]: item.my_answer } : {},
     submitAnswer: async (body) => {

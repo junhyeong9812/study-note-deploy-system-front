@@ -40,6 +40,9 @@
 }
 .stepTitle { font-size: var(--text-md); margin-bottom: var(--space-2); }
 .question { font-weight: 600; margin-bottom: var(--space-2); }
+/* 칸의 배경이 코드의 배경(--code-bg)과 같다 — 질문 안의 코드는 쪽의 배경색으로 갈라 보인다 */
+.question :global(pre), .question :global(:not(pre) > code) { background: var(--bg); }
+.question :global(pre) { font-weight: 400; }
 .hints { margin-bottom: var(--space-3); font-size: var(--text-sm); color: var(--muted); }
 .hints summary { cursor: pointer; }
 .label { display: block; font-size: var(--text-sm); font-weight: 600; margin-bottom: var(--space-1); }
