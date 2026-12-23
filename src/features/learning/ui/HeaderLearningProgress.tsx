@@ -1,21 +1,22 @@
 "use client";
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { QUIZ_RECORDS_DELETED_EVENT } from "@/shared/ui/SiteFooter";
+import { QUIZ_RECORDS_DELETED_EVENT, loadAccount, type Account } from "@/shared/ui/SiteFooter";
 import {
   HEADER_BAR_DAYS, LEARNING_HISTORY_CHANGED_EVENT, cachedLearningHistory, forgetLearningHistory, historyBars, keepLearningHistory, loadLearningHistory,
   type HistoryLoad,
 } from "@/features/learning/lib/learningHistory";
 import HistoryBarChart from "./HistoryBarChart";
-import LearningRecordDialog, { type LearningRecordTab } from "./LearningRecordDialog";
+import LearningRecordDialog, { LoginLink, type LearningRecordTab } from "./LearningRecordDialog";
 import styles from "./LearningRecord.module.css";
 
-/** 머리띠가 받은 공부 기록 — 응답 전은 null · 기록 있음(`loaded`) · 기록 없음 · 실패 */
+/** 머리띠가 받은 공부 기록 — 응답 전은 null · 기록 있음(`loaded`) · 기록 없음 · 실패. 로그인 상태(`account`)는 응답 전 · 실패면 null */
 interface HeaderLearningRecordValue {
   load: HistoryLoad | null;
+  account: Account | null;
   open: (tab: LearningRecordTab, opener: HTMLButtonElement) => void;
 }
-const HeaderLearningRecordContext = createContext<HeaderLearningRecordValue>({ load: null, open: () => {} });
+const HeaderLearningRecordContext = createContext<HeaderLearningRecordValue>({ load: null, account: null, open: () => {} });
 
 /** 머리띠의 공부 기록 — 진행 단추(`HeaderLearningProgress`)와 사용자 표시(`HeaderUserButton`)가 머리띠의 다른 자리에서 같은 기록을 쓴다.
  *  서버 렌더에는 없다: 마운트 뒤 브라우저가 front 의 `/api/learning/history` 를 한 번 부르고(60초 안에 쥔 답이 있으면 그것을 쓴다),
@@ -23,6 +24,7 @@ const HeaderLearningRecordContext = createContext<HeaderLearningRecordValue>({ l
  *  공부 기록의 모달도 여기서 그린다(머리띠 안 — 감싼 것 뒤). DOM 요소를 더하지 않는다(머리띠의 줄은 그대로). */
 export function HeaderLearningRecord({ children }: { children: ReactNode }) {
   const [load, setLoad] = useState<HistoryLoad | null>(null);
+  const [account, setAccount] = useState<Account | null>(null);
   const [openTab, setOpenTab] = useState<LearningRecordTab | null>(null);
   const openerRef = useRef<HTMLButtonElement | null>(null);
 
@@ -55,6 +57,22 @@ export function HeaderLearningRecord({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  useEffect(() => {
+    let latestLoad = 0;
+    const askAccount = () => {
+      const thisLoad = ++latestLoad;
+      void loadAccount().then((loaded) => {
+        if (thisLoad === latestLoad) setAccount(loaded);
+      });
+    };
+    askAccount();
+    window.addEventListener(QUIZ_RECORDS_DELETED_EVENT, askAccount);   // 로그인한 채 기록을 지우면 로그아웃된다
+    return () => {
+      latestLoad = -1;
+      window.removeEventListener(QUIZ_RECORDS_DELETED_EVENT, askAccount);
+    };
+  }, []);
+
   const open = (tab: LearningRecordTab, opener: HTMLButtonElement) => {
     openerRef.current = opener;
     setOpenTab(tab);
@@ -65,9 +83,9 @@ export function HeaderLearningRecord({ children }: { children: ReactNode }) {
   };
 
   return (
-    <HeaderLearningRecordContext.Provider value={{ load, open }}>
+    <HeaderLearningRecordContext.Provider value={{ load, account, open }}>
       {children}
-      {openTab !== null && load?.kind === "loaded" && <LearningRecordDialog history={load.history} initialTab={openTab} onClose={close} />}
+      {openTab !== null && load?.kind === "loaded" && <LearningRecordDialog history={load.history} account={account} initialTab={openTab} onClose={close} />}
     </HeaderLearningRecordContext.Provider>
   );
 }
@@ -105,14 +123,24 @@ export default function HeaderLearningProgress() {
   );
 }
 
-/** 머리띠 오른쪽 끝(테마 단추 앞)의 사용자 표시("세션 a1b2c3") — 누르면 공부 기록의 모달("나" 탭). 기록이 있을 때만 그린다 */
+/** 머리띠 오른쪽 끝(테마 단추 앞)의 사용자 표시("세션 a1b2c3" · 로그인했으면 GitHub 의 이름) — 누르면 공부 기록의 모달("나" 탭). 기록이 있을 때만 그린다.
+ *  로그인 기능이 켜졌고 로그인 전이면 그 옆에 "로그인" 링크(기록이 없어도). 꺼졌거나 상태를 받지 못했으면 링크가 없다 */
 export function HeaderUserButton() {
-  const { load, open } = useContext(HeaderLearningRecordContext);
-  if (load?.kind !== "loaded" || load.history.visitor_label === null) return null;
+  const { load, account, open } = useContext(HeaderLearningRecordContext);
+  const visitorLabel = load?.kind === "loaded" && load.history.visitor_label !== null ? `세션 ${load.history.visitor_label}` : null;
+  // GitHub 의 이름은 39자까지 — 머리띠의 검색 칸을 밀어내지 않게 넘치는 글자를 줄인다
+  const label = account?.kind === "member" && load?.kind === "loaded"
+    ? <span style={{ maxWidth: "10rem", overflow: "hidden", textOverflow: "ellipsis" }}>{account.login ?? "GitHub 계정"}</span>
+    : visitorLabel;
   return (
-    <button type="button" className={styles.userButton} aria-label="사용자 정보 열기" aria-haspopup="dialog"
-            onClick={(event) => open("me", event.currentTarget)}>
-      {`세션 ${load.history.visitor_label}`}
-    </button>
+    <>
+      {label !== null && (
+        <button type="button" className={styles.userButton} aria-label="사용자 정보 열기" aria-haspopup="dialog"
+                onClick={(event) => open("me", event.currentTarget)}>
+          {label}
+        </button>
+      )}
+      {account?.kind === "anonymous" && <LoginLink className={styles.startLink}>로그인</LoginLink>}
+    </>
   );
 }

@@ -1,0 +1,112 @@
+// @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { accountReply, backendRejection, backendResponse, fakeFrontRoutes } from "@/shared/api/fakeBackend.testing";
+import Header from "@/shared/ui/Header";
+import SiteFooter from "@/shared/ui/SiteFooter";
+
+/* 로그인 상태에 따라 달라지는 화면 — 머리띠 · "나" 탭 · "내 기록 지우기"의 확인 */
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), back: vi.fn() }),
+  usePathname: () => "/",
+}));
+
+const HISTORY = { progress: "loaded", today: "2026-12-06", visitor_label: "a1b2c3", current_path: null, days: [] };
+const MEMBER = { available: true, logged_in: true, login: "octocat" };
+const ANONYMOUS = { available: true, logged_in: false, login: null };
+const HISTORY_CACHE_KEY = "learning-history";
+
+function routes(me: () => Response, logout: () => Response = () => backendResponse(200, { success: true, data: { logged_out: true } })) {
+  return fakeFrontRoutes((call) => {
+    switch (call.url.pathname) {
+      case "/api/account/me": return me();
+      case "/api/account/logout": return logout();
+      case "/api/learning/history": return backendResponse(200, { success: true, data: HISTORY });
+      case "/api/quiz/my-records": return backendResponse(200, { success: true, data: { quiz_attempts: 3, reading_marks: 2, chat_history: true } });
+      default: return backendRejection(404, "not_found");
+    }
+  });
+}
+
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
+  window.localStorage.clear();
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.localStorage.clear(); });
+
+async function openMeTab() {
+  const user = userEvent.setup();
+  render(<Header />);
+  await user.click(await screen.findByRole("button", { name: "사용자 정보 열기" }));
+  return { user, panel: screen.getByRole("tabpanel") };
+}
+
+describe("머리띠와 '나' 탭", () => {
+  it.each([
+    ["기능이 꺼짐", () => accountReply()],
+    ["실패", () => backendRejection(503, "storage_unavailable")],
+    ["꼴이 틀린 답", () => backendResponse(200, { success: true, data: {} })],
+  ])("%s — 로그인 링크가 없고 '나' 탭의 글자는 지금 그대로", async (_label, me) => {
+    routes(me);
+    const { panel } = await openMeTab();
+    expect(panel).toHaveTextContent("세션 a1b2c3이 브라우저에만 남는 기록입니다. 로그인은 준비 중입니다.");
+    expect(document.querySelector('a[href^="/api/account"]')).toBeNull();
+  });
+
+  it("로그인 전 — 세션 표시 옆에 지금 경로로 돌아오는 링크 · 누르면 쥔 공부 기록을 버린다", async () => {
+    routes(() => accountReply(ANONYMOUS));
+    const { user, panel } = await openMeTab();
+    expect(panel).toHaveTextContent("계정으로 합쳐집니다");
+    const link = await screen.findByRole("link", { name: "로그인" });
+    expect(link).toHaveAttribute("href", "/api/account/login?return_to=%2F");
+    expect(window.localStorage.getItem(HISTORY_CACHE_KEY)).not.toBeNull();
+    link.addEventListener("click", (event) => event.preventDefault());
+    await user.click(link);
+    expect(window.localStorage.getItem(HISTORY_CACHE_KEY)).toBeNull();
+  });
+
+  it("로그인 뒤 — GitHub 의 이름 · 로그아웃은 JSON 으로 보내고, 실패하면 알린다", async () => {
+    const { calls } = routes(() => accountReply(MEMBER), () => backendRejection(503, "storage_unavailable"));
+    const { user, panel } = await openMeTab();
+    expect(screen.getByRole("button", { name: "사용자 정보 열기" })).toHaveTextContent("octocat");
+    expect(panel).toHaveTextContent("GitHub octocat 으로 로그인함");
+    expect(screen.queryByRole("link", { name: /로그인/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "로그아웃" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("로그아웃하지 못했습니다");
+    const logout = calls.find((call) => call.url.pathname === "/api/account/logout");
+    expect([logout?.method, logout?.headers.get("content-type"), logout?.body]).toEqual(["POST", "application/json", "{}"]);
+  });
+});
+
+describe("내 기록 지우기의 확인", () => {
+  async function pressDelete() {
+    render(<SiteFooter />);
+    await userEvent.setup().click(screen.getByRole("button", { name: "내 기록 지우기" }));
+  }
+
+  it("로그인했으면 계정의 기록 전부(모든 기기)와 로그아웃을 말하고 수를 잇는다", async () => {
+    routes(() => accountReply(MEMBER));
+    await pressDelete();
+    const confirmation = await screen.findByRole("group", { name: "내 기록 지우기 확인" });
+    expect(confirmation).toHaveTextContent(
+      "이 계정의 퀴즈 · 학습 기록(모든 기기)과 이 브라우저의 대화 이력을 지웁니다. 지우면 모든 기기에서 로그아웃됩니다.");
+    expect(confirmation).toHaveTextContent("퀴즈 기록 3개, 읽음 기록 2개, 문서 질문 대화 이력");
+  });
+
+  it("로그인 전이면 지금 글자 그대로", async () => {
+    routes(() => accountReply(ANONYMOUS));
+    await pressDelete();
+    expect(await screen.findByRole("group", { name: "내 기록 지우기 확인" }))
+      .toHaveTextContent(/^퀴즈 기록 3개, 읽음 기록 2개와 문서 질문 대화 이력을 지웁니다. 되돌릴 수 없습니다./);
+  });
+
+  it("로그인 상태를 확인하지 못하면 지우기를 내밀지 않는다", async () => {
+    routes(() => backendRejection(503, "storage_unavailable"));
+    await pressDelete();
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("확인하지 못했습니다"));
+    expect(screen.queryByRole("group", { name: "내 기록 지우기 확인" })).toBeNull();
+  });
+});
