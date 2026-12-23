@@ -12,7 +12,7 @@ import { HISTORY_TREE, SUMMARY_PATH, summaryHistory } from "@/features/history/l
  * - 설정(`SERVER_NAME` · `CALLER_SERVICE` 등 환경 변수)에서 읽지 않는다.
  * - 그 밖의 머리글(요청 ID · 비밀값 · 쿠키) · 본문 · 응답은 그대로.
  * 길: 쪽 넷이 쓰는 `backendGet` · doc · suggest · chat(스트림 중계) · chat/history · chat/escalate · owner · 퀴즈(공용 중계) ·
- *     deploy · deploy/<id> · sync · ops/alert-events · ops/alert-health · history/doc(글의 변경 이력 — 트리 + 이력, 두 호출 모두).
+ *     로그인의 중계 넷(account/…) · deploy · deploy/<id> · sync · ops/alert-events · ops/alert-health · history/doc(글의 변경 이력 — 트리 + 이력, 두 호출 모두).
  */
 
 vi.mock("@/shared/lib/logger", () => ({ log: () => Promise.resolve(), formatLine: (id: string, message: string) => `${id}:front:${message}` }));
@@ -57,6 +57,10 @@ const ROUTES: RouteCase[] = [
   { label: "글의 변경 이력(트리 + 이력)", module: "./history/doc/route", method: "GET", url: `/api/history/doc?path=${encodeURIComponent(SUMMARY_PATH)}`, upstream: TEST_BACKEND_URL, calls: 2, reply: historyReply },
   { label: "실습 문제(공용 중계)", module: "./practice/problem/route", method: "GET", url: "/api/practice/problem?path=cs/os/process/practice/01-fork", upstream: TEST_BACKEND_URL },
   { label: "실습 제출(긴 기한의 중계)", module: "./practice/submissions/route", method: "POST", url: "/api/practice/submissions", body: "{\"path\":\"cs/os/process/practice/01-fork\",\"files\":[]}", upstream: TEST_BACKEND_URL },
+  { label: "로그인의 시작(공용 중계)", module: "./account/login/route", method: "GET", url: "/api/account/login?return_to=%2Flearn", upstream: TEST_BACKEND_URL },
+  { label: "GitHub 에서 돌아온 뒤", module: "./account/github/callback/route", method: "GET", url: "/api/account/github/callback?code=c&state=s", upstream: TEST_BACKEND_URL },
+  { label: "로그인 상태(공용 중계)", module: "./account/me/route", method: "GET", url: "/api/account/me", upstream: TEST_BACKEND_URL },
+  { label: "로그아웃(공용 중계)", module: "./account/logout/route", method: "POST", url: "/api/account/logout", body: "{}", upstream: TEST_BACKEND_URL },
 ];
 const SECRET = "secret-value-7q";
 const COOKIE = "study_visitor=abc; chat_session=123e4567-e89b-12d3-a456-426614174000";
