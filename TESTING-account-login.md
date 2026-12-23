@@ -11,12 +11,13 @@
 | 시작 — GitHub 의 authorize 주소로만 303 · `Sec-Fetch-Site` · 로그인 쿠키를 그대로 · 쓸 수 없는 답이면 결과 쪽 | `accountRoutes.test.ts` · `accountRoutesHostile.test.ts` 의 "로그인의 시작" |
 | 콜백 — `code` · `state` · `error` 만 backend 로 · 쿠키의 속성 그대로 · 낱말 열하나와 `unknown` · 30초 기한에 끊김(I20) · 방문자 주소 | 두 파일의 "GitHub 에서 돌아온 뒤" |
 | `private, no-store` 와 콜백의 `no-referrer`(I15) — 성공 · 실패 · 거절 모두 | 두 파일의 라우트마다 |
-| me — 기능 꺼짐 · 로그인 전 · 뒤 · 옛 backend 의 404(라우트는 답을 그대로 옮긴다) · 503 · 닿지 못함 | 두 파일의 "로그인 상태" |
+| me — 기능 꺼짐 · 로그인 전 · 뒤 · 옛 backend 의 404 와 500 `NoResourceFoundException`(라우트는 답을 그대로 옮긴다) · 503 · 닿지 못함 | 두 파일의 "로그인 상태" |
 | logout — POST 하나 · `cross-site` · `same-site` 는 403 · 쿠키의 만료를 그대로 · 세션이 없었으면 쿠키를 건드리지 않음 | 두 파일의 "로그아웃" |
 | `code` · `state` · 쿠키 값이 로그 · 콘솔 · 응답의 몸 · `Location` 에 없다(I8) | `accountRoutesHostile.test.ts` "비밀이 새지 않는다" |
 | 기능이 꺼졌으면(옛 backend 의 404 와 500 `NoResourceFoundException` 포함) 머리띠 · "나" 탭 · 푸터 · 지우기의 확인이 로그인이 없던 때와 글자까지 같다(I2) | `src/shared/ui/accountScreens.test.tsx` 의 첫 묶음 — 견주는 글은 `beforeLoginDom.testing.ts` |
 | 상태를 모르면 머리띠는 전과 같고 "나" 탭과 푸터는 로그인했는지를 단정하지 않는다 — 다른 500 도 모름이다 | `accountScreens.test.tsx` 의 첫 묶음 · `HeaderAccount.test.tsx` |
-| 로그인했으면 공부 기록이 없거나 조회가 실패해도 이름과 로그아웃이 있다 | `accountWithoutRecords.test.tsx` |
+| 로그인했으면 공부 기록이 없거나 조회가 실패해도 이름과 로그아웃이 있다(좁은 화면에 남기는 표시 · 화살표는 있는 탭만) | `accountWithoutRecords.test.tsx` |
+| 머리띠와 푸터가 같은 상태를 읽는다 — 지운 뒤 · 다른 탭에서 로그인한 뒤 함께 바뀌고, 다시 마운트되면 마지막 상태를 쓰고, 늦은 답이 새 답을 덮지 않고, 답이 오기 전에는 "확인하는 중" | `HeaderAccount.test.tsx` "머리띠와 푸터는 같은 상태를 읽는다" |
 | 로그인 전 · 뒤의 "나" 탭 · 로그아웃의 성공과 실패 | `accountScreens.test.tsx` · `HeaderAccount.test.tsx` |
 | 푸터의 보관 문구 — 로그인했을 때는 계정의 보관과 저장하는 계정 정보, 모를 때는 둘 다 맞는 말 | `HeaderAccount.test.tsx` "푸터의 고지" · 익명의 글자는 `accountScreens.test.tsx` |
 | "내 기록 지우기" — 누를 때 상태를 묻고, 익명 · 계정의 문구가 다르고, 모르면 지우기를 내밀지 않는다. "모두 지우기"를 누를 때 상태가 바뀌었으면 지우지 않고 다시 묻는다 | `HeaderAccount.test.tsx` · `accountScreens.test.tsx` 의 마지막 묶음 |

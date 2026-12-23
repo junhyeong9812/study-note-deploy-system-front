@@ -88,10 +88,11 @@ study-note 위키의 화면(Next.js BFF). backend의 콘텐츠·검색 API를 SS
   - 배포의 차례: backend 먼저, 그다음 front. front 가 먼저 나가거나 backend 만 되돌리면 옛 backend 가 `/api/account/me` 에 500 `internal`(`detail` 이 `NoResourceFoundException`)로 답한다 — front 는 이것과 404 만 꺼짐으로 본다(`shared/lib/account.ts`). 다른 500 은 장애일 수 있어 모름으로 둔다.
   - 중계: `/api/account/login?return_to=<경로>` 는 backend 가 준 주소가 `https://github.com/login/oauth/authorize?` 로 시작할 때만 303 으로 보낸다. 다른 사이트의 쪽이 연 요청(`Sec-Fetch-Site: cross-site`)은 backend 를 부르지 않고 결과 쪽(`invalid_request`)으로 보낸다. `/api/account/github/callback` 은 `code` · `state` · `error` 와 쿠키 · 방문자 주소(`X-Visitor-Address`)를 backend 로 옮기고 30초를 기다린 뒤, 성공이면 돌아갈 경로로, 아니면 `/account/login-result?reason=<낱말>` 로 303. 답을 읽지 못하면 `backend_unreachable` 이다. `/api/account/me` 는 공용 중계, `/api/account/logout` 은 공용 중계에 다른 사이트의 화면이 보낸 것을 403 으로 거절하는 방어를 더한 것이다.
   - 돌아갈 경로는 이 사이트의 상대 경로만(`shared/lib/returnPath.ts` — backend 와 같은 규칙). `code` · `state` · 쿠키는 로그에 남기지 않는다.
-  - 화면: 머리띠가 마운트 뒤 `/api/account/me` 를 한 번 부르고 푸터의 고지도 그 답을 쓴다(`shared/lib/account.ts`). 로그인 전이면 "로그인" 링크를 보인다 — 폭이 1060px 보다 좁으면 진행 단추가 있을 때 링크를 감추고(모달의 "나" 탭에 있다), 없을 때 "스터디 레퍼런스"를 감춘다(<720 은 "최근"도). 로그인했는데 공부 기록이 없거나 받지 못했으면 이름만 남고 모달에 "기록" 탭이 없다(<1200 은 글자가 "나"). 로그인했으면 푸터가 계정의 기록은 직접 지우기 전까지 남는다는 것과 저장하는 계정 정보를 말하고, "내 기록 지우기"의 확인이 계정의 기록 전부(모든 기기)가 지워짐을 말한다. "모두 지우기"를 누르면 상태를 다시 물어 확인을 연 때와 다르면 지우지 않고 다시 묻는다.
+  - 화면: 머리띠가 마운트 뒤 `/api/account/me` 를 한 번 부르고 머리띠와 푸터가 같은 답을 읽는다(`shared/lib/account.ts`). 쪽을 옮겨도 새 답이 오기 전까지 마지막 답을 쓴다. 로그인 전이면 "로그인" 링크를 보인다 — 폭이 1060px 보다 좁으면 진행 단추가 있을 때 링크를 감추고(모달의 "나" 탭에 있다), 없을 때 "스터디 레퍼런스"를 감춘다(<720 은 "최근"도). 로그인했는데 공부 기록이 없거나 받지 못했으면 이름만 남고 모달에 "기록" 탭이 없다(<1200 은 글자가 "나"). 로그인했으면 푸터가 계정의 기록은 직접 지우기 전까지 남는다는 것과 저장하는 계정 정보를 말하고, "내 기록 지우기"의 확인이 계정의 기록 전부(모든 기기)가 지워짐을 말한다. "모두 지우기"를 누르면 상태를 다시 물어 확인을 연 때와 다르면 지우지 않고 다시 묻는다.
   - 배포 뒤 확인: `curl -s -o /dev/null -D - -H 'Sec-Fetch-Site: cross-site' <사이트의 주소>/api/account/login` 의 `location` 이 `/account/login-result?reason=invalid_request` 여야 한다. 다른 값이면 엣지가 이 머리글을 떼는 것이다.
   - 알려진 한계: `Sec-Fetch-Site` 가 없는 요청은 받는다(옛 브라우저). 그래서 엣지 nginx 가 이 머리글을 떼면 로그인의 시작과 로그아웃의 front 방어가 조용히 꺼진다. 시작 라우트에는 이 검사뿐이다(로그아웃은 backend 가 JSON 만 받는 방어가 더 있다).
   - 알려진 한계: "내 기록 지우기"를 누를 때 `/api/account/me` 가 5xx 이거나 시간 초과면 로그인 기능이 꺼져 있어도 지우기를 내밀지 않는다(계정 전부가 지워질 수 있는데 모르는 채 묻지 않는다).
+  - 알려진 한계: 기능이 꺼져 있어도 답이 오기 전에 "나" 탭을 열면 잠깐 "로그인 상태를 확인하는 중…"이 보이고(처음 연 쪽에서만 — 옮긴 쪽은 마지막 답을 쓴다), 답을 받지 못하면 푸터와 "나" 탭의 글이 로그인이 없던 때와 다르다(그때 front 는 꺼짐인지 알 수 없다).
 
 ## 임포트 정책 (2026-08-29 확정)
 
