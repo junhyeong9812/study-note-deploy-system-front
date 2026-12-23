@@ -127,7 +127,7 @@ describe("서버의 HTML 을 이어받을 때", () => {
     container.innerHTML = renderToString(<SiteFooter visitNotice />);
     expect(domLines(container.querySelector("footer")!)).toEqual(FOOTER_BEFORE_LOGIN);
     announceAccount({ kind: "member", login: "octocat" });
-    render(<SiteFooter visitNotice />, { container, hydrate: true, onRecoverableError: (error) => { mismatches.push(error); } });
+    render(<SiteFooter visitNotice />, { container, hydrate: true, onRecoverableError: (error: unknown) => { mismatches.push(error); } });
     await settle();
     expect(mismatches).toEqual([]);
     expect(container).toHaveTextContent("로그인한 계정의 퀴즈 기록과 읽음 표시는");
