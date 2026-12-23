@@ -60,7 +60,7 @@
 - "이 절에 질문: <제목>" 단추(S1 과 같은 이름)는 **열린 절(머리말 제외)에만**. 누르면 S1 과 같이 채팅의 대상(`대상: <제목>`).
 
 ### 주제 화면의 링크 (`studyLink.test.tsx`)
-- "있는가"를 아는 법 **[정함]**: 쪽(서버)이 퀴즈 주제(cs · playground)일 때만 `backendGet("/api/study/topic?topic=<주제>", requestId, { timeoutMs: ≤ 1,500 })`(쿠키는 보지 않는다 — 있어도 없어도 됨)로 묻고 **`data.available === true`** 일 때만 링크 **"단계로 공부하기"** → `/study/<주제>`. 거절 · 닿지 못함 · 봉투가 아님 · 던짐 · 꼴이 틀린 답(`available` 이 글자 · 없음 · data null)이면 링크 없이 지금 화면 그대로. 퀴즈 주제가 아닌 화면(단일 글 · history 의 편 · cs 가 아닌 묶음 · 폴더)은 묻지 않는다. 자리는 화면 어디든(테스트는 문서 전체에서 찾는다).
+- "있는가"를 아는 법 **[정함]**: 쪽(서버)이 퀴즈 주제(cs · playground · languages)일 때만 `backendGet("/api/study/topic?topic=<주제>", requestId, { timeoutMs: ≤ 1,500 })`(쿠키는 보지 않는다 — 있어도 없어도 됨)로 묻고 **`data.available === true`** 일 때만 링크 **"단계로 공부하기"** → `/study/<주제>`. 거절 · 닿지 못함 · 봉투가 아님 · 던짐 · 꼴이 틀린 답(`available` 이 글자 · 없음 · data null)이면 링크 없이 지금 화면 그대로. 퀴즈 주제가 아닌 화면(단일 글 · history 의 편 · 퀴즈 주제가 아닌 묶음 · 폴더)은 묻지 않는다. 자리는 화면 어디든(테스트는 문서 전체에서 찾는다).
 - 기존 주제 화면의 테스트는 그대로 통과해야 한다 — 기존 테스트의 가짜 `backendGet` 은 모르는 길에 `not_found` 를 던지거나 글 모양의 답을 준다(`requestIdPages.test.tsx`) → `available === true` 로만 판정하면 링크가 생기지 않는다.
 
 ## 가짜가 주는 꼴 (`src/features/study/lib/studyFixtures.testing.ts`)

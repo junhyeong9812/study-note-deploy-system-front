@@ -62,7 +62,7 @@
 .homeCard a:first-child { font-weight: 600; overflow-wrap: anywhere; }
 .homeCard a:last-child { font-size: var(--text-sm); white-space: nowrap; }
 
-/* 주제 화면의 경로 줄(cs · playground 의 주제 · history 의 편) */
+/* 주제 화면의 경로 줄(cs · playground · languages 의 주제 · history 의 편) */
 .topicLine {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-4);
   color: var(--muted); font-size: var(--text-sm);
