@@ -2,7 +2,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import Link from "next/link";
 import { callQuizRoute } from "@/features/quiz/lib/browserQuizApi";
-import type { Account } from "@/shared/ui/SiteFooter";
+import type { Account } from "@/shared/lib/account";
 import {
   HISTORY_DAYS, dayLabel, dayRecordText, forgetLearningHistory, historyBars, loadBrowserLearningPath, loadBrowserLearningPaths, type LearningHistoryData,
 } from "@/features/learning/lib/learningHistory";

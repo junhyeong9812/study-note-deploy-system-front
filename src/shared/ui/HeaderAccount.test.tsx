@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { accountReply, backendRejection, backendResponse, fakeFrontRoutes } from "@/shared/api/fakeBackend.testing";
+import { announceAccount } from "@/shared/lib/account";
 import Header from "@/shared/ui/Header";
 import SiteFooter from "@/shared/ui/SiteFooter";
 
@@ -35,7 +36,7 @@ beforeEach(() => {
   vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
   window.localStorage.clear();
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.localStorage.clear(); });
+afterEach(() => { cleanup(); announceAccount(null); vi.unstubAllGlobals(); window.localStorage.clear(); });
 
 async function openMeTab() {
   const user = userEvent.setup();
@@ -79,6 +80,32 @@ describe("머리띠와 '나' 탭", () => {
     const logout = calls.find((call) => call.url.pathname === "/api/account/logout");
     expect([logout?.method, logout?.headers.get("content-type"), logout?.body]).toEqual(["POST", "application/json", "{}"]);
   });
+});
+
+describe("푸터의 고지 — 머리띠가 받은 로그인 상태를 따른다", () => {
+  const ANONYMOUS_NOTICE = "퀴즈 기록과 읽음 표시는 마지막 방문부터 1년, 대화는 마지막 대화부터 7일이 지나면 지워지고, 그 전에 직접 지울 수 있습니다.";
+  const notice = () => screen.getByRole("contentinfo").querySelector("p")?.textContent ?? "";
+
+  it("로그인했으면 계정의 기록은 1년이 아니라 직접 지우기 전까지 — 대화의 7일은 그대로", async () => {
+    const { calls } = routes(() => accountReply(MEMBER));
+    render(<><Header /><SiteFooter /></>);
+    expect(notice()).toContain(ANONYMOUS_NOTICE);
+    await waitFor(() => expect(notice()).toContain("로그인한 계정의 퀴즈 기록과 읽음 표시는 직접 지우기 전까지 남습니다. 대화는 마지막 대화부터 7일이 지나면 지워지고"));
+    expect(notice()).not.toContain("1년");
+    expect(calls.filter((call) => call.url.pathname === "/api/account/me")).toHaveLength(1);
+  });
+
+  it.each([["로그인 전", () => accountReply(ANONYMOUS)], ["기능이 꺼짐", () => accountReply()], ["실패", () => backendRejection(503, "storage_unavailable")]])(
+    "%s — 지금 글자 그대로", async (_label, me) => {
+      const { calls } = routes(me);
+      render(<><Header /><SiteFooter /></>);
+      const before = notice();
+      await screen.findByRole("button", { name: "사용자 정보 열기" });
+      await waitFor(() => expect(calls.some((call) => call.url.pathname === "/api/account/me")).toBe(true));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(notice()).toBe(before);
+      expect(before).toContain(ANONYMOUS_NOTICE);
+    });
 });
 
 describe("내 기록 지우기의 확인", () => {

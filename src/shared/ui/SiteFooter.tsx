@@ -1,34 +1,22 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
 import { callQuizRoute } from "@/features/quiz/lib/browserQuizApi";
+import { announceAccount, loadAccount, useLatestAccount } from "@/shared/lib/account";
 import styles from "./SiteFooter.module.css";
 
 /** 퀴즈 기록을 지웠을 때 window 에 내는 사건 — 같은 화면의 오늘 복습할 것이 듣고 사라진다 */
 export const QUIZ_RECORDS_DELETED_EVENT = "quiz-records-deleted";
 
-/** 이 브라우저의 로그인 상태 — 기능이 꺼짐 · 로그인 전 · 로그인함(`login` 은 GitHub 의 이름 — 모르면 null) */
-export type Account = { kind: "off" } | { kind: "anonymous" } | { kind: "member"; login: string | null };
-
-/** 로그인 상태를 묻는다 — 머리띠와 "내 기록 지우기"가 함께 쓴다. 확인하지 못하면(실패 · 꼴이 틀린 답) null(던지지 않는다).
- *  404 는 로그인을 모르는 옛 backend 다 — 꺼진 것과 같다 */
-export async function loadAccount(): Promise<Account | null> {
-  try {
-    const { status, body } = await callQuizRoute("/api/account/me");
-    if (status === 404) return { kind: "off" };
-    const envelope = body as { success?: boolean; data?: { available?: unknown; logged_in?: unknown; login?: unknown } } | null;
-    const data = envelope?.data;
-    if (status !== 200 || envelope?.success !== true || typeof data?.available !== "boolean" || typeof data.logged_in !== "boolean") return null;
-    if (!data.available) return { kind: "off" };
-    return data.logged_in ? { kind: "member", login: typeof data.login === "string" ? data.login : null } : { kind: "anonymous" };
-  } catch {
-    return null;
-  }
-}
-
-const STORAGE_NOTICE =
+const STORED_CONTENT_NOTICE =
   "이 브라우저의 퀴즈 기록(쓴 답 · 채점 · 모델의 의견), 읽음 표시와 문서 질문 대화를 서버에 저장합니다. " +
-  "쓴 답과 질문은 답을 만드는 모델에 보내며, 로컬 모델이 꺼져 있을 때는 Claude 에 보낼 수 있습니다. 이 브라우저를 구분하는 값은 쿠키에 둡니다. " +
+  "쓴 답과 질문은 답을 만드는 모델에 보내며, 로컬 모델이 꺼져 있을 때는 Claude 에 보낼 수 있습니다. 이 브라우저를 구분하는 값은 쿠키에 둡니다. ";
+const STORAGE_NOTICE = STORED_CONTENT_NOTICE +
   "퀴즈 기록과 읽음 표시는 마지막 방문부터 1년, 대화는 마지막 대화부터 7일이 지나면 지워지고, 그 전에 직접 지울 수 있습니다.";
+
+/** 로그인한 상태의 고지 — 계정의 기록은 1년 정리에서 빠진다(대화는 계정이 아니라 이 브라우저의 것이라 7일 그대로) */
+const ACCOUNT_STORAGE_NOTICE = STORED_CONTENT_NOTICE +
+  "로그인한 계정의 퀴즈 기록과 읽음 표시는 직접 지우기 전까지 남습니다. " +
+  "대화는 마지막 대화부터 7일이 지나면 지워지고, 그 전에 직접 지울 수 있습니다.";
 
 /** 방문 기록의 고지 — `/api/visit` 이 보내는 칸과 관측 서버의 보관(90일 뒤 줄째 삭제)에 맞춘 문장. 기록이 꺼진 배포에서는 보이지 않는다 */
 export const VISIT_NOTICE =
@@ -121,6 +109,7 @@ export default function SiteFooter({ visitNotice = false }: { visitNotice?: bool
   /** 쉼으로 돌아가면 초점을 '내 기록 지우기' 단추로 — 묻거나 지우는 동안 단추가 막혀 초점을 잃었다 */
   const focusButtonWhenIdle = useRef(false);
   const confirmationTextId = useId();
+  const latestAccount = useLatestAccount();
 
   const confirmationOpen = step.kind === "confirming" || step.kind === "deleting";
   useEffect(() => {
@@ -148,6 +137,7 @@ export default function SiteFooter({ visitNotice = false }: { visitNotice?: bool
       counts = recordCounts(status, body);
     } catch { /* 닿지 못함 — 확인하지 못한 것으로 */ }
     const account = await accountLoad;
+    announceAccount(account);
     // 로그인 상태를 모르면 묻지 않는다 — 계정 전부가 지워지는 일을 이 브라우저의 것이라고 말할 수 있다
     if (counts === null || account === null) {
       backToIdle({ role: "alert", text: "지워질 기록을 확인하지 못했습니다. 잠시 뒤 다시 시도해 주세요." });
@@ -174,7 +164,7 @@ export default function SiteFooter({ visitNotice = false }: { visitNotice?: bool
 
   return (
     <footer className={styles.footer}>
-      <p className={styles.notice}>{STORAGE_NOTICE}</p>
+      <p className={styles.notice}>{latestAccount?.kind === "member" ? ACCOUNT_STORAGE_NOTICE : STORAGE_NOTICE}</p>
       {visitNotice && <p className={styles.notice}>{VISIT_NOTICE}</p>}
       <button type="button" ref={deleteButtonRef} className={styles.button}
               disabled={step.kind === "checking" || step.kind === "deleting"} onClick={checkRecords}>

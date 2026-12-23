@@ -1,7 +1,8 @@
 "use client";
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { QUIZ_RECORDS_DELETED_EVENT, loadAccount, type Account } from "@/shared/ui/SiteFooter";
+import { announceAccount, loadAccount, type Account } from "@/shared/lib/account";
+import { QUIZ_RECORDS_DELETED_EVENT } from "@/shared/ui/SiteFooter";
 import {
   HEADER_BAR_DAYS, LEARNING_HISTORY_CHANGED_EVENT, cachedLearningHistory, forgetLearningHistory, historyBars, keepLearningHistory, loadLearningHistory,
   type HistoryLoad,
@@ -62,7 +63,9 @@ export function HeaderLearningRecord({ children }: { children: ReactNode }) {
     const askAccount = () => {
       const thisLoad = ++latestLoad;
       void loadAccount().then((loaded) => {
-        if (thisLoad === latestLoad) setAccount(loaded);
+        if (thisLoad !== latestLoad) return;
+        setAccount(loaded);
+        announceAccount(loaded);   // 푸터의 고지가 쓴다
       });
     };
     askAccount();
