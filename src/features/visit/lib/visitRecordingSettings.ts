@@ -1,5 +1,6 @@
 /** 방문 기록의 설정 — 기록을 받는 경로(`/api/visit`)와 푸터의 고지가 같은 판정을 쓴다(기록하지 않으면서 기록한다고 말하지 않게).
- *  믿는 프록시와 방문자 주소 뽑기는 채팅 중계(`/api/chat`)도 쓴다.
+ *  믿는 프록시와 방문자 주소 뽑기는 채팅 중계(`/api/chat`)와 GitHub 로그인의 콜백(`/api/account/github/callback`)도 쓴다 —
+ *  콜백에서는 backend 의 로그인 속도 제한의 열쇠라, 믿는 프록시가 비면 모든 콜백이 한 통으로 세어진다.
  *  값은 서버가 뜰 때 한 번 읽는다. */
 import { BlockList, isIP } from "node:net";
 
@@ -52,7 +53,7 @@ export const TRUSTED_PROXIES = parseTrustedProxies(process.env.VISITS_TRUSTED_PR
 /**
  * 방문자의 주소 — `X-Forwarded-For` 를 오른쪽부터 읽어 믿는 프록시를 건너뛴 첫 칸(받은 글자 그대로).
  * 그 칸이 주소 꼴이 아니면 null(그 앞 칸은 방문자가 꾸밀 수 있다). 믿는 프록시가 하나도 없으면 null(엣지의 주소를 방문자로 세지 않게).
- * 방문 기록(`/api/visit`)과 채팅 중계(`/api/chat`)가 같이 쓴다 — 방문 기록의 켬/끔과는 무관하다.
+ * 방문 기록(`/api/visit`)과 채팅 중계(`/api/chat`) · 로그인의 콜백이 같이 쓴다 — 방문 기록의 켬/끔과는 무관하다.
  */
 export function visitorAddress(forwardedFor: string | null): string | null {
   if (forwardedFor === null || TRUSTED_PROXIES.accepted === 0) return null;
