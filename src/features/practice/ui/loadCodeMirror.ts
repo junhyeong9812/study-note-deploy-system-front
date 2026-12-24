@@ -46,13 +46,14 @@ async function buildKit(): Promise<PracticeEditorKit> {
     { java },
     { kotlin },
     { go },
+    { rust },
     { tags },
   ] = await Promise.all([
     import("@codemirror/state"), import("@codemirror/view"), import("@codemirror/language"),
     import("@codemirror/commands"), import("@codemirror/lang-python"), import("@codemirror/lang-javascript"),
-    // legacy-modes 는 mode/clike(Kotlin) · mode/go 만 — 다른 언어의 문법이 덩이에 들지 않게
+    // legacy-modes 는 mode/clike(Kotlin) · mode/go · mode/rust 만 — 다른 언어의 문법이 덩이에 들지 않게
     import("@codemirror/lang-java"), import("@codemirror/legacy-modes/mode/clike"), import("@codemirror/legacy-modes/mode/go"),
-    import("@lezer/highlight"),
+    import("@codemirror/legacy-modes/mode/rust"), import("@lezer/highlight"),
   ]);
 
   /** legacy 의 kotlin 문법을 감싼다 — 그 문법은 백틱을 따로 읽지 않아 이름(``fun `it's empty`()``) 안의 `'` 가 문자 리터럴을 열고
@@ -87,6 +88,9 @@ async function buildKit(): Promise<PracticeEditorKit> {
     },
   });
 
+  // Rust 는 스트림 문법 그대로 — 편집기를 만들 때마다가 아니라 여기서 한 번만 정의한다
+  const rustLanguage = StreamLanguage.define(rust);
+
   // 색은 CSS 변수로만 — 사이트의 밝은/어두운 테마(globals.css 의 변수 · CodeEditor.module.css 의 강조색)를 그대로 따른다
   const theme = EditorView.theme({
     "&": { height: "100%", color: "var(--fg)", backgroundColor: "var(--bg)", fontSize: "var(--text-sm)" },
@@ -111,15 +115,21 @@ async function buildKit(): Promise<PracticeEditorKit> {
     { tag: [tags.self, tags.special(tags.variableName)], color: "var(--code-number)" },
   ]);
 
-  /** 문제의 언어에 맞춘 강조와 들여쓰기 — Python · Java · Kotlin 은 네 칸, JavaScript · TypeScript 는 두 칸, Go 는 탭.
-   *  단순화: 강조는 python · javascript · typescript · java · kotlin · go 만, 다른 언어는 강조 없이 연다(언어를 더할 때 여기에 더한다).
+  /** 문제의 언어에 맞춘 강조와 들여쓰기 — Python · Java · Kotlin · Rust 는 네 칸, JavaScript · TypeScript 는 두 칸, Go 는 탭.
+   *  단순화: 강조는 python · javascript · typescript · java · kotlin · go · rust 만, 다른 언어는 강조 없이 연다(언어를 더할 때 여기에 더한다).
    *  kotlin 은 CodeMirror 에 공식 Kotlin 묶음이 없어 legacy-modes 의 스트림 문법(줄을 앞에서부터 낱말 단위로 읽는다)을 위의 감싼 꼴로 쓴다.
    *  단순화: 스트림 방식이라 줄 안에서 어긋난다 — 범위 `1..10` 이 `1` 과 `.10` 으로 갈라지고(둘 다 수의 색) · `get` 은 함수 이름일 때도
    *  keyword 의 색 · 문법의 내장 목록에 없는 타입 이름(`Iterable` · 직접 만든 클래스)은 변수의 색 · 중위 함수 `until` · `downTo` · `step` · `to` 는
    *  변수의 색. 그 줄 안에서만이고 번지지는 않는다. 읽기를 해치면 다시 본다.
    *  go 도 이미 있는 legacy-modes 의 스트림 문법을 위의 감싼 꼴로 쓴다(의존성을 더하지 않는다).
    *  단순화: 내장 타입(`string` · `int` · `error`)은 keyword 의 색이고 직접 만든 타입은 글의 기본 색 · 내장 함수(`len` · `append` · `panic`)는
-   *  `true` · `nil` 과 같은 수의 색 · 밑줄 든 수(`50_000`)는 밑줄 앞(`50`)만 수의 색. 읽기를 해치면 다시 본다 */
+   *  `true` · `nil` 과 같은 수의 색 · 밑줄 든 수(`50_000`)는 밑줄 앞(`50`)만 수의 색. 읽기를 해치면 다시 본다.
+   *  rust 도 legacy-modes 의 스트림 문법이다 — 수명(`'a`) · 문자(`'"'`) · 흔한 꼴의 날 문자열(`r#"…"#`) 뒤로 번지지 않아 감싸지 않고 그대로 쓴다.
+   *  단순화: `&mut` 의 `mut` 와 직접 만든 타입 · 매크로 이름은 글의 기본 색 · 겹친 묶음 주석(안에 다시 연 것)은 안쪽이 닫힐 때 끝난 것으로 읽는다 ·
+   *  문자 `'\\'` 바로 뒤에 빈칸 없이 `,'"'` 가 오면 글자열이 열려 번진다(rustfmt 는 쉼표 뒤를 띄운다) ·
+   *  `#` 를 둘 이상 쓴 날 문자열은 첫 `"#` 에서 끝난 것으로 읽어, 안에 `"#` 가 있으면(`r##"a"# b"##`) 글자열이 다시 열려 다음 줄로 번진다 ·
+   *  속성은 그 줄의 마지막 `]` 까지 속성으로 읽어, 한 줄에 이어 쓴 코드(`#[inline] fn f(x: &[u8])`)는 `u8]` 까지 색이 없다(그 줄 안에서만).
+   *  읽기를 해치면 다시 본다 */
   const languageOf = (language: string) => {
     if (language === "python") return [python(), indentUnit.of("    ")];
     if (language === "javascript") return [javascript(), indentUnit.of("  ")];
@@ -127,6 +137,7 @@ async function buildKit(): Promise<PracticeEditorKit> {
     if (language === "java") return [java(), indentUnit.of("    ")];
     if (language === "kotlin") return [kotlinLanguage, indentUnit.of("    ")];
     if (language === "go") return [goLanguage, indentUnit.of("\t")];
+    if (language === "rust") return [rustLanguage, indentUnit.of("    ")];
     return [];
   };
 
