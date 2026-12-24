@@ -5,7 +5,7 @@ import {
 } from "@/shared/api/fakeBackend.testing";
 
 /* 로드맵에게 묻기의 중계 둘이 지킬 것(설계 4.1) — 넘기는 칸과 머리글 · 다른 사이트의 화면 · 기한 · 오류의 본문.
- * 경로와 "60초보다 길다"는 `roadmapRoutes.test.ts`, 공통 중계의 나머지는 `backendRelay.test.ts` 가 지킨다. */
+ * 경로와 "55초보다 길다"는 `roadmapRoutes.test.ts`, 공통 중계의 나머지는 `backendRelay.test.ts` 가 지킨다. */
 
 vi.mock("@/shared/lib/logger", () => ({ log: vi.fn() }));
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });

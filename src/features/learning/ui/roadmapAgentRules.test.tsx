@@ -399,6 +399,49 @@ describe("다른 탭에서 로그인 · 로그아웃했다", () => {
     expect(document.body.textContent).not.toContain("앞사람");
   });
 
+  /** 앞사람이 물어 놓고 기다리는 사이에 다른 탭에서 사람이 바뀌고, 이 탭으로 돌아왔다 */
+  async function changePersonWhileWaiting(before: Reply, after: Reply) {
+    accountAnswer = before;
+    messagesReply = () => conversation([userSaid("앞사람의 옛 질문"), assistantSaid("앞사람의 옛 답")]);
+    const panel = await openPanel();
+    expect(within(panel).getByText("앞사람의 옛 답")).toBeInTheDocument();
+    const held = heldReply();
+    questionsReply = held.reply;
+    await ask("앞사람의 새 질문");
+    accountAnswer = after;
+    messagesReply = () => conversation([assistantSaid("새 사람의 대화")]);
+    await returnToTab();
+    return held;
+  }
+
+  it.each(ACCOUNT_CHANGES)("%s — 늦게 온 답과 추천이 새 사람의 화면에 붙지 않는다", async (_, before, after) => {
+    const held = await changePersonWhileWaiting(before, after);
+    expect(screen.getByRole("log")).toHaveTextContent("새 사람의 대화");
+    expect(screen.getByRole("log").textContent).not.toMatch(/앞사람의 옛/);
+    await held.answer(answered({ answer: "앞사람에게 온 늦은 답", saved: false, recommendations: [{ topic: "cs/os/10-x", name: "앞사람의 추천" }] }));
+    expect(document.body.textContent).not.toMatch(/늦은 답|앞사람의 추천|앞사람의 옛/);
+    expect(screen.getByRole("log")).toHaveTextContent("새 사람의 대화");
+  });
+
+  it.each(ACCOUNT_CHANGES)("%s — 앞사람이 보내고 기다리던 질문이 새 사람의 대화에 남지 않는다", async (_, before, after) => {
+    await changePersonWhileWaiting(before, after);
+    expect(screen.getByRole("log")).toHaveTextContent("새 사람의 대화");
+    expect(screen.getByRole("log").textContent).not.toContain("앞사람의 새 질문");
+  });
+
+  it("기다리다 다른 쪽에 간 사이에 사람이 바뀌었으면 돌아왔을 때 앞사람의 질문이 없다", async () => {
+    accountAnswer = () => member("first");
+    questionsReply = heldReply().reply;
+    await openPanel();
+    await ask("앞사람의 새 질문");
+    cleanup();
+    accountAnswer = () => member("second");
+    messagesReply = () => conversation([assistantSaid("새 사람의 대화")]);
+    await openPanel();
+    expect(screen.getByRole("log")).toHaveTextContent("새 사람의 대화");
+    expect(document.body.textContent).not.toContain("앞사람");
+  });
+
   it("앞사람의 대화 조회가 늦게 와도 새 사람의 대화를 덮지 않는다", async () => {
     accountAnswer = () => member("first");
     await openPanel();
