@@ -1,12 +1,12 @@
 "use client";
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, type RefObject } from "react";
 import Link from "next/link";
 import { refreshAccount, useLatestAccount } from "@/shared/lib/account";
 import { QUIZ_RECORDS_DELETED_EVENT } from "@/shared/ui/SiteFooter";
 import type { LearningTopicRef } from "@/features/learning/lib/learningPaths";
 import {
-  ROADMAP_QUESTION_MAX_LENGTH, askRoadmap, enterRoadmapPanel, loadRoadmapConversation, resetRoadmapVisitor, setRoadmapDraft, setRoadmapOpen,
-  useRoadmapState, type RoadmapMessage, type RoadmapState,
+  ROADMAP_QUESTION_MAX_LENGTH, askRoadmap, enterRoadmapPanel, isTooLongQuestion, loadRoadmapConversation, noteRoadmapAccount,
+  retryRoadmapConversation, setRoadmapDraft, setRoadmapOpen, useRoadmapState, type RoadmapMessage, type RoadmapState,
 } from "@/features/learning/lib/roadmapConversation";
 import styles from "./RoadmapAgentPanel.module.css";
 
@@ -96,31 +96,55 @@ function ProgressLine({ progress, visitorChanged }: { progress: RoadmapProgressS
   );
 }
 
+/** 잠그며 잃은 초점을 입력 칸에 돌려준다 — 보낼 때 초점이 이 칸 안에 있었고 그 뒤 아무것도 누르지 않았을 때만.
+ *  돌려주는 함수는 보내기 직전에 부른다 */
+function useFocusReturn(formRef: RefObject<HTMLElement | null>, inputRef: RefObject<HTMLInputElement | null>, waiting: boolean): () => void {
+  const returnsFocus = useRef(false);
+  useEffect(() => {
+    if (!waiting) {
+      if (returnsFocus.current && document.activeElement === document.body) inputRef.current?.focus({ preventScroll: true });
+      returnsFocus.current = false;
+      return;
+    }
+    const forget = () => { returnsFocus.current = false; };
+    document.addEventListener("pointerdown", forget, true);
+    document.addEventListener("keydown", forget, true);
+    return () => {
+      document.removeEventListener("pointerdown", forget, true);
+      document.removeEventListener("keydown", forget, true);
+    };
+  }, [waiting, inputRef]);
+  return () => { returnsFocus.current = formRef.current?.contains(document.activeElement) ?? false; };
+}
+
 function QuestionForm({ state }: { state: RoadmapState }) {
   const inputId = useId();
+  const formRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const waiting = state.pendingQuestion !== null;
-  const wasWaiting = useRef(waiting);
-  useEffect(() => {
-    // 잠그며 초점을 잃었을 때만 입력 칸으로 돌려준다 — 그 사이 다른 곳으로 옮겼으면 두고 본다
-    if (wasWaiting.current && !waiting && document.activeElement === document.body) inputRef.current?.focus({ preventScroll: true });
-    wasWaiting.current = waiting;
-  }, [waiting]);
+  const tooLong = isTooLongQuestion(state.draft);
+  const rememberFocus = useFocusReturn(formRef, inputRef, waiting);
+  const send = (question: string) => {
+    rememberFocus();
+    void askRoadmap(question);
+  };
   return (
-    <>
+    <div ref={formRef} className={styles.asking}>
       <div className={styles.examples}>
         {EXAMPLE_QUESTIONS.map((question) => (
-          <button key={question} type="button" className={styles.button} disabled={waiting} onClick={() => void askRoadmap(question)}>{question}</button>
+          <button key={question} type="button" className={styles.button} disabled={waiting} onClick={() => send(question)}>{question}</button>
         ))}
       </div>
-      <form className={styles.form} onSubmit={(event) => { event.preventDefault(); void askRoadmap(state.draft); }}>
+      <form className={styles.form} onSubmit={(event) => { event.preventDefault(); send(state.draft); }}>
         <label htmlFor={inputId}>질문</label>
-        <input id={inputId} ref={inputRef} type="text" autoComplete="off" maxLength={ROADMAP_QUESTION_MAX_LENGTH} className={styles.input}
+        <input id={inputId} ref={inputRef} type="text" autoComplete="off" className={styles.input}
                placeholder="학습의 순서와 흐름을 물어보세요" value={state.draft} disabled={waiting}
+               aria-invalid={tooLong || undefined} aria-describedby={tooLong ? `${inputId}-too-long` : undefined}
                onChange={(event) => setRoadmapDraft(event.target.value)} />
-        <button type="submit" className={styles.button} disabled={waiting || state.draft.trim() === ""}>보내기</button>
+        <button type="submit" className={styles.button} disabled={waiting || tooLong || state.draft.trim() === ""}>보내기</button>
       </form>
-    </>
+      {tooLong && <p id={`${inputId}-too-long`} role="alert" className={styles.tooLong}>{`${ROADMAP_QUESTION_MAX_LENGTH}자를 넘어 보낼 수 없습니다. 줄여 주세요.`}</p>}
+    </div>
   );
 }
 
@@ -131,7 +155,7 @@ function SentToClaude() {
       <details className={styles.quiet}>
         <summary>Claude 에 보내는 것</summary>
         <p>
-          보내는 것: 이번 질문, 이 칸의 최근 대화, 학습 진행의 요약(경로마다 끝낸 수와 다음 주제, 끝낸 주제와 날짜, 틀린 문항의 번호와 수,
+          보내는 것: 이번 질문, 이 칸의 최근 대화, 학습 진행의 요약(경로마다 끝낸 수와 다음 주제, 지금 경로의 주제마다의 상태와 답한 수 · 맞은 수, 끝낸 주제와 날짜, 틀린 문항의 번호와 수,
           힌트를 쓴 수, 최근 14일의 날짜별 수, 오늘 복습할 수).
         </p>
         <p>따로 싣지 않는 것: 퀴즈에 쓴 답과 모델의 의견. 다만 질문에 직접 적은 글은 그대로 보냅니다.</p>
@@ -145,16 +169,17 @@ function SentToClaude() {
 function PanelBody({ state, progress, firstPath }: { state: RoadmapState } & RoadmapAgentPanelProps) {
   const recordProgress = state.conversation?.progress ?? "unavailable";
   const messages = shownMessages(state);
+  const notices = [state.notice, state.loadNotice].filter((notice) => notice !== null).join(" ");
   return (
     <>
       {recordProgress === "loaded" && <ProgressLine progress={progress} visitorChanged={state.visitorChanged} />}
       {recordProgress === "none" && <StartGuide firstPath={firstPath} />}
       {messages.length > 0 && <ConversationLog messages={messages} />}
-      <p role="status" className={styles.status}>{state.pendingQuestion !== null ? "Claude 가 답을 쓰는 중입니다" : state.notice}</p>
+      <p role="status" className={styles.status}>{state.pendingQuestion !== null ? "Claude 가 답을 쓰는 중입니다" : notices}</p>
       {recordProgress === "unavailable" && (
         <p className={styles.quiet}>
           학습 기록이나 대화를 읽지 못해 지금은 물을 수 없습니다.{" "}
-          <button type="button" className={styles.button} onClick={() => void loadRoadmapConversation()}>다시 불러오기</button>
+          <button type="button" className={styles.button} onClick={retryRoadmapConversation}>다시 불러오기</button>
         </p>
       )}
       {recordProgress === "loaded" && <><QuestionForm state={state} /><SentToClaude /></>}
@@ -172,14 +197,7 @@ export default function RoadmapAgentPanel({ progress, firstPath }: RoadmapAgentP
   const bodyId = useId();
   const shown = state.conversation !== null || state.loadFailed;
 
-  useEffect(() => {
-    const leave = enterRoadmapPanel();
-    window.addEventListener(QUIZ_RECORDS_DELETED_EVENT, resetRoadmapVisitor);
-    return () => {
-      window.removeEventListener(QUIZ_RECORDS_DELETED_EVENT, resetRoadmapVisitor);
-      leave();
-    };
-  }, []);
+  useEffect(() => enterRoadmapPanel(QUIZ_RECORDS_DELETED_EVENT), []);
 
   // 이 탭으로 돌아오면 다시 묻는다 — 다른 탭에서 로그인 · 로그아웃했거나 물었을 수 있다
   useEffect(() => {
@@ -193,14 +211,7 @@ export default function RoadmapAgentPanel({ progress, firstPath }: RoadmapAgentP
     return () => document.removeEventListener("visibilitychange", reloadWhenVisible);
   }, [shown]);
 
-  // 알려진 사람이 바뀌었을 때만 — 처음 알게 된 것과 확인하지 못한 것(null)은 바뀐 것이 아니다
-  const person = account ? (account.kind === "member" ? `member ${account.login}` : "anonymous") : null;
-  const knownPerson = useRef<string | null>(null);
-  useEffect(() => {
-    if (person === null) return;
-    if (knownPerson.current !== null && knownPerson.current !== person) resetRoadmapVisitor();
-    knownPerson.current = person;
-  }, [person]);
+  useEffect(() => noteRoadmapAccount(account), [account]);
 
   if (!shown) return null;
   return (

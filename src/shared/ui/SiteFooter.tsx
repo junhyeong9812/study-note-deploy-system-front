@@ -8,8 +8,10 @@ import styles from "./SiteFooter.module.css";
 /** 퀴즈 기록을 지웠을 때 window 에 내는 사건 — 같은 화면의 오늘 복습할 것이 듣고 사라진다 */
 export const QUIZ_RECORDS_DELETED_EVENT = "quiz-records-deleted";
 
+const CHAT_NAME = "문서 질문 대화";
+const ROADMAP_CHAT_NAME = "문서 질문 · 로드맵 대화";
 const STORED_CONTENT_NOTICE =
-  "이 브라우저의 퀴즈 기록(쓴 답 · 채점 · 모델의 의견), 읽음 표시와 문서 질문 대화를 서버에 저장합니다. " +
+  `이 브라우저의 퀴즈 기록(쓴 답 · 채점 · 모델의 의견), 읽음 표시와 ${CHAT_NAME}를 서버에 저장합니다. ` +
   "쓴 답과 질문은 답을 만드는 모델에 보내며, 로컬 모델이 꺼져 있을 때는 Claude 에 보낼 수 있습니다. 이 브라우저를 구분하는 값은 쿠키에 둡니다. ";
 const STORAGE_NOTICE = STORED_CONTENT_NOTICE +
   "퀴즈 기록과 읽음 표시는 마지막 방문부터 1년, 대화는 마지막 대화부터 7일이 지나면 지워지고, 그 전에 직접 지울 수 있습니다.";
@@ -80,11 +82,11 @@ const hasRecords = ({ quizAttempts, readingMarks, chatHistory }: RecordCounts) =
 
 /** 확인에 보일 글 — 지워질 것만 말한다(예 "퀴즈 기록 3개, 읽음 기록 2개와 문서 질문 대화 이력을 지웁니다.").
  *  로그인한 상태면 계정의 기록 전부가 지워지고 모든 기기에서 로그아웃됨을 먼저 말하고 수를 잇는다 */
-function confirmationText({ quizAttempts, readingMarks, chatHistory, account }: Deletion): string {
+function confirmationText({ quizAttempts, readingMarks, chatHistory, account }: Deletion, chatName: string): string {
   const parts = [
     quizAttempts > 0 ? `퀴즈 기록 ${quizAttempts}개` : null,
     readingMarks > 0 ? `읽음 기록 ${readingMarks}개` : null,
-    chatHistory ? "문서 질문 대화 이력" : null,
+    chatHistory ? `${chatName} 이력` : null,
   ].filter((part) => part !== null);
   if (account.kind === "member") {
     return "이 계정의 퀴즈 · 학습 기록(모든 기기)과 이 브라우저의 대화 이력을 지웁니다. 지우면 모든 기기에서 로그아웃됩니다. " +
@@ -134,6 +136,8 @@ export default function SiteFooter({ visitNotice = false }: { visitNotice?: bool
   const confirmationTextId = useId();
   const latestAccount = useLatestAccount();
   const roadmapOffered = useRoadmapState().conversation !== null;
+  // 로드맵의 대화도 함께 저장되고 지워진다 — 그 칸이 선 화면에서만 이름을 더한다
+  const chatName = roadmapOffered ? ROADMAP_CHAT_NAME : CHAT_NAME;
 
   const confirmationOpen = step.kind === "confirming" || step.kind === "deleting";
   useEffect(() => {
@@ -198,7 +202,7 @@ export default function SiteFooter({ visitNotice = false }: { visitNotice?: bool
 
   return (
     <footer className={styles.footer}>
-      <p className={styles.notice}>{storageNotice(latestAccount)}</p>
+      <p className={styles.notice}>{storageNotice(latestAccount).replace(CHAT_NAME, chatName)}</p>
       {roadmapOffered && <p className={styles.notice}>{ROADMAP_NOTICE}</p>}
       {visitNotice && <p className={styles.notice}>{VISIT_NOTICE}</p>}
       <button type="button" ref={deleteButtonRef} className={styles.button}
@@ -209,7 +213,7 @@ export default function SiteFooter({ visitNotice = false }: { visitNotice?: bool
         <div role="group" aria-label="내 기록 지우기 확인" aria-describedby={confirmationTextId}
              ref={confirmationRef} tabIndex={-1} className={styles.confirmation}>
           <p id={confirmationTextId}>
-            {confirmationText(step.deletion)} <strong>되돌릴 수 없습니다.</strong>
+            {confirmationText(step.deletion, chatName)} <strong>되돌릴 수 없습니다.</strong>
           </p>
           <div className={styles.actions}>
             {/* 지우는 동안 막는다 — 두 번 눌러도 지우는 요청은 하나 */}

@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { GET } from "./messages/route";
 import { POST } from "./questions/route";
 
-/* 로드맵에게 묻기의 중계 둘 — 공통 중계(`backendRelay.test.ts`)와 다른 것만: 기한이 backend 의 60초보다 길다 · 다른 사이트의 화면은 막는다 */
+/* 로드맵에게 묻기의 중계 둘 — 공통 중계(`backendRelay.test.ts`)와 다른 것만: 기한이 backend 의 55초보다 길다 · 다른 사이트의 화면은 막는다 */
 vi.mock("@/shared/lib/logger", () => ({ log: vi.fn() }));
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -17,12 +17,12 @@ const question = (headers: Record<string, string> = {}) => new NextRequest("http
 });
 
 describe("로드맵의 중계", () => {
-  it("질문은 backend 의 같은 경로로 가고 기한이 backend 의 60초보다 길다", async () => {
+  it("질문은 backend 의 같은 경로로 가고 기한이 backend 의 55초보다 길다", async () => {
     const backendFetch = stubBackend();
     const deadline = vi.spyOn(AbortSignal, "timeout");
     expect((await POST(question({ "sec-fetch-site": "same-origin" }))).status).toBe(200);
     expect(new URL(backendFetch.mock.calls[0][0]).pathname).toBe("/api/learning/roadmap/questions");
-    expect(deadline.mock.calls[0][0]).toBeGreaterThan(60_000);
+    expect(deadline.mock.calls[0][0]).toBeGreaterThan(55_000);
   });
 
   it.each(["cross-site", "same-site"])("%s 화면이 보낸 질문은 옮기지 않고 403", async (site) => {
