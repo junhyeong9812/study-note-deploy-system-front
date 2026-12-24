@@ -27,8 +27,8 @@
 .recommendations a { overflow-wrap: anywhere; }
 
 .status { font-size: var(--text-sm); font-weight: 600; }
-/* 빈 알림도 지우지 않는다(글이 들어올 때 읽어 주게) — 높이가 없으니 격자의 틈 하나만 거둔다 */
-.status:empty { margin-top: calc(-1 * var(--space-3)); }
+/* 빈 알림도 지우지 않는다(글이 들어올 때 읽어 주게) — 격자의 흐름에서만 빼서 틈이 둘이 되지 않게 한다 */
+.status:empty { position: absolute; }
 .asking { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
 .tooLong { font-size: var(--text-sm); font-weight: 600; }
 .examples { display: flex; flex-wrap: wrap; gap: var(--space-2); }
