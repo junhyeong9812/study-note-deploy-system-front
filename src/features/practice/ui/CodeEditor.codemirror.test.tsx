@@ -384,13 +384,13 @@ describe("편집기(실제 CodeMirror) — 문제의 언어에 맞춘 강조와 
   it("모르는 언어는 강조 없이 오류 없이 연다 — 글은 그대로 보이고 편집도 된다", async () => {
     const consoleError = vi.spyOn(console, "error");
     const onChange = vi.fn();
-    const { container } = renderEditor({ label: "main.rs", value: "fn main() {}\n", readOnly: false, onChange, language: "rust" });
+    const { container } = renderEditor({ label: "main.cob", value: "STOP RUN.\n", readOnly: false, onChange, language: "cobol" });
     const editorView = await editorViewOf(container);
     expect(languageNameOf(editorView)).toBeNull();
-    expect(screen.getByRole("textbox", { name: "main.rs" })).toHaveTextContent("fn main() {}");
+    expect(screen.getByRole("textbox", { name: "main.cob" })).toHaveTextContent("STOP RUN.");
     expect(screen.queryByRole("alert")).toBeNull();
     typeAtEnd(editorView, "// 끝\n");
-    expect(onChange).toHaveBeenLastCalledWith("fn main() {}\n// 끝\n");
+    expect(onChange).toHaveBeenLastCalledWith("STOP RUN.\n// 끝\n");
     expect(consoleError).not.toHaveBeenCalled();
     consoleError.mockRestore();
   });
@@ -698,8 +698,91 @@ describe("편집기(실제 CodeMirror) — Go 문제는 Go 문법으로 칠한�
   });
 });
 
-describe("편집기(실제 CodeMirror) — 언어가 바뀌면 강조와 들여쓰기도 바뀐다(Java · Kotlin · Go 포함)", () => {
-  it("python → java → typescript → kotlin → go → javascript", async () => {
+// =====================================================================================================
+// Rust 문제(TESTING-practice.md 8절 "편집기" — 언어)
+// rust → Rust 문법(`@codemirror/legacy-modes/mode/rust` 의 `rust` 를 `StreamLanguage.define` 으로 — 언어 이름 `rust`) · 네 칸.
+// 수명(`'a`) · 문자(`'"'` · `'\''`) · 여러 줄 날 문자열 뒤로 글자열의 색이 번지지 않는다 · 범위 `1..10` 의 점은 수의 색이 아니다.
+// =====================================================================================================
+const RUST_TEXT = [
+  "use std::collections::HashMap;",                    // 1
+  "",                                                  // 2
+  "impl<'a> Reader<'a> {",                             // 3
+  "    pub fn peek(&'a self, slot: usize) -> usize {", // 4
+  "        for index in 1..10 { // 훑기",               // 5
+  "            let label = \"none\";",                 // 6
+  "            let limit = 50_000.5;",                 // 7
+  "        }",                                         // 8
+  "    }",                                             // 9
+  "}",                                                 // 10
+  "",
+].join("\n");
+
+describe("편집기(실제 CodeMirror) — Rust 문제는 Rust 문법으로 칠한다", () => {
+  it("rust 는 Rust 문법(언어 이름 rust) · 네 칸 — use · impl · pub · fn · for · in · let 이 keyword 의 색, 글자열 · 주석 · 수도", async () => {
+    const consoleError = vi.spyOn(console, "error");
+    const onChange = vi.fn();
+    const { container } = renderEditor({ label: "src/cache.rs", value: RUST_TEXT, readOnly: false, onChange, language: "rust" });
+    const editorView = await editorViewOf(container);
+    expect(languageNameOf(editorView), "rust 문제의 편집기가 Rust 문법으로 열리지 않았다").toBe("rust");
+    expect(indentOf(editorView), "rust 의 들여쓰기는 네 칸").toBe("    ");
+    await expectLineHighlights(container, editorView, 1, tags.keyword, "keyword", ["use"]);
+    // 수명 'a 가 문자를 열지 않는다 — 그 줄에 글자열의 색이 없다
+    await expectLineHighlights(container, editorView, 3, tags.keyword, "keyword", ["impl"]);
+    await expectLineHighlights(container, editorView, 3, tags.string, "string", []);
+    await expectLineHighlights(container, editorView, 4, tags.keyword, "keyword", ["pub", "fn", "self"]);
+    await expectLineHighlights(container, editorView, 4, tags.string, "string", []);
+    await expectLineHighlights(container, editorView, 5, tags.keyword, "keyword", ["for", "in"]);
+    await expectLineHighlights(container, editorView, 5, tags.number, "number", ["1", "10"]);
+    await expectLineHighlights(container, editorView, 5, tags.comment, "comment", ["// 훑기"]);
+    await expectLineHighlights(container, editorView, 6, tags.string, "string", ["\"none\""]);
+    await expectLineHighlights(container, editorView, 7, tags.number, "number", ["50_000.5"]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    typeAtEnd(editorView, "const TAIL: usize = 1;\n");
+    expect(onChange).toHaveBeenLastCalledWith(`${RUST_TEXT}const TAIL: usize = 1;\n`);
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
+
+  it("글자열이 번지지 않는다 — 따옴표가 든 문자 · 여러 줄 날 문자열 다음의 코드가 제 색", async () => {
+    const stringText = [
+      "let quote = '\"';",             // 1
+      "let first = 1; // 첫째 뒤",      // 2
+      "let tick = '\\'';",             // 3
+      "let second = 2; // 둘째 뒤",     // 4
+      "let raw = r#\"{\"a\": 1}",      // 5 — 여러 줄 날 문자열
+      "  let inside \"quoted\"",       // 6 — 안쪽
+      "\"#;",                          // 7
+      "let third = 3; // 셋째 뒤",      // 8
+      "",
+    ].join("\n");
+    const { container } = renderEditor({ label: "src/strings.rs", value: stringText, readOnly: false, onChange: () => {}, language: "rust" });
+    const editorView = await editorViewOf(container);
+    await expectLineHighlights(container, editorView, 1, tags.string, "string", ["'\"'"]);
+    await expectLineHighlights(container, editorView, 3, tags.string, "string", ["'\\''"]);
+    await expectLineHighlights(container, editorView, 6, tags.keyword, "keyword", []);
+    for (const [lineNumber, number, comment] of [[2, "1", "// 첫째 뒤"], [4, "2", "// 둘째 뒤"], [8, "3", "// 셋째 뒤"]] as const) {
+      await expectLineHighlights(container, editorView, lineNumber, tags.string, "string", []);
+      await expectLineHighlights(container, editorView, lineNumber, tags.keyword, "keyword", ["let"]);
+      await expectLineHighlights(container, editorView, lineNumber, tags.number, "number", [number]);
+      await expectLineHighlights(container, editorView, lineNumber, tags.comment, "comment", [comment]);
+    }
+  });
+
+  it("Enter 의 들여쓰기는 네 칸 단위 — { 뒤 네 칸 · 안쪽의 { 뒤 여덟 칸", async () => {
+    const { container } = renderEditor({ label: "src/lib.rs", value: "fn main() {", readOnly: false, onChange: () => {}, language: "rust" });
+    const editorView = await editorViewOf(container);
+    editorView.dispatch({ selection: { anchor: editorView.state.doc.length } });
+    insertNewlineAndIndent(editorView);
+    expect(textOf(editorView), "{ 뒤 Enter 의 들여쓰기가 네 칸이 아니다").toBe("fn main() {\n    ");
+
+    editorView.dispatch({ changes: { from: editorView.state.doc.length, insert: "if ready {" }, selection: { anchor: editorView.state.doc.length + "if ready {".length } });
+    insertNewlineAndIndent(editorView);
+    expect(textOf(editorView), "안쪽의 { 뒤 Enter 의 들여쓰기가 여덟 칸이 아니다").toBe("fn main() {\n    if ready {\n        ");
+  });
+});
+
+describe("편집기(실제 CodeMirror) — 언어가 바뀌면 강조와 들여쓰기도 바뀐다(Java · Kotlin · Go · Rust 포함)", () => {
+  it("python → java → typescript → kotlin → go → rust → javascript", async () => {
     const { container, rerender } = renderEditor({ label: "solution.py", value: PYTHON_TEXT, readOnly: false, onChange: () => {}, language: "python" });
     const editorView = await editorViewOf(container);
     expect(languageNameOf(editorView)).toBe("python");
@@ -723,9 +806,14 @@ describe("편집기(실제 CodeMirror) — 언어가 바뀌면 강조와 들여�
     expect(indentOf(editorView), "go 로 옮겼는데 들여쓰기가 탭이 아니다").toBe("\t");
     await expectLineHighlights(container, editorView, 1, tags.keyword, "keyword", ["package"]);
 
+    rerender({ label: "src/cache.rs", value: RUST_TEXT, language: "rust" });
+    expect(languageNameOf(editorView), "go 에서 rust 문제로 옮겼는데 Rust 문법이 아니다").toBe("rust");
+    expect(indentOf(editorView), "go 의 탭 들여쓰기가 rust 로 샜다").toBe("    ");
+    await expectLineHighlights(container, editorView, 1, tags.keyword, "keyword", ["use"]);
+
     rerender({ label: "solution.mjs", value: JAVASCRIPT_TEXT, language: "javascript" });
-    expect(languageNameOf(editorView), "go 에서 javascript 문제로 옮겼는데 JS 문법이 아니다").toBe("javascript");
-    expect(indentOf(editorView), "go 의 탭 들여쓰기가 javascript 로 샜다").toBe("  ");
+    expect(languageNameOf(editorView), "rust 에서 javascript 문제로 옮겼는데 JS 문법이 아니다").toBe("javascript");
+    expect(indentOf(editorView), "rust 의 네 칸 들여쓰기가 javascript 로 샜다").toBe("  ");
   });
 
   it("파일 이름이 같아도 언어만 바뀌면 강조가 바뀐다 — javascript → java → kotlin", async () => {
