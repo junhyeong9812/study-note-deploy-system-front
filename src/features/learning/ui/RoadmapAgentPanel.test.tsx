@@ -76,7 +76,7 @@ describe("묻기", () => {
   it("학습 기록이 없으면 시작 안내만 있고 질문을 보낼 곳이 없다", async () => {
     replies[MESSAGES] = () => conversation([], "none");
     const panel = await openPanel();
-    expect(within(panel).getByRole("link", { name: "처음부터 시작: architecture" })).toHaveAttribute("href", "/learn/cs/architecture");
+    expect(within(panel).getByRole("link", { name: "첫 경로 보기: architecture" })).toHaveAttribute("href", "/learn/cs/architecture");
     expect(within(panel).getAllByRole("listitem")).toHaveLength(3);
     expect(within(panel).queryByRole("textbox")).toBeNull();
     expect(within(panel).getAllByRole("button")).toHaveLength(1);   // 접기뿐

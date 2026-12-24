@@ -71,7 +71,7 @@ function ConversationLog({ messages }: { messages: ShownMessage[] }) {
 function StartGuide({ firstPath }: { firstPath: { id: string; name: string } | null }) {
   return (
     <>
-      {firstPath && <p><Link href={`/learn/${firstPath.id}`}>{`처음부터 시작: ${firstPath.name}`}</Link></p>}
+      {firstPath && <p><Link href={`/learn/${firstPath.id}`}>{`첫 경로 보기: ${firstPath.name}`}</Link></p>}
       <ol className={styles.steps}>
         <li>글을 읽기 전에 답을 예측해 적고, 읽은 글과 맞춰 봅니다.</li>
         <li>글을 덮고 퀴즈에 답합니다. 끝낸 주제가 진행에 쌓입니다.</li>
