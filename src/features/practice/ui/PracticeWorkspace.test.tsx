@@ -2094,9 +2094,34 @@ describe("채점 결과 — Go 의 테스트 이름도 처음 :: 앞으로 묶�
   });
 });
 
+describe("채점 결과 — Rust 의 테스트 이름도 처음 :: 앞으로 묶는다", () => {
+  /** 러너 README 의 꼴: `<테스트 파일 이름>::<모듈>::<함수>` */
+  const RUST_TESTS: TestResult[] = [
+    { name: "cache::evicts_the_oldest", outcome: "failed", message: "src/cache.rs:40:9: not yet implemented", duration_seconds: 0.01 },
+    { name: "list::empty", outcome: "passed", message: null, duration_seconds: 0.01 },
+    { name: "cache::eviction::capacity_one", outcome: "passed", message: null, duration_seconds: 0.01 },
+  ];
+
+  it("묶음의 제목은 테스트 파일(cache · list) · 줄의 글에 모듈과 함수가 그대로 보인다", async () => {
+    const { user } = renderOwner({ submit: [ok(verdictResult("failed", { tests: RUST_TESTS }))] }, problemInLanguage("rust"));
+    await user.click(await ownerReady());
+    const resultRegion = await findRegion("채점 결과");
+    const headings = within(resultRegion).queryAllByRole("heading", { level: 3 });
+    expect(headings.map((heading) => heading.textContent)).toEqual(["cache — 통과 1 / 2", "list — 통과 1 / 1"]);
+    const cacheItems = within(within(resultRegion).getByRole("list", { name: "cache" })).getAllByRole("listitem");
+    expect(cacheItems.map((item) => item.textContent)).toEqual([
+      expect.stringContaining("cache::evicts_the_oldest"),
+      expect.stringContaining("cache::eviction::capacity_one"),
+    ]);
+    expect(cacheItems[0]).toHaveTextContent("src/cache.rs:40:9: not yet implemented");
+    expect(within(resultRegion).queryByRole("list", { name: "테스트마다" })).toBeNull();
+  });
+});
+
 describe("새 파일의 물음 — 문제의 언어에 맞는 경로를 예로 든다", () => {
   /** java · kotlin 의 예는 러너의 JVM 거절 규칙(확장자를 뗀 이름이 `Test` 로 시작하거나 `Test` · `Tests` 로 끝나는 `.java` · `.kt`)에,
-   *  go 의 예는 러너의 Go 거절 규칙(`*_test.go` · `go.work` · 폴더 `vendor` 등)에 걸리지 않는 이름 · rust 는 아직 규칙이 없는 언어 */
+   *  go 의 예는 러너의 Go 거절 규칙(`*_test.go` · `go.work` · 폴더 `vendor` 등)에,
+   *  rust 의 예는 러너의 Rust 거절 규칙(폴더 `tests` · 루트의 `build.rs` · `Cargo.toml` 등)에 걸리지 않는 이름 · cobol 은 모르는 언어 */
   const NEW_FILE_EXAMPLES = [
     ["python", "pkg/helper.py"],
     ["javascript", "lib/helper.mjs"],
@@ -2104,11 +2129,12 @@ describe("새 파일의 물음 — 문제의 언어에 맞는 경로를 예로 �
     ["java", "lru/Helper.java"],
     ["kotlin", "lru/Helper.kt"],
     ["go", "helper.go"],
-    ["rust", "lib/helper"],
+    ["rust", "src/helper.rs"],
+    ["cobol", "lib/helper"],
   ] as const;
 
   const problemOf = (language: string) =>
-    language === "javascript" || language === "typescript" || language === "java" || language === "kotlin" || language === "go"
+    language === "javascript" || language === "typescript" || language === "java" || language === "kotlin" || language === "go" || language === "rust"
       ? problemInLanguage(language) : problemData({ language });
 
   it.each(NEW_FILE_EXAMPLES)("%s 문제의 새 파일 물음은 '새 파일의 경로(예: %s)'", async (language, example) => {
@@ -2126,6 +2152,7 @@ describe("새 파일의 물음 — 문제의 언어에 맞는 경로를 예로 �
     ["java", "lru/LruCache.java"],
     ["kotlin", "lru/LruCache.kt"],
     ["go", "cache.go"],
+    ["rust", "src/cache.rs"],
   ] as const)("%s 문제의 편집기는 그 언어로 연다(CodeEditor 의 language)", async (language, file) => {
     renderOwner({}, problemInLanguage(language));
     await ownerReady();

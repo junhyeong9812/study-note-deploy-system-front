@@ -60,6 +60,18 @@ export const LANGUAGE_FILES = {
       { path: "go.mod", content: "module lru\n\ngo 1.27\n" },
     ],
   },
+  /** 러너의 Rust 규칙에 맞는 이름: 통합 테스트는 `tests/<이름>.rs`, `Cargo.toml` · `Cargo.lock` 은 테스트 쪽에, 풀이는 `src/` 아래 */
+  rust: {
+    starter: [
+      { path: "src/cache.rs", content: "pub fn capacity() -> usize {\n    todo!() // 시작 코드\n}\n" },
+      { path: "src/lib.rs", content: "mod cache;\npub use cache::capacity;\n" },
+    ],
+    tests: [
+      { path: "Cargo.lock", content: "version = 4\n\n[[package]]\nname = \"lru\"\nversion = \"0.0.0\"\n" },
+      { path: "Cargo.toml", content: "[package]\nname = \"lru\"\nversion = \"0.0.0\"\nedition = \"2024\"\nbuild = false\n" },
+      { path: "tests/cache.rs", content: "use lru::capacity;\n\n#[test]\nfn capacity_is_three() {\n    assert_eq!(capacity(), 3); // 테스트 표지\n}\n" },
+    ],
+  },
 } satisfies Record<string, { starter: PracticeFile[]; tests: PracticeFile[] }>;
 
 /** 그 언어의 문제 — 시작 코드 · 테스트도 그 언어의 것(`owner` 가 거짓이면 tests 칸이 없다) */
