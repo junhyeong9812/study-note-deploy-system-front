@@ -11,15 +11,19 @@
 | `src/features/practice/lib/fileBundle.ts` | `BUNDLE_LIMITS` · `BundleRejection` · `BundleChange` · `pathProblem` · `createFile` · `writeFile` · `renamePath` · `deletePath` · `bundleRejectionText` |
 | `src/features/practice/lib/draftStorage.ts` | `DRAFT_KEY_PREFIX` · `DRAFT_VERSION` · `StoredDraft` · `DraftNotice` · `DraftOpening` · `draftKeyOf` · `openDraft` · `saveDraft` · `clearDraft` |
 | `src/features/practice/lib/submissionFlow.ts` | `NotJudgedReason` · `SubmissionReading` · `SubmissionNotice` · `SubmissionState` · `SubmissionEffect` · `SubmissionEvent` · `SubmissionStep` · `startSubmission` · `readSubmissionResponse` · `submissionTransition` · `runSubmissionEffect` · `notJudgedText` |
+| `src/features/practice/lib/practiceEnvelope.ts` | `successDataOf` · `errorCodeOf` — 응답의 봉투를 읽는다 |
+| `src/features/practice/lib/practiceReview.ts` | `PracticeReview` · `ReviewLocation` · `readReview` · `readReviewLookup` · `readReviewReply` · `REVIEW_DISCONNECTED_NOTICE` |
 | `src/features/practice/lib/practicePaths.ts` | `practiceHrefOf` · `topicPathOf` |
 | `src/features/practice/ui/CodeEditor.tsx` | `default CodeEditor` · `CodeEditorProps { label; value; onChange; readOnly; language }` |
 | `src/features/practice/ui/loadCodeMirror.ts` | `loadCodeMirror(): Promise<…>` — CodeMirror 를 동적 import 하는 한 곳(돌려주는 꼴은 구현이 정한다) |
 | `src/features/practice/ui/PracticeList.tsx` | `default PracticeList` · `PracticeListProps { topic }` |
 | `src/features/practice/ui/PracticeWorkspace.tsx` | `default PracticeWorkspace` · `PracticeWorkspaceProps { problemPath }` |
+| `src/features/practice/ui/SubmissionReview.tsx` | `default SubmissionReview` — 제출 하나에 대한 Claude 의 의견(8절) |
 | `src/app/practice/[...path]/page.tsx` | `default PracticePage({ params: Promise<{ path: string[] }> })` — 조각마다 `decodeURIComponent` 하고 `/` 로 이어 `<PracticeWorkspace problemPath>` |
 | `src/app/api/practice/{problems,problem,solution}/route.ts` | `GET` |
 | `src/app/api/practice/submissions/route.ts` | `GET`(공통 중계) · `POST`(제출) |
 | `src/app/api/practice/submissions/[id]/route.ts` | `GET(request, { params: Promise<{ id }> })` |
+| `src/app/api/practice/submissions/[id]/review/route.ts` | `GET` · `POST` — 둘째 인자는 위와 같다 |
 | `src/features/quiz/ui/CsTopicView.tsx` | props 에 `practice?: ReactNode` 하나를 더한다(퀴즈 영역 뒤 · 질문 칸 앞에 그대로 그린다 — 영역은 `PracticeList` 가 스스로 만든다). 선택 칸이라 기존 테스트의 그리기는 그대로다 |
 | `src/app/wiki/[...slug]/page.tsx` | cs 주제에서 `practice={<PracticeList topic={quizTopic} />}` |
 
@@ -30,6 +34,7 @@
 - 읽기(problems · problem · solution · submissions GET)는 `relayToBackend(request, "/api/practice/<길>")` — 질의를 글자 그대로 붙인다.
 - 한 건: 번호가 `^[0-9A-Za-z-]{1,64}$` 가 아니면 backend 를 부르지 않고 `relayRejection(422, "invalid_submission_id")`. 맞으면 `/api/practice/submissions/<번호>` 로 공통 중계.
 - 제출(POST): 몸 **4MiB(4,194,304바이트)** · 기한 **100초**. 넘는 몸은 backend 를 부르지 않고 413 `request_body_too_large`(Content-Length 로도, 밝히지 않은 몸은 읽은 바이트로도). 나머지(쿠키와 content-type 만 · `X-Request-Id` · `X-Caller-Service: front` · `cache-control: private, no-store` · 상태와 몸 그대로 · 닿지 못하면 503 `backend_unreachable`)는 공통 중계와 같다. 공통 중계에 상한 · 기한을 고르는 선택 인자를 더해 쓰는 것이 가장 작다(테스트는 라우트로만 본다).
+- 의견(`submissions/<번호>/review`): 번호의 꼴은 한 건과 같다. `GET` 은 공통 중계(10초), `POST` 는 기한 **70초**(backend 가 Claude 를 기다리는 55초보다 길게)이고 `sec-fetch-site` 가 `cross-site` · `same-site` 면 backend 를 부르지 않고 403 `cross_site_request`.
 - 기한의 테스트는 가짜 타이머로 보고, `AbortSignal.timeout` 도 가짜 시계 위에서 돌게 갈아 끼운다 — `AbortSignal.timeout` 이든 `setTimeout` + `AbortController` 든 된다.
 - 추적의 ID · 호출자 머리글의 경로 목록(`requestIdRoutes.test.ts` · `callerServiceRoutes.test.ts`)에 problem(GET) · submissions(POST) 두 줄을 더했다.
 
@@ -40,6 +45,7 @@
 | `loadProblems(topic)` | `GET /api/practice/problems?topic=<encodeURIComponent>` |
 | `loadProblem(path)` · `loadSolution(path)` · `loadSubmissions(path)` | `GET /api/practice/{problem,solution,submissions}?path=<encodeURIComponent>` |
 | `loadSubmission(id)` | `GET /api/practice/submissions/<encodeURIComponent(id)>` |
+| `loadReview(id)` · `requestReview(id)` | `GET` · `POST`(몸 없음) `/api/practice/submissions/<encodeURIComponent(id)>/review` |
 | `submit(body)` | `POST /api/practice/submissions` · `content-type: application/json` · 몸 `JSON.stringify(body)` |
 | `checkOwner()` | `GET /api/owner` — 200 · `success: true` · `data.owner === true` 일 때만 true. 그 밖(거절 · 깨진 몸 · fetch 의 거절)은 false, 던지지 않는다 |
 
@@ -138,7 +144,7 @@
 **작업 화면 — `PracticeWorkspace`**
 
 - 부르는 것: 처음에 `/api/owner` 와 `problem?path=` · 주인으로 확인되면 `submissions?path=`(기록) · 판정이 날 때마다 기록을 다시 · **판정을 모르는 채로 끝나면(`runner_timeout` · `network_error` · `unreadable_response` — 글이 "제출 기록에서 확인해 주세요"인 것) 기록을 한 번 다시**(제출이 닿아 기록됐을 수 있다). 확실히 채점되지 않은 거절(`runner_busy` · `runner_limit_reached` · `runner_unavailable` · `problem_broken` · `invalid_submission` · `language_not_supported` · `backend_unreachable` · `submit_failed`)에서는 다시 부르지 않는다. **기록 요청이 겹치면 마지막에 보낸 요청의 답만 그린다**(먼저 보낸 요청의 옛 목록이 뒤늦게 와도 새 목록을 덮지 않는다). **권한이 거둬진 뒤**(`owner_only` 를 어느 길에서 받은 뒤)에는 이미 보낸 제출의 답이 와도 기록을 다시 부르지 않는다.
-- **`owner_only` 는 어느 주인의 길에서 와도**(제출 · 기록 목록 · 지난 제출 한 건 · 모범 답안) 방문자의 화면으로 돌아가고 "주인으로 확인되지 않아 읽기 전용으로 바꿨습니다." 를 `alert` 로. 돌아갈 때 주인 전용의 영역 **넷 — `모범 답안` · `지난 제출` · `제출 기록` · `채점 결과` — 을 함께 거둔다**(테스트 파일 · 편집 단추도 사라진다). 쓰던 파일의 글은 그 브라우저의 것이라 읽기 전용으로 남는다.
+- **`owner_only` 는 어느 주인의 길에서 와도**(제출 · 기록 목록 · 지난 제출 한 건 · 모범 답안 · 의견) 방문자의 화면으로 돌아가고 "주인으로 확인되지 않아 읽기 전용으로 바꿨습니다." 를 `alert` 로. 돌아갈 때 주인 전용의 영역 **넷 — `모범 답안` · `지난 제출` · `제출 기록` · `채점 결과` — 을 함께 거둔다**(의견의 칸 · 테스트 파일 · 편집 단추도 사라진다). 쓰던 파일의 글은 그 브라우저의 것이라 읽기 전용으로 남는다.
 - 기록 목록 · 지난 제출 한 건도 꼴을 다 갖춘 것만 그린다 — 목록은 항목마다 `SubmissionSummary` 의 칸(`status` 판정 · `passed_count` · `total_count` · `duration_ms` 수 · `submission_id` · `submitted_at` 글자)이 아니면 "제출 기록을 불러오지 못했습니다." · 한 건은 6절의 결과 칸 + `files` 가 `{ path, content }` 글자의 배열이 아니면 "지난 제출을 불러오지 못했습니다 — 잠시 뒤 다시 시도해 주세요."(`alert`).
 - 늦춘 저장(250ms)은 **화면을 떠날 때(언마운트) · 제출할 때 · 문제 경로(prop)가 바뀔 때 마저 한다** — 바뀐 뒤 앞 문제의 글은 앞 문제의 열쇠에만, 새 문제의 열쇠는 건드리지 않는다. 앞 문제에서 보낸 제출의 늦은 답은 새 문제의 화면에 그리지 않는다.
 - 링크 `주제로 돌아가기`(`/wiki/<topicPathOf(문제 경로)>`) · 제목 `h1` = `title` · `region "문제"` = `problem_md` 를 지금의 `Markdown` 으로.
@@ -160,6 +166,12 @@
   - 왼쪽 = **지금 쓰던 묶음**(편집기의 파일 — 테스트 파일 · 지난 제출이 아니다) · 오른쪽 = 받은 모범 답안. 두 쪽의 **파일 경로**를 합친 목록(같은 경로는 한 줄 · 폴더 줄은 없다)을 파일 트리와 같은 차례(경로 글자의 `<` 비교 — 대문자가 소문자 앞)로, 경로마다 단추 하나(이름 `<경로> — <표시>` — 7절). 표시: 왼쪽에만 `내 것에만` · 오른쪽에만 `모범 답안에만` · 둘 다 있고 내용이 글자 그대로 같으면 `같음`(끝 줄바꿈 하나라도 다르면 `다름`).
   - 경로를 고르면 그 경로의 두 내용을 `region "내 파일"` · `region "모범 답안 파일"` 에 글자로 나란히 — 없는 쪽은 `없음`. **처음에는 첫 경로를 고른다.**
   - 읽기 전용: 편집할 곳이 없다 · 켜고 고르는 것이 쓰던 묶음 · 임시 저장 · 편집기에 연 파일을 바꾸지 않는다. 편집기에서 묶음을 고치면(타이핑 · 새 파일 · 지우기 · 이름 바꾸기) 왼쪽과 표시가 따라 바뀐다. 줄 단위 diff 는 없다.
+- **`region "Claude 의 의견"`**(주인): 방금의 채점 결과 아래와 지난 제출의 결과 아래에 따로 선다. 판정의 제목 · 색은 바꾸지 않는다.
+  - 서는 때: 제출의 화면이 서면 `GET …/review` 로 저장된 의견을 묻는다(Claude 를 부르지 않는다). 저장된 의견이 있거나 `available: true` 일 때만 칸이 선다. `available: false` 면 단추만 없다. 성공 봉투가 아니거나 닿지 못하면 칸도 알림도 없다(의견이 없던 때의 화면). `rejected` 와 기록되지 않은 제출은 묻지도 않는다. 지난 제출로 연 것이 방금 채점한 그 제출이면 칸은 채점 결과 아래의 하나뿐이다.
+  - 단추 `의견 받기` 를 누를 때만 `POST` — 답이 올 때까지 또 눌러도 한 번만 나간다(`aria-disabled` · 초점을 잃지 않는다). 기다리는 글과 받지 못한 까닭은 `role="status"`, 까닭의 글은 `practiceReview.ts` 의 표. 받지 못하면 단추가 남는다. 받으면 단추가 사라지고, 단추에 있던 초점은 칸의 제목으로 간다. `saved: false` 면 저장하지 못했다고 알린다.
+  - 떨어진 제출: `막힌 곳 <차례> — <파일> <줄>줄`(없으면 `위치 없음`) · 인용 · 볼 곳은 바로 보이고, `까닭 보기` · `방향 보기` 는 저마다 누를 때만 펼친다(`aria-expanded` — 접힌 글은 문서에 없다). 통과한 제출: `살펴볼 곳 …` 이고 세 단계를 모두 펴서 보인다.
+  - 꼴이 틀린 항목은 빼고 수를 말한다. 위치만 틀리면 위치 없는 의견으로 보인다. 보일 글이 하나도 없으면 의견이 아니다. backend 가 뺀 수(`dropped`)도 말한다.
+  - 다른 제출 · 다른 문제로 옮기면 그 뒤에 온 답은 버린다(제출마다 새 칸). 서버는 끝까지 받아 저장하므로 그 제출을 다시 열면 보인다. `owner_only` 면 다른 주인 전용의 영역과 함께 사라진다.
 - 방문자: 편집기 읽기 전용 · `새 파일` · `이름 바꾸기` · `지우기` · `시작 코드로 되돌리기` · `제출` · `모범 답안 보기` · `제출 기록` · `테스트 파일` 이 없다.
 - 러너의 메시지 · 출력 · 테스트 이름 · 까닭 · 모범 답안 · 지난 제출의 파일은 React 의 글자로만(`dangerouslySetInnerHTML` · 마크다운 렌더러에 넣지 않는다). 문제 글만 마크다운.
 
