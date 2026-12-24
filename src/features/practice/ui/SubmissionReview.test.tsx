@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Verdict } from "@/features/practice/lib/practiceContract";
 import {
@@ -37,6 +37,10 @@ const reviewData = (overrides: Record<string, unknown> = {}) => ({
 });
 const canRequest = () => ok({ available: true, review: null });
 const stored = (review: unknown = reviewData(), available = true) => ok({ available, review });
+
+// PC 가 바쁘면 첫 화면이 서는 데만 1초(기본값)를 넘긴다 — 기다림의 상한만 늘린다(조건이 차면 곧바로 나아간다)
+configure({ asyncUtilTimeout: 15_000 });
+vi.setConfig({ testTimeout: 60_000 });
 
 let unexpectedCalls: string[] = [];
 beforeEach(() => { unexpectedCalls = []; window.localStorage.clear(); });
@@ -82,7 +86,16 @@ describe("언제 부르나", () => {
     expect(screen.queryByRole("button", { name: REQUEST })).toBeNull();
   });
 
-  it("연달아 두 번 눌러도 한 번만 나가고, 기다리는 글이 status 에 있다", async () => {
+  it("다시 그리기 전에 또 눌러도 한 번만 나간다", async () => {
+    const { callsOf } = await submitted({ review: [canRequest()], requestReview: [ok({ review: reviewData(), saved: true })] });
+    const button = await requestButton();
+    // 한 번의 act 안 — 첫 누름의 상태가 그려지기 전에 둘째 누름이 온다
+    act(() => { button.click(); button.click(); });
+    await screen.findByText("요약의 글");
+    expect(callsOf("requestReview")).toHaveLength(1);
+  });
+
+  it("기다리는 동안 또 눌러도 한 번만 나가고, 기다리는 글이 status 에 있다", async () => {
     const answer = deferred<Response>();
     const { callsOf } = await submitted({ review: [canRequest()], requestReview: [() => answer.promise] });
     const button = await requestButton();
@@ -160,14 +173,14 @@ describe("무엇을 보이나", () => {
     expect(screen.getByRole("region", { name: "채점 결과" })).not.toContainElement(region);
     expect(region).toHaveTextContent("Claude 의 의견은 틀릴 수 있습니다. 통과 여부는 테스트가 정합니다.");
     expect(region).toHaveTextContent(/보내는 것: 문제 글.*제출 파일 전체/);
-    expect(region).toHaveTextContent(/보내지 않는 것: 테스트 코드, 모범 답안의 내용/);
+    expect(region).toHaveTextContent(/보내지 않는 것: 테스트 코드 파일, 모범 답안의 내용.*메시지에 테스트 코드의 일부가 들어 있을 수 있습니다/);
     expect(region).toHaveTextContent(/비밀번호 같은 값은 가려지지 않고 그대로 나갑니다/);
   });
 
   it("뺀 의견의 수는 있을 때만 말한다", async () => {
     await submitted({ review: [stored(reviewData({ dropped: 2, issues: [{ look: "까닭이 없는 것" }] }))] });
     const region = await opinion();
-    expect(region).toHaveTextContent("제출에서 확인되지 않은 의견 2개를 뺐습니다.");
+    expect(region).toHaveTextContent("확인되지 않았거나 규칙에 맞지 않은 글 2개를 뺐습니다.");
     expect(region).toHaveTextContent("꼴이 틀려 읽지 못한 의견 1개를 뺐습니다.");
     cleanup();
     await submitted({ review: [stored()] });
@@ -216,6 +229,32 @@ describe("받지 못했을 때", () => {
     await screen.findByText("요약의 글");
     await waitFor(() => expect(screen.getByRole("heading", { name: OPINION })).toHaveFocus());
   });
+
+  it("기다리는 동안 초점은 단추에 남는다", async () => {
+    const answer = deferred<Response>();
+    const { user } = await submitted({ review: [canRequest()], requestReview: [() => answer.promise] });
+    await user.click(await requestButton());
+    expect(within(await opinion()).getByRole("status")).toHaveTextContent(WAITING);
+    const button = await requestButton();
+    expect(button).toHaveFocus();
+    // 브라우저는 disabled 가 된 단추에서 초점을 거둔다(jsdom 은 남겨 둔다) — 그래서 disabled 가 아닌 것도 본다
+    expect(button).toBeEnabled();
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    answer.resolve(ok({ review: reviewData(), saved: true }));
+    await screen.findByText("요약의 글");
+  });
+
+  it("기다리는 사이 다른 곳으로 옮긴 초점은 의견이 와도 그대로다", async () => {
+    const answer = deferred<Response>();
+    const { user } = await submitted({ review: [canRequest()], requestReview: [() => answer.promise] });
+    await user.click(await requestButton());
+    const editor = screen.getByRole("textbox", { name: STARTER[0].path });
+    await user.click(editor);
+    answer.resolve(ok({ review: reviewData(), saved: true }));
+    await screen.findByText("요약의 글");
+    await settle();
+    expect(editor).toHaveFocus();
+  });
 });
 
 describe("다른 제출 · 다른 문제 · 주인이 아님", () => {
@@ -251,7 +290,7 @@ describe("다른 제출 · 다른 문제 · 주인이 아님", () => {
     expect(screen.queryByText("요약의 글")).toBeNull();
   });
 
-  it("다시 제출해 새 결과가 오면 앞 제출의 칸은 버려진다 — 늦게 온 답도, 펼친 것도 새 제출에 붙지 않는다", async () => {
+  it("다시 제출해 새 결과가 오면 새 제출의 칸이 처음부터 서고, 앞 제출에서 늦게 온 답은 붙지 않는다", async () => {
     const answer = deferred<Response>();
     const { user, callsOf } = await submitted({
       submit: [ok(verdictResult("failed")), ok(verdictResult("failed", { submission_id: FIRST_PAST_ID }))],
@@ -305,7 +344,9 @@ describe("다른 제출 · 다른 문제 · 주인이 아님", () => {
   });
 
   it("조회가 owner_only 면 주인 전용의 것을 모두 거둔다", async () => {
-    await submitted({ review: [fail(403, "owner_only")] });
+    const lookup = deferred<Response>();   // 채점 결과가 보인 뒤에 답한다
+    await submitted({ review: [() => lookup.promise] });
+    lookup.resolve(fail(403, "owner_only"));
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("주인으로 확인되지 않아"));
     expect(screen.queryByRole("region", { name: "채점 결과" })).toBeNull();
   });

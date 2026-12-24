@@ -84,9 +84,11 @@ describe("의견 받기의 답", () => {
     expect(readReviewReply(succeeded({ review: { ...EMPTY }, saved: true }))).toMatchObject({ kind: "refused" });
   });
 
-  it("saved 가 false 일 때만 저장되지 않은 것이다", () => {
+  it("saved 가 true 일 때만 저장된 것이다", () => {
     const review = { ...EMPTY, summary: "요약" };
     expect(readReviewReply(succeeded({ review, saved: false }))).toMatchObject({ kind: "received", saved: false });
+    expect(readReviewReply(succeeded({ review }))).toMatchObject({ kind: "received", saved: false });
+    expect(readReviewReply(succeeded({ review, saved: "true" }))).toMatchObject({ kind: "received", saved: false });
     expect(readReviewReply(succeeded({ review, saved: true }))).toMatchObject({ kind: "received", saved: true });
   });
 });

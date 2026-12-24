@@ -4,7 +4,7 @@ import { errorCodeOf, successDataOf } from "./practiceEnvelope";
 
 /** 의견이 가리키는 제출의 자리 — 줄 번호는 채점한 파일의 것이다 */
 export interface ReviewLocation { file: string; line: number; quote: string }
-/** 제출에 대한 Claude 의 의견 — `readReview` 가 backend 의 답(칸 이름 `PracticeReviewController`)을 이 꼴로 옮긴다. `dropped` 는 backend 가 확인되지 않아 뺀 수 */
+/** 제출에 대한 Claude 의 의견 — `readReview` 가 backend 의 답(칸 이름 `PracticeReviewController`)을 이 꼴로 옮긴다. `dropped` 는 backend 가 확인되지 않았거나 규칙에 맞지 않아 뺀 글의 수 */
 export interface PracticeReview {
   summary: string | null; next: string | null; dropped: number;
   good: { text: string; location: ReviewLocation | null }[];
@@ -94,5 +94,5 @@ export function readReviewReply(response: PracticeApiResponse): ReviewReply {
   const data = successDataOf(response);
   if (data === null) return { kind: "refused", notice: NO_REVIEW_NOTICE };
   const review = readReview(data.review);
-  return review === null ? { kind: "refused", notice: UNREADABLE_REPLY_NOTICE } : { kind: "received", review, saved: data.saved !== false };
+  return review === null ? { kind: "refused", notice: UNREADABLE_REPLY_NOTICE } : { kind: "received", review, saved: data.saved === true };
 }

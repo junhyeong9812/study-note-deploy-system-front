@@ -140,7 +140,7 @@ function ReviewBody({ review, passed, ItemHeading }: { review: PracticeReview; p
         </div>
       )}
       {review.next !== null && <p className={styles.opinionText}>다음에 할 것: {review.next}</p>}
-      {review.dropped > 0 && <p className={styles.quiet}>제출에서 확인되지 않은 의견 {review.dropped}개를 뺐습니다.</p>}
+      {review.dropped > 0 && <p className={styles.quiet}>확인되지 않았거나 규칙에 맞지 않은 글 {review.dropped}개를 뺐습니다.</p>}
       {review.unreadable > 0 && <p className={styles.quiet}>꼴이 틀려 읽지 못한 의견 {review.unreadable}개를 뺐습니다.</p>}
     </>
   );
@@ -169,7 +169,7 @@ function SentToClaude() {
         보내는 것: 문제 글, 채점의 판정, 실패한 테스트의 이름과 메시지(필요하면 실행 출력의 끝부분), 채점에 쓰인 제출 파일 전체.
         통과한 설계 문제에서는 모범 답안의 파일 경로도 보냅니다.
       </p>
-      <p>보내지 않는 것: 테스트 코드, 모범 답안의 내용, 다른 제출, 제출의 번호와 시각, 쿠키와 계정, 접속 주소.</p>
+      <p>보내지 않는 것: 테스트 코드 파일, 모범 답안의 내용, 다른 제출, 제출의 번호와 시각, 쿠키와 계정, 접속 주소. 다만 실패한 테스트의 메시지에 테스트 코드의 일부가 들어 있을 수 있습니다.</p>
       <p>제출한 파일에 적은 이름이나 비밀번호 같은 값은 가려지지 않고 그대로 나갑니다.</p>
     </details>
   );
