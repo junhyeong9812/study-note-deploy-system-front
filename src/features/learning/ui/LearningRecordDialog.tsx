@@ -1,8 +1,10 @@
 "use client";
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import Link from "next/link";
+import { callQuizRoute } from "@/features/quiz/lib/browserQuizApi";
+import type { Account } from "@/shared/lib/account";
 import {
-  HISTORY_DAYS, dayLabel, dayRecordText, historyBars, loadBrowserLearningPath, loadBrowserLearningPaths, type LearningHistoryData,
+  HISTORY_DAYS, dayLabel, dayRecordText, forgetLearningHistory, historyBars, loadBrowserLearningPath, loadBrowserLearningPaths, type LearningHistoryData,
 } from "@/features/learning/lib/learningHistory";
 import type { LearningPathsData, LearningTopic, LearningTopicState } from "@/features/learning/lib/learningPaths";
 import HistoryBarChart from "./HistoryBarChart";
@@ -18,13 +20,16 @@ const TABS: { tab: LearningRecordTab; label: string }[] = [
 ];
 
 /** 공부 기록의 모달 — 탭 "기록"(최근 12주의 막대 · 날짜별 목록) · "경로"(Part 마다 경로의 진행 — 처음 고를 때 경로 전체를 부른다) · "나".
+ *  `history` 가 null(로그인했는데 기록이 없거나 받지 못함)이면 보일 것이 없는 "기록" 탭을 두지 않는다.
  *  머리띠 안에 그린다(화면에 고정 — 열린 동안 머리띠가 드로어 위로 올라선다: Header.module.css). 닫기 = 단추 · Esc(window 의 capture 에서 가로챈다 · 한글 조합 중은 무시) · 배경 · Tab 은 안에서 돈다 — 닫힌 뒤의 포커스는 부르는 쪽(onClose)이 돌린다.
  *  열린 동안 뒤의 쪽은 스크롤되지 않는다(body 의 overflow — 닫으면 원래 값). */
-export default function LearningRecordDialog({ history, initialTab, onClose }: {
-  history: LearningHistoryData;
+export default function LearningRecordDialog({ history, account, initialTab, onClose }: {
+  history: LearningHistoryData | null;
+  account: Account | null | undefined;
   initialTab: LearningRecordTab;
   onClose: () => void;
 }) {
+  const tabs = history === null ? TABS.filter(({ tab }) => tab !== "record") : TABS;
   const [active, setActive] = useState<LearningRecordTab>(initialTab);
   const [pathsOpened, setPathsOpened] = useState(initialTab === "paths");
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -61,8 +66,8 @@ export default function LearningRecordDialog({ history, initialTab, onClose }: {
   const onTabKey = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
-    const index = TABS.findIndex((entry) => entry.tab === active);
-    const next = TABS[(index + (event.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length].tab;
+    const index = tabs.findIndex((entry) => entry.tab === active);
+    const next = tabs[(index + (event.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length].tab;
     select(next);
     document.getElementById(tabId(next))?.focus();
   };
@@ -93,7 +98,7 @@ export default function LearningRecordDialog({ history, initialTab, onClose }: {
           <button ref={closeButtonRef} type="button" className={styles.closeButton} onClick={onClose}>닫기</button>
         </div>
         <div role="tablist" aria-label="공부 기록의 보기" className={styles.tabList}>
-          {TABS.map(({ tab, label }) => (
+          {tabs.map(({ tab, label }) => (
             <button key={tab} type="button" role="tab" id={tabId(tab)} aria-selected={tab === active}
                     aria-controls={tab === active ? panelId(tab) : undefined}
                     tabIndex={tab === active ? 0 : -1} className={styles.tab} onClick={() => select(tab)} onKeyDown={onTabKey}>
@@ -102,10 +107,10 @@ export default function LearningRecordDialog({ history, initialTab, onClose }: {
           ))}
         </div>
         <div role="tabpanel" id={panelId(active)} aria-labelledby={tabId(active)} className={styles.panel}>
-          {active === "record" && <RecordTab history={history} />}
+          {active === "record" && history !== null && <RecordTab history={history} />}
           {/* 경로 탭은 처음 고를 때 그리고 그 뒤로는 살려 둔다 — 다시 골라도 경로를 다시 부르지 않는다 */}
           {pathsOpened && <div hidden={active !== "paths"}><PathsTab /></div>}
-          {active === "me" && <MeTab history={history} />}
+          {active === "me" && <MeTab history={history} account={account} />}
         </div>
         <div className={styles.dialogFoot}>
           <Link href="/learn" onClick={onClose}>전체 보기</Link>
@@ -246,11 +251,80 @@ function PathRow({ id, name, total, completed }: { id: string; name: string; tot
   );
 }
 
-function MeTab({ history }: { history: LearningHistoryData }) {
+/** 로그인의 시작 — 끝나면 지금 보던 곳으로 돌아온다 */
+const loginAddress = () => `/api/account/login?return_to=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+
+/** "로그인" 링크 — 브라우저에서 로그인 상태를 받은 뒤에만 그린다(서버 렌더에는 없다). 라우트로 가는 링크라 `Link` 를 쓰지 않는다(미리 불러오면 로그인이 시작된다).
+ *  좁은 화면에서 글자를 CSS 로 그리는 모양(`startLink`)이라 접근 이름을 따로 둔다. 누르면 쥔 공부 기록을 버린다 — 돌아온 뒤 로그인 앞의 기록을 보이지 않게 */
+export function LoginLink({ className, children }: { className?: string; children: string }) {
+  return (
+    <a href={loginAddress()} className={className} aria-label={children} data-short-label={children}
+       title="GitHub 로 로그인하면 이 브라우저의 기록이 계정으로 합쳐집니다"
+       onClick={(event) => {
+         event.currentTarget.href = loginAddress();   // 그린 뒤 주소의 질의가 바뀌었을 수 있다
+         forgetLearningHistory();
+       }}>
+      {children}
+    </a>
+  );
+}
+
+/** 로그인도 로그인 전도 아닌 때의 글 — 꺼짐이면 로그인이 없던 때의 글자 그대로, 모르면 로그인했는지를 단정하지 않는다 */
+function accountStateText(account: Account | null | undefined): string {
+  if (account === undefined) return "로그인 상태를 확인하는 중…";
+  if (account === null) return "로그인 상태를 확인하지 못했습니다. 잠시 뒤 쪽을 새로 열어 주세요.";
+  return "이 브라우저에만 남는 기록입니다. 로그인은 준비 중입니다.";
+}
+
+function MeTab({ history, account }: { history: LearningHistoryData | null; account: Account | null | undefined }) {
+  if (account?.kind === "member") return <MemberTab login={account.login} />;
   return (
     <>
-      <p className={styles.meLabel}>{`세션 ${history.visitor_label ?? "없음"}`}</p>
-      <p className={styles.quiet}>이 브라우저에만 남는 기록입니다. 로그인은 준비 중입니다.</p>
+      <p className={styles.meLabel}>{`세션 ${history?.visitor_label ?? "없음"}`}</p>
+      {account?.kind === "anonymous" ? (
+        <>
+          <p className={styles.quiet}>
+            GitHub 로 로그인하면 이 브라우저의 퀴즈 · 학습 기록이 계정으로 합쳐집니다. 두 기기에서 같은 단계를 공부했다면 더 최근 것이 남습니다.
+          </p>
+          <p className={styles.quiet}>
+            {"로그인하면 GitHub 계정의 번호와 이름, 처음과 마지막 로그인 시각을 저장합니다. 이것들은 '내 기록 지우기'로 지워지지 않습니다."}
+          </p>
+          <p><LoginLink>GitHub 로 로그인</LoginLink></p>
+        </>
+      ) : (
+        <p className={styles.quiet}>{accountStateText(account)}</p>
+      )}
+    </>
+  );
+}
+
+/** 로그인한 사람의 "나" 탭 — 로그아웃하면 쥔 공부 기록을 버리고 쪽을 새로 읽는다(서버가 그린 계정의 진행도 남지 않게) */
+function MemberTab({ login }: { login: string | null }) {
+  const [step, setStep] = useState<"idle" | "pending" | "failed">("idle");
+
+  const logout = async () => {
+    setStep("pending");
+    const succeeded = await callQuizRoute("/api/account/logout", {
+      method: "POST", headers: { "content-type": "application/json" }, body: "{}",
+    }).then(({ status }) => status === 200, () => false);
+    if (!succeeded) {
+      setStep("failed");
+      return;
+    }
+    forgetLearningHistory();
+    window.location.reload();
+  };
+
+  return (
+    <>
+      <p className={styles.meLabel}>{`${login === null ? "GitHub 계정" : `GitHub ${login} `}으로 로그인함`}</p>
+      <p className={styles.quiet}>
+        퀴즈 · 학습 기록은 계정에 남습니다(다른 기기에서도). 대화 이력은 이 브라우저에만 7일 남습니다.
+      </p>
+      <button type="button" className={styles.closeButton} style={{ marginTop: "var(--space-3)" }} disabled={step === "pending"} onClick={logout}>
+        로그아웃
+      </button>
+      {step === "failed" && <p role="alert" className={styles.quiet}>로그아웃하지 못했습니다. 잠시 뒤 다시 시도해 주세요.</p>}
     </>
   );
 }
