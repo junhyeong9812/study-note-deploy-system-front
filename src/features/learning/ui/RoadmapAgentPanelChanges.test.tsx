@@ -104,6 +104,10 @@ describe("기다리는 사이 방문자가 바뀌면 앞사람의 것은 버린�
     await answer(rejection(409, code));
     expect(input()).toHaveValue("다시 보낼 질문");
     expect(panelStatus()).not.toBeEmptyDOMElement();
+    // 그 뒤에 로그인 상태가 갱신돼도 남는다
+    replies["/api/account/me"] = () => accountReply({ kind: "member", login: "next" });
+    await showTabAgain();
+    expect(input()).toHaveValue("다시 보낼 질문");
   });
 
   it("로그인하지 않은 채 다른 탭에서 기록을 지웠으면(progress none) 받은 답이 모두 사라진다", async () => {

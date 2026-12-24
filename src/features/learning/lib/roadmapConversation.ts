@@ -269,5 +269,7 @@ export async function askRoadmap(written: string): Promise<void> {
     }
   }
   update({ pendingQuestion: null, draft: state.draft === "" ? question : state.draft, notice: Object.hasOwn(REFUSAL_NOTICES, code) ? REFUSAL_NOTICES[code] : NO_ANSWER_NOTICE });
-  if ((code === "visitor_changed" || code === "no_record") && panels > 0) resetVisitor({ keepsDraft: true });
+  if (code !== "visitor_changed" && code !== "no_record") return;
+  knownPerson = null;   // 바뀐 것은 이미 알았다 — 로그인 상태가 늦게 갱신돼도 돌려놓은 질문을 또 지우지 않는다
+  if (panels > 0) resetVisitor({ keepsDraft: true });
 }
