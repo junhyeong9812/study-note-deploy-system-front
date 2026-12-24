@@ -77,7 +77,7 @@
 .detail { display: block; margin-top: var(--space-1); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--text-xs); overflow-wrap: anywhere; white-space: pre-wrap; }
 
 .result {
-  flex: 0 1 auto; max-height: 50%; overflow-y: auto;
+  flex: 0 1 auto; min-height: 4rem; max-height: 50%; overflow-y: auto;
   display: flex; flex-direction: column; gap: var(--space-2);
   border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-3);
   font-size: var(--text-sm);
@@ -171,12 +171,13 @@
 }
 
 /* ---- 제출에 대한 Claude 의 의견: 채점 결과와 다른 칸 — 점선 테두리로 가른다(판정의 제목 · 색은 쓰지 않는다).
-   편집기 칸에서는 채점 결과처럼 칸의 절반까지 안에서 스크롤, 지난 제출 안에서는 그대로 펼친다 ---- */
+   편집기 칸에서는 채점 결과처럼 칸의 절반까지 안에서 스크롤, 지난 제출 안에서는 그대로 펼친다.
+   낮은 화면에서도 단추와 그 아래 알림(두 줄까지)은 보이게 최소 높이를 둔다 — 채점 결과(.result)의 최소 높이는 판정의 제목이 보이는 만큼 ---- */
 .opinion {
   display: flex; flex-direction: column; gap: var(--space-2); min-width: 0;
   border: 1px dashed var(--line); border-radius: var(--radius-md); padding: var(--space-3); font-size: var(--text-sm);
 }
-.editor > .opinion { flex: 0 1 auto; max-height: 50%; overflow-y: auto; }
+.editor > .opinion { flex: 0 1 auto; min-height: 9rem; max-height: 50%; overflow-y: auto; }
 .opinionRequest { align-self: flex-start; }
 .opinionRequest[aria-disabled="true"] { cursor: default; color: var(--muted); }
 .opinionStatus { font-size: var(--text-xs); font-weight: 600; overflow-wrap: anywhere; }
@@ -189,5 +190,5 @@
 .opinionSummary { cursor: pointer; }
 .opinion details p { margin-top: var(--space-1); }
 @media (max-width: 1199px) {
-  .editor > .opinion { max-height: none; overflow: visible; }
+  .editor > .opinion { min-height: 0; max-height: none; overflow: visible; }
 }
