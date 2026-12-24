@@ -150,6 +150,125 @@ describe("대화를 다시 받지 못한다", () => {
   });
 });
 
+describe("읽지 못함과 빈 대화", () => {
+  it("대화가 아직 없는 사람이 다시 받다 읽지 못하면 질문 칸과 쓰던 글을 두고 까닭만 알린다", async () => {
+    await openPanel();
+    fireEvent.change(input(), { target: { value: "쓰던 글" } });
+    replies[MESSAGES] = () => conversation([], "unavailable");
+    await showTabAgain();
+    expect(input()).toHaveValue("쓰던 글");
+    expect(panelStatus()).toHaveTextContent("다시 읽지 못해");
+  });
+
+  it("사람이 바뀐 직후에 읽지 못하면 앞사람의 진행으로 묻게 두지 않는다", async () => {
+    await openPanel();
+    replies["/api/account/me"] = () => accountReply({ kind: "member", login: "next" });
+    replies[MESSAGES] = () => conversation([], "unavailable");
+    await showTabAgain();
+    expect(screen.queryByLabelText("질문")).toBeNull();
+    expect(screen.getByRole("button", { name: "다시 불러오기" })).toBeInTheDocument();
+  });
+});
+
+describe("끊긴 뒤 답이 늦게 저장된다", () => {
+  const recheck = async () => { fireEvent.click(screen.getByRole("button", { name: "다시 불러오기" })); await settle(); };
+  async function disconnect() {
+    await openPanel();
+    ask("복습은?");
+    await answer(rejection(503, "backend_unreachable"));
+    expect(panelStatus()).toHaveTextContent("늦게 저장될 수 있으니");
+  }
+  it("다시 불러와 답이 들어 있으면 돌려놓은 질문과 글을 치우고, 없으면 아직 없다고 알린다", async () => {
+    await disconnect();
+    const loads = callsTo(calls, MESSAGES).length;
+    await settle();
+    expect(callsTo(calls, MESSAGES)).toHaveLength(loads);   // 저절로 되풀이해 묻지 않는다
+    await recheck();
+    expect(panelStatus()).toHaveTextContent("아직 답이 저장되지 않았습니다");
+    expect(input()).toHaveValue("복습은?");
+    replies[MESSAGES] = () => conversation([...exchange("복습은?", "늦게 저장된 답"), ...exchange("다른 탭의 질문", "다른 답")]);
+    await recheck();
+    expect(screen.getByText("늦게 저장된 답")).toBeInTheDocument();
+    expect(input()).toHaveValue("");
+    expect(panelStatus()).toBeEmptyDOMElement();
+    expect(screen.queryByRole("button", { name: "다시 불러오기" })).toBeNull();
+  });
+
+  it("그 사이 고친 질문은 치우지 않는다", async () => {
+    await disconnect();
+    fireEvent.change(input(), { target: { value: "복습은? 내일 말고" } });
+    replies[MESSAGES] = () => conversation(exchange("복습은?", "늦게 저장된 답"));
+    await recheck();
+    expect(screen.getByText("늦게 저장된 답")).toBeInTheDocument();
+    expect(input()).toHaveValue("복습은? 내일 말고");
+  });
+
+  it("다른 쪽에 다녀와도 답이 들어 있으면 돌려놓은 질문을 치운다", async () => {
+    await disconnect();
+    cleanup();
+    replies[MESSAGES] = () => conversation(exchange("복습은?", "늦게 저장된 답"));
+    await openPanel();
+    expect(input()).toHaveValue("");
+    expect(panelStatus()).toBeEmptyDOMElement();
+  });
+
+  it("거절에는 '다시 불러오기'가 없다", async () => {
+    await openPanel();
+    ask("복습은?");
+    await answer(rejection(429, "claude_busy"));
+    expect(screen.queryByRole("button", { name: "다시 불러오기" })).toBeNull();
+  });
+});
+
+it("바뀐 사람이라 답을 버릴 때 대화를 다시 받고, 새 사람이 쓰던 글은 둔다", async () => {
+  await openPanel();
+  ask("로그인하기 전의 질문");
+  replies["/api/account/me"] = () => accountReply({ kind: "member", login: "next" });
+  await showTabAgain();
+  fireEvent.change(input(), { target: { value: "새로 쓰는 글" } });
+  replies[MESSAGES] = () => conversation(exchange("서버가 준 질문", "지금 사람의 대화"));
+  await answer(answered());
+  expect(screen.getByText("지금 사람의 대화")).toBeInTheDocument();
+  expect(screen.queryByText("늦게 온 답")).toBeNull();
+  expect(input()).toHaveValue("새로 쓰는 글");
+});
+
+describe("보낼 때 누구인지 몰랐다", () => {
+  const unknown = () => rejection(503, "storage_unavailable");
+  async function askUnknown(after: SiteReply, changes: object) {
+    replies["/api/account/me"] = unknown;
+    await openPanel();
+    ask("질문");
+    await settle();
+    replies["/api/account/me"] = after;
+    await answer(answered(changes));
+  }
+  it.each<[string, SiteReply]>([["여전히 모름", unknown], ["이제 앎", () => accountReply({ kind: "member", login: "next" })]])(
+    "%s — 저장되지 않은 답은 붙이지 않고 까닭을 알리며 질문을 돌려놓는다", async (_, after) => {
+      await askUnknown(after, { saved: false });
+      expect(screen.queryByText("늦게 온 답")).toBeNull();
+      expect(panelStatus()).toHaveTextContent("보여 줄 수 없습니다");
+      expect(input()).toHaveValue("질문");
+    });
+  it("로그인 기능이 꺼져 있으면 바뀔 사람이 없어 답을 보인다", async () => {
+    await askUnknown(() => accountReply({ kind: "off" }), { saved: false });
+    expect(screen.getByText("늦게 온 답")).toBeInTheDocument();
+  });
+  it("저장된 답은 그대로 보인다", async () => {
+    await askUnknown(unknown, { saved: true });
+    expect(screen.getByText("늦게 온 답")).toBeInTheDocument();
+  });
+  it("보내기 직전에 다시 물어 알게 되면 그 사람과 견준다", async () => {
+    replies["/api/account/me"] = unknown;
+    await openPanel();
+    replies["/api/account/me"] = () => accountReply({ kind: "anonymous" });
+    ask("질문");
+    await settle();
+    await answer(answered({ saved: false }));
+    expect(screen.getByText("늦게 온 답")).toBeInTheDocument();
+  });
+});
+
 describe("연결이 끊긴 뒤 답이 저장됐는지 본다", () => {
   const disconnections: [string, () => Response][] = [
     ["중계의 backend_unreachable", () => rejection(503, "backend_unreachable")], ["앞단의 HTML 504", () => new Response("<html>504</html>", { status: 504 })],

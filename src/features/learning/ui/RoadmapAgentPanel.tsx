@@ -5,7 +5,7 @@ import { refreshAccount, useLatestAccount } from "@/shared/lib/account";
 import { QUIZ_RECORDS_DELETED_EVENT } from "@/shared/ui/SiteFooter";
 import type { LearningTopicRef } from "@/features/learning/lib/learningPaths";
 import {
-  ROADMAP_QUESTION_MAX_LENGTH, askRoadmap, enterRoadmapPanel, isTooLongQuestion, loadRoadmapConversation, noteRoadmapAccount,
+  DISCONNECTED_NOTICE, ROADMAP_QUESTION_MAX_LENGTH, askRoadmap, enterRoadmapPanel, isTooLongQuestion, loadRoadmapConversation, noteRoadmapAccount,
   retryRoadmapConversation, setRoadmapDraft, setRoadmapOpen, useRoadmapState, type RoadmapMessage, type RoadmapState,
 } from "@/features/learning/lib/roadmapConversation";
 import styles from "./RoadmapAgentPanel.module.css";
@@ -169,13 +169,18 @@ function SentToClaude() {
 function PanelBody({ state, progress, firstPath }: { state: RoadmapState } & RoadmapAgentPanelProps) {
   const recordProgress = state.conversation?.progress ?? "unavailable";
   const messages = shownMessages(state);
-  const notices = [state.notice, state.loadNotice].filter((notice) => notice !== null).join(" ");
+  const waiting = state.pendingQuestion !== null;
+  // 끊긴 질문을 다시 확인한 결과가 있으면 그것이 끊겼다는 글을 대신한다
+  const notices = [state.notice, state.disconnected && !state.loadNotice ? DISCONNECTED_NOTICE : null, state.loadNotice].filter((notice) => notice !== null).join(" ");
   return (
     <>
       {recordProgress === "loaded" && <ProgressLine progress={progress} visitorChanged={state.visitorChanged} />}
       {recordProgress === "none" && <StartGuide firstPath={firstPath} />}
       {messages.length > 0 && <ConversationLog messages={messages} />}
-      <p role="status" className={styles.status}>{state.pendingQuestion !== null ? "Claude 가 답을 쓰는 중입니다" : notices}</p>
+      <p role="status" className={styles.status}>{waiting ? "Claude 가 답을 쓰는 중입니다" : notices}</p>
+      {recordProgress === "loaded" && state.disconnected !== null && !waiting && (
+        <p><button type="button" className={styles.button} onClick={retryRoadmapConversation}>다시 불러오기</button></p>
+      )}
       {recordProgress === "unavailable" && (
         <p className={styles.quiet}>
           학습 기록이나 대화를 읽지 못해 지금은 물을 수 없습니다.{" "}

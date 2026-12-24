@@ -14,13 +14,16 @@ const AT_THE_END = Number.POSITIVE_INFINITY;
 export interface RoadmapState {
   /** 칸이 펼쳐졌나 */
   open: boolean;
-  /** backend 가 준 대화 — 받기 전 · 기능이 꺼짐 · 이 주소가 없는 옛 backend 면 null(칸을 그리지 않는다) */
-  conversation: { progress: LearningProgress; messages: RoadmapMessage[] } | null;
+  /** backend 가 준 대화 — 받기 전 · 기능이 꺼짐 · 이 주소가 없는 옛 backend 면 null(칸을 그리지 않는다).
+   *  `ofCurrentVisitor` 는 지금 사람에게서 받은 것인가 — 사람이 바뀐 뒤 다시 받기 전에는 거짓(`progress` 가 앞사람의 것이다) */
+  conversation: { progress: LearningProgress; messages: RoadmapMessage[]; ofCurrentVisitor: boolean } | null;
   /** 기능은 있는데 저장소 장애로 대화를 받지 못했다 */
   loadFailed: boolean;
   receivedAnswers: ReceivedAnswer[];
   /** 답을 기다리는 질문 */
   pendingQuestion: string | null;
+  /** 답이 오기 전에 끊긴 질문과 보내기 전의 대화 — 답이 늦게 저장됐는지 다시 불러올 때 견준다 */
+  disconnected: { question: string; messagesBefore: RoadmapMessage[] } | null;
   /** 입력 칸의 글 */
   draft: string;
   /** 거절의 까닭과 다음에 할 일 · 답이 잘렸다는 알림 */
@@ -34,7 +37,8 @@ export interface RoadmapState {
 export const ROADMAP_QUESTION_MAX_LENGTH = 1_000;
 
 const INITIAL_STATE: RoadmapState = {
-  open: false, conversation: null, loadFailed: false, receivedAnswers: [], pendingQuestion: null, draft: "", notice: null, loadNotice: null, visitorChanged: false,
+  open: false, conversation: null, loadFailed: false, receivedAnswers: [], pendingQuestion: null, disconnected: null, draft: "",
+  notice: null, loadNotice: null, visitorChanged: false,
 };
 
 /** 보낼 글이 상한을 넘었나 — backend 와 같이 앞뒤 공백을 떼고 코드 포인트로 센다 */
@@ -45,6 +49,10 @@ const STILL_FAILED_NOTICE = "이번에도 불러오지 못했습니다. 잠시 �
 const STALE_CONVERSATION_NOTICE = "학습 기록이나 대화를 다시 읽지 못해 앞서 받은 대화를 보이고 있습니다.";
 const TRUNCATED_NOTICE = "답이 길어 뒷부분을 잘랐습니다. 더 필요하면 나누어 물어 주세요.";
 const NO_ANSWER_NOTICE = "답을 받지 못했습니다. 잠시 뒤 다시 보내 주세요.";
+const NOT_YET_SAVED_NOTICE = "아직 답이 저장되지 않았습니다. 잠시 뒤 다시 확인하거나 질문을 다시 보내 주세요.";
+const UNCONFIRMED_PERSON_NOTICE = "답이 저장되지 않았고 로그인 상태도 확인하지 못해 보여 줄 수 없습니다. 잠시 뒤 다시 보내 주세요.";
+/** 끊긴 질문이 있는 동안의 글(`disconnected`) — 옆에 "다시 불러오기"를 둔다 */
+export const DISCONNECTED_NOTICE = "답을 받지 못했습니다. 연결이 끊긴 사이 답이 늦게 저장될 수 있으니, 잠시 뒤 '다시 불러오기'로 확인해 주세요.";
 const STORAGE_NOTICE = "학습 기록이나 글을 읽지 못해 답을 받지 못했습니다. 잠시 뒤 다시 보내 주세요.";
 /** 거절의 낱말 → 까닭과 다음에 할 일. 없는 낱말은 `NO_ANSWER_NOTICE` */
 const REFUSAL_NOTICES: Record<string, string> = {
@@ -116,7 +124,7 @@ async function fetchConversation(): Promise<ConversationLoad> {
     if (data?.available !== true || !Array.isArray(data.messages) || !data.messages.every(isMessage)) return { kind: "unknown" };
     const progress = data.progress;
     if (progress !== "none" && progress !== "loaded" && progress !== "unavailable") return { kind: "unknown" };
-    return { kind: "loaded", conversation: { progress, messages: data.messages } };
+    return { kind: "loaded", conversation: { progress, messages: data.messages, ofCurrentVisitor: true } };
   } catch {
     return { kind: "unknown" };
   }
@@ -125,12 +133,12 @@ async function fetchConversation(): Promise<ConversationLoad> {
 /** 조회의 답을 상태에 옮긴다 */
 function applyLoad(load: ConversationLoad, { retried = false, keepsDraft = false } = {}): void {
   const hasConversation = state.conversation?.progress === "loaded" &&
-    (state.conversation.messages.length > 0 || state.receivedAnswers.length > 0 || state.pendingQuestion !== null);
+    (state.conversation.ofCurrentVisitor || state.receivedAnswers.length > 0 || state.pendingQuestion !== null);
   if (load.kind === "off") {
     update({ conversation: null, loadFailed: false, loadNotice: null });
   } else if (load.kind !== "loaded" || load.conversation.progress === "unavailable") {
     // 받지 못했다 — 보이던 대화는 그대로 두고 까닭만 알린다
-    if (hasConversation) update({ loadNotice: STALE_CONVERSATION_NOTICE });
+    if (hasConversation) update({ loadNotice: retried ? STILL_FAILED_NOTICE : STALE_CONVERSATION_NOTICE });
     else if (load.kind === "loaded") update({ conversation: load.conversation, loadFailed: false, loadNotice: retried ? STILL_FAILED_NOTICE : null });
     else update({ loadFailed: state.loadFailed || (load.kind === "storage_failed" && state.conversation === null), loadNotice: retried ? STILL_FAILED_NOTICE : null });
   } else if (load.conversation.progress === "none") {
@@ -138,7 +146,7 @@ function applyLoad(load: ConversationLoad, { retried = false, keepsDraft = false
     const wasNone = state.conversation?.progress === "none";
     if (state.pendingQuestion !== null) visitorGeneration += 1;
     update({
-      conversation: load.conversation, loadFailed: false, loadNotice: null, receivedAnswers: [], pendingQuestion: null,
+      conversation: load.conversation, loadFailed: false, loadNotice: null, receivedAnswers: [], pendingQuestion: null, disconnected: null,
       draft: keepsDraft || wasNone ? state.draft : "", visitorChanged: state.visitorChanged || state.conversation?.progress === "loaded",
     });
   } else {
@@ -147,7 +155,14 @@ function applyLoad(load: ConversationLoad, { retried = false, keepsDraft = false
     const isIncluded = ({ question }: ReceivedAnswer) => messages.some(({ role, content }) => role === "user" && content === question);
     const receivedAnswers = state.receivedAnswers.filter((received) => !received.saved || !isIncluded(received))
       .map((received) => (received.position === AT_THE_END ? { ...received, position: messages.length } : received));
-    update({ conversation: load.conversation, loadFailed: false, loadNotice: null, receivedAnswers });
+    const { disconnected } = state;
+    const lateAnswerCame = disconnected !== null && hasNewAnswer(disconnected.messagesBefore, messages, disconnected.question);
+    update({
+      conversation: load.conversation, loadFailed: false, receivedAnswers,
+      loadNotice: disconnected !== null && !lateAnswerCame && retried ? NOT_YET_SAVED_NOTICE : null,
+      // 돌려놓은 질문은 사용자가 고치지 않았을 때만 치운다
+      ...(lateAnswerCame ? { disconnected: null, draft: state.draft === disconnected.question ? "" : state.draft } : {}),
+    });
   }
 }
 
@@ -170,7 +185,8 @@ export function retryRoadmapConversation(): void {
 function resetVisitor({ keepsDraft }: { keepsDraft: boolean }): void {
   visitorGeneration += 1;
   update({
-    conversation: state.conversation && { ...state.conversation, messages: [] }, receivedAnswers: [], pendingQuestion: null, loadNotice: null,
+    conversation: state.conversation && { ...state.conversation, messages: [], ofCurrentVisitor: false },
+    receivedAnswers: [], pendingQuestion: null, disconnected: null, loadNotice: null,
     ...(keepsDraft ? {} : { draft: "", notice: null }),
     // 칸이 막 선 것이면 쪽도 막 받은 것이다 — 앞사람의 진행이 아니다
     visitorChanged: state.visitorChanged || state.conversation !== null || state.loadFailed,
@@ -188,18 +204,19 @@ export function noteRoadmapAccount(account: Account | null | undefined): void {
 }
 
 /** 칸이 섰다 — 대화를 받는다. `deletionEvent` 는 푸터가 기록을 지웠을 때의 window 사건(칸을 떠나 있어도 듣는다).
- *  돌려주는 함수는 칸이 떠날 때: 대화는 버리고(돌아오면 다시 받는다) 쓰던 글과 기다리는 질문은 남긴다 */
+ *  돌려주는 함수는 칸이 떠날 때: 대화는 버리고(돌아오면 다시 받는다) 쓰던 글 · 기다리는 질문 · 끊긴 질문은 남긴다 */
 export function enterRoadmapPanel(deletionEvent: string): () => void {
   panels += 1;
   if (!hearsDeletion) window.addEventListener(deletionEvent, () => resetVisitor({ keepsDraft: false }));
   hearsDeletion = true;
   // 남겨 둔 것이 없으면 앞서 알던 사람과 견줄 것도 없다
-  if (state.pendingQuestion === null && state.draft === "" && state.receivedAnswers.length === 0) knownPerson = null;
+  if (state.pendingQuestion === null && state.draft === "" && state.receivedAnswers.length === 0 && state.disconnected === null) knownPerson = null;
   void loadRoadmapConversation();
   return () => {
     panels -= 1;
     latestLoad += 1;   // 떠 있던 조회의 답은 버린다
-    update({ ...INITIAL_STATE, draft: state.draft, pendingQuestion: state.pendingQuestion, open: state.pendingQuestion !== null });
+    const { draft, pendingQuestion, disconnected } = state;
+    update({ ...INITIAL_STATE, draft, pendingQuestion, disconnected, open: state.pendingQuestion !== null });
   };
 }
 
@@ -228,10 +245,13 @@ const isDisconnected = (code: string) => code === "" || code === "backend_unreac
 
 /** 보내기 전의 대화 `before` 뒤에 이 질문과 답이 새로 붙었나 — 예전에 한 같은 질문은 아니다(항목 수의 상한에 차면 길이는 같고 글이 밀린다) */
 function hasNewAnswer(before: RoadmapMessage[], after: RoadmapMessage[], question: string): boolean {
+  // 짝이 하나 늘었으면 그 뒤에 다른 탭의 질문이 더 붙었어도 새 답이다
+  const answeredTimes = (messages: RoadmapMessage[]) =>
+    messages.filter(({ role, content }, index) => role === "user" && content === question && messages[index + 1]?.role === "assistant").length;
+  if (answeredTimes(after) > answeredTimes(before)) return true;
   const [asked, answer] = after.slice(-2);
   if (asked?.role !== "user" || asked.content !== question || answer?.role !== "assistant") return false;
-  return after.length > before.length ||
-    (after.length === before.length && after.some(({ role, content }, index) => role !== before[index].role || content !== before[index].content));
+  return after.length === before.length && after.some(({ role, content }, index) => role !== before[index].role || content !== before[index].content);
 }
 
 /** 질문 하나를 보낸다 — 기다리는 질문이 있거나 학습 기록이 없으면(읽지 못한 것도) 보내지 않는다. 거절되면 질문을 입력 칸에 돌려놓는다.
@@ -241,14 +261,32 @@ export async function askRoadmap(written: string): Promise<void> {
   if (question === "" || isTooLongQuestion(question) || state.pendingQuestion !== null || state.conversation?.progress !== "loaded") return;
   const generation = visitorGeneration;
   const messagesBefore = state.conversation.messages;
-  update({ pendingQuestion: question, notice: null, loadNotice: null, draft: state.draft.trim() === question ? "" : state.draft });
+  update({ pendingQuestion: question, disconnected: null, notice: null, loadNotice: null, draft: state.draft.trim() === question ? "" : state.draft });
+  if (knownPerson === null) {
+    // 보낼 때의 사람을 알아 두어야 저장되지 않은 답이 왔을 때 견줄 수 있다
+    noteRoadmapAccount(await refreshAccount());
+    if (generation !== visitorGeneration) return;
+  }
+  const personKnown = knownPerson !== null;
   const outcome = await sendQuestion(question);
-  if (generation !== visitorGeneration) return;
+  if (generation !== visitorGeneration) {
+    // 버린다 — 저장됐다면 서버가 지금 사람의 대화로 준다
+    if (panels > 0) await loadRoadmapConversation({ keepsDraft: true });
+    return;
+  }
+  const restoredDraft = () => (state.draft === "" ? question : state.draft);
   if (outcome.kind === "answered") {
     if (!outcome.answer.saved) {
       // 저장되지 않은 까닭이 방문자의 바뀜일 수 있다 — 다른 사람의 화면에 붙이기 전에 확인한다
-      noteRoadmapAccount(await refreshAccount());
+      const account = await refreshAccount();
+      noteRoadmapAccount(account);
       if (generation !== visitorGeneration) return;
+      // 보낼 때 누구였는지 몰랐으면 견줄 수 없다. 로그인 기능이 꺼져 있으면 바뀔 사람이 없다
+      if (!personKnown && account?.kind !== "off") {
+        update({ pendingQuestion: null, draft: restoredDraft(), notice: UNCONFIRMED_PERSON_NOTICE });
+        if (panels > 0) await loadRoadmapConversation({ keepsDraft: true });
+        return;
+      }
     }
     const received = { ...outcome.answer, question, position: state.conversation?.messages.length ?? AT_THE_END };
     // 떠나 있는 동안 저장된 답은 돌아오면 대화로 받는다 — 저장되지 않은 답만 쥔다
@@ -267,8 +305,10 @@ export async function askRoadmap(written: string): Promise<void> {
       if (panels > 0) applyLoad(load);
       return;
     }
+    update({ pendingQuestion: null, draft: restoredDraft(), disconnected: { question, messagesBefore } });
+    return;
   }
-  update({ pendingQuestion: null, draft: state.draft === "" ? question : state.draft, notice: Object.hasOwn(REFUSAL_NOTICES, code) ? REFUSAL_NOTICES[code] : NO_ANSWER_NOTICE });
+  update({ pendingQuestion: null, draft: restoredDraft(), notice: Object.hasOwn(REFUSAL_NOTICES, code) ? REFUSAL_NOTICES[code] : NO_ANSWER_NOTICE });
   if (code !== "visitor_changed" && code !== "no_record") return;
   knownPerson = null;   // 바뀐 것은 이미 알았다 — 로그인 상태가 늦게 갱신돼도 돌려놓은 질문을 또 지우지 않는다
   if (panels > 0) resetVisitor({ keepsDraft: true });
