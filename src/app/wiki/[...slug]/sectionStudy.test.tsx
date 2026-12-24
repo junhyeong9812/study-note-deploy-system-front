@@ -73,7 +73,7 @@ const TREE: TreeData = {
         ],
       }),
       treeNode("history", ["README.md"], { subject: false, children: [treeNode(HISTORY_TOPIC, ["war.md"], { subject: true })] }),
-      treeNode("languages", [], { subject: false, children: [treeNode("languages/basics", CHAPTER_FILES, { subject: true })] }),
+      treeNode("reference", [], { subject: false, children: [treeNode("reference/basics", CHAPTER_FILES, { subject: true })] }),
     ],
   }),
 };
@@ -114,9 +114,9 @@ const MARKDOWN_BY_PATH: Record<string, string> = {
   "cs/gc-tuning/gc-tuning.md": "## 단일 기록\n\n단일 기록 글: GC 튜닝",
   "history/README.md": "history 폴더의 README 글",
   [`${HISTORY_TOPIC}/war.md`]: "## 전쟁\n\nhistory 의 편 글",
-  "languages/basics/1-question.md": "언어 질문 글",
-  "languages/basics/2-summary.md": "## 언어\n\n언어 정리 글",
-  "languages/basics/3-answer.md": "언어 정답 글",
+  "reference/basics/1-question.md": "참고 질문 글",
+  "reference/basics/2-summary.md": "## 참고\n\n참고 정리 글",
+  "reference/basics/3-answer.md": "참고 정답 글",
 };
 
 function documentOf(docPath: string): DocData | undefined {
@@ -604,7 +604,7 @@ describe("범위 밖의 화면은 절을 부르지 않는다", () => {
   it.each([
     ["단일 글의 분할 리더(cs 아래의 단일 기록)", "cs/gc-tuning", "단일 기록 글: GC 튜닝"],
     ["history 의 편(단일 글)", HISTORY_TOPIC, "history 의 편 글"],
-    ["cs 가 아닌 묶음 주제", "languages/basics", "언어 정리 글"],
+    ["cs 가 아닌 묶음 주제", "reference/basics", "참고 정리 글"],
     ["폴더의 README", "cs/os", "운영체제 폴더의 README 글"],
   ])("%s 는 /api/doc/sections 를 부르지 않고 목차 · 단추가 없다", async (_label, path, text) => {
     await renderWikiPage(path);

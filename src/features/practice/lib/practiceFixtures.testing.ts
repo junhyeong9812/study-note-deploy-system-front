@@ -52,6 +52,14 @@ export const LANGUAGE_FILES = {
     starter: [{ path: "lru/LruCache.kt", content: "package lru\n\nclass LruCache {\n    fun capacity(): Int {\n        return 0  // 시작 코드\n    }\n}\n" }],
     tests: [{ path: "lru/LruCacheTest.kt", content: "package lru\n\nimport kotlin.test.Test\nimport kotlin.test.assertEquals\n\nclass LruCacheTest {\n    @Test\n    fun `capacity is three`() {\n        assertEquals(3, LruCache().capacity())  // 테스트 표지\n    }\n}\n" }],
   },
+  /** 러너의 Go 규칙에 맞는 이름: 테스트는 `*_test.go`(바깥 테스트 패키지), `go.mod` 는 테스트 쪽에, 풀이는 `_test.go` 로 끝나지 않는 이름 */
+  go: {
+    starter: [{ path: "cache.go", content: "package lru\n\nfunc Capacity() int {\n\treturn 0 // 시작 코드\n}\n" }],
+    tests: [
+      { path: "cache_test.go", content: "package lru_test\n\nimport (\n\t\"testing\"\n\n\t\"lru\"\n)\n\nfunc TestCapacityIsThree(t *testing.T) {\n\tif got := lru.Capacity(); got != 3 {\n\t\tt.Fatalf(\"Capacity() = %d\", got) // 테스트 표지\n\t}\n}\n" },
+      { path: "go.mod", content: "module lru\n\ngo 1.27\n" },
+    ],
+  },
 } satisfies Record<string, { starter: PracticeFile[]; tests: PracticeFile[] }>;
 
 /** 그 언어의 문제 — 시작 코드 · 테스트도 그 언어의 것(`owner` 가 거짓이면 tests 칸이 없다) */

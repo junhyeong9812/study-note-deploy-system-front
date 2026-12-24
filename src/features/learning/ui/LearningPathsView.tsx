@@ -45,7 +45,7 @@ function PathCard({ path, headingLevel }: { path: LearningPathSummary; headingLe
 }
 
 /** 갈래의 제목 — 모르는 갈래는 그 이름 그대로 */
-const SECTION_TITLES: Record<string, string> = { cs: "CS 커리큘럼", history: "변천사", playground: "Playground" };
+const SECTION_TITLES: Record<string, string> = { cs: "CS 커리큘럼", history: "변천사", playground: "Playground", languages: "언어" };
 
 /** 묶음의 몸 — 도구 트랙의 문구(cs 갈래의 병행 묶음 — Part 0 — 에만)와 경로 카드 */
 function GroupBody({ group, section, cardHeadingLevel }: { group: LearningGroup; section: string; cardHeadingLevel: 3 | 4 }) {
@@ -70,7 +70,7 @@ function GroupSection({ group, section }: { group: LearningGroup; section: strin
   );
 }
 
-/** 갈래(cs · history · playground) — 제목 아래 그 갈래의 묶음. 묶음이 하나이고 제목이 갈래의 제목과 같으면 묶음의 제목은 다시 그리지 않는다 */
+/** 갈래(cs · history · playground · languages) — 제목 아래 그 갈래의 묶음. 묶음이 하나이고 제목이 갈래의 제목과 같으면 묶음의 제목은 다시 그리지 않는다 */
 function SectionBlock({ section, groups }: { section: string; groups: LearningGroup[] }) {
   const headingId = `learning-section-${section}`;
   const title = SECTION_TITLES[section] ?? section;

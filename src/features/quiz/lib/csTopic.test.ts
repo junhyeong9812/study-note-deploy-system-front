@@ -43,7 +43,7 @@ describe("isCsTopic — cs 주제의 판별", () => {
   });
 
   it("다른 폴더의 묶음 주제는 cs 주제가 아니다", () => {
-    expect(isCsTopic(treeNode("languages/kotlin/basics", CHAPTER_FILES))).toBe(false);
+    expect(isCsTopic(treeNode("reference/kotlin/basics", CHAPTER_FILES))).toBe(false);
     expect(isCsTopic(treeNode("practice/cs/os", CHAPTER_FILES))).toBe(false);
   });
 });
@@ -59,6 +59,6 @@ describe("quizTopicOf — 퀴즈의 주제 값", () => {
     expect(quizTopicOf(treeNode("csharp/linq", CHAPTER_FILES))).toBeNull();
     expect(quizTopicOf(treeNode("cs/os", ["README.md"], false))).toBeNull();
     expect(quizTopicOf(treeNode("cs/notes/gc-tuning", ["gc-tuning.md"]))).toBeNull();
-    expect(quizTopicOf(treeNode("languages/kotlin/basics", CHAPTER_FILES))).toBeNull();
+    expect(quizTopicOf(treeNode("reference/kotlin/basics", CHAPTER_FILES))).toBeNull();
   });
 });

@@ -2066,19 +2066,49 @@ describe("채점 결과 — JVM(Java · Kotlin)의 테스트 이름도 처음 ::
   });
 });
 
+describe("채점 결과 — Go 의 테스트 이름도 처음 :: 앞으로 묶는다", () => {
+  /** 러너 README 의 꼴: `<패키지의 import 경로>::<조각>::<조각>…` — 하위 테스트 이름 안의 `:` 는 `\:` 로, `\` 는 `\\` 로 적혀 온다 */
+  const GO_TESTS: TestResult[] = [
+    { name: "lru::TestCacheEvicts", outcome: "failed", message: null, duration_seconds: 0.01 },
+    { name: "lru::TestCacheEvicts::capacity_one", outcome: "failed", message: "용량 1 — 하위 테스트 표지", duration_seconds: 0.01 },
+    { name: "lru/store::TestOpen", outcome: "passed", message: null, duration_seconds: 0.01 },
+    { name: String.raw`lru::TestKeys::page\:\:home`, outcome: "passed", message: null, duration_seconds: 0.01 },
+  ];
+
+  it("묶음의 제목은 패키지(lru · lru/store) · 줄의 글에 하위 테스트와 \\: 가 든 이름이 글자 그대로 보인다", async () => {
+    const { user } = renderOwner({ submit: [ok(verdictResult("failed", { tests: GO_TESTS }))] }, problemInLanguage("go"));
+    await user.click(await ownerReady());
+    const resultRegion = await findRegion("채점 결과");
+
+    const headings = within(resultRegion).queryAllByRole("heading", { level: 3 });
+    expect(headings.map((heading) => heading.textContent)).toEqual(["lru — 통과 1 / 3", "lru/store — 통과 1 / 1"]);
+    const lruItems = within(within(resultRegion).getByRole("list", { name: "lru" })).getAllByRole("listitem");
+    expect(lruItems.map((item) => item.textContent)).toEqual([
+      expect.stringContaining("lru::TestCacheEvicts"),
+      expect.stringContaining("lru::TestCacheEvicts::capacity_one"),
+      expect.stringContaining(String.raw`lru::TestKeys::page\:\:home`),
+    ]);
+    expect(lruItems[1]).toHaveTextContent("용량 1 — 하위 테스트 표지");
+    expect(within(resultRegion).queryByRole("list", { name: "테스트마다" })).toBeNull();
+    expect(resultRegion).toHaveTextContent("통과 2 / 4");
+  });
+});
+
 describe("새 파일의 물음 — 문제의 언어에 맞는 경로를 예로 든다", () => {
-  /** java · kotlin 의 예는 러너의 JVM 거절 규칙(확장자를 뗀 이름이 `Test` 로 시작하거나 `Test` · `Tests` 로 끝나는 `.java` · `.kt`)에 걸리지 않는 이름 */
+  /** java · kotlin 의 예는 러너의 JVM 거절 규칙(확장자를 뗀 이름이 `Test` 로 시작하거나 `Test` · `Tests` 로 끝나는 `.java` · `.kt`)에,
+   *  go 의 예는 러너의 Go 거절 규칙(`*_test.go` · `go.work` · 폴더 `vendor` 등)에 걸리지 않는 이름 · rust 는 아직 규칙이 없는 언어 */
   const NEW_FILE_EXAMPLES = [
     ["python", "pkg/helper.py"],
     ["javascript", "lib/helper.mjs"],
     ["typescript", "lib/helper.ts"],
     ["java", "lru/Helper.java"],
     ["kotlin", "lru/Helper.kt"],
-    ["go", "lib/helper"],
+    ["go", "helper.go"],
+    ["rust", "lib/helper"],
   ] as const;
 
   const problemOf = (language: string) =>
-    language === "javascript" || language === "typescript" || language === "java" || language === "kotlin"
+    language === "javascript" || language === "typescript" || language === "java" || language === "kotlin" || language === "go"
       ? problemInLanguage(language) : problemData({ language });
 
   it.each(NEW_FILE_EXAMPLES)("%s 문제의 새 파일 물음은 '새 파일의 경로(예: %s)'", async (language, example) => {
@@ -2095,6 +2125,7 @@ describe("새 파일의 물음 — 문제의 언어에 맞는 경로를 예로 �
     ["typescript", "solution.ts"],
     ["java", "lru/LruCache.java"],
     ["kotlin", "lru/LruCache.kt"],
+    ["go", "cache.go"],
   ] as const)("%s 문제의 편집기는 그 언어로 연다(CodeEditor 의 language)", async (language, file) => {
     renderOwner({}, problemInLanguage(language));
     await ownerReady();

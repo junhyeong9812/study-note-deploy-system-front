@@ -33,11 +33,11 @@ describe("documentsToLoad — 주제 화면이 가져올 문서", () => {
   });
 
   it("cs 가 아닌 묶음은 지금처럼 질문 · 정리 · 정답과 README 를 가져온다(그 밖의 기록은 아니다)", () => {
-    expect(loadedPaths(subjectNode("languages/kotlin/basics",
+    expect(loadedPaths(subjectNode("reference/kotlin/basics",
       ["1-question.md", "2-summary.md", "3-answer.md", "README.md", "metadata.md"])))
       .toEqual([
-        "languages/kotlin/basics/1-question.md", "languages/kotlin/basics/2-summary.md",
-        "languages/kotlin/basics/3-answer.md", "languages/kotlin/basics/README.md",
+        "reference/kotlin/basics/1-question.md", "reference/kotlin/basics/2-summary.md",
+        "reference/kotlin/basics/3-answer.md", "reference/kotlin/basics/README.md",
       ]);
   });
 

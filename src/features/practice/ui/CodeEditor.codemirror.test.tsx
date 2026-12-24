@@ -384,13 +384,13 @@ describe("편집기(실제 CodeMirror) — 문제의 언어에 맞춘 강조와 
   it("모르는 언어는 강조 없이 오류 없이 연다 — 글은 그대로 보이고 편집도 된다", async () => {
     const consoleError = vi.spyOn(console, "error");
     const onChange = vi.fn();
-    const { container } = renderEditor({ label: "main.go", value: "package main\n", readOnly: false, onChange, language: "go" });
+    const { container } = renderEditor({ label: "main.rs", value: "fn main() {}\n", readOnly: false, onChange, language: "rust" });
     const editorView = await editorViewOf(container);
     expect(languageNameOf(editorView)).toBeNull();
-    expect(screen.getByRole("textbox", { name: "main.go" })).toHaveTextContent("package main");
+    expect(screen.getByRole("textbox", { name: "main.rs" })).toHaveTextContent("fn main() {}");
     expect(screen.queryByRole("alert")).toBeNull();
     typeAtEnd(editorView, "// 끝\n");
-    expect(onChange).toHaveBeenLastCalledWith("package main\n// 끝\n");
+    expect(onChange).toHaveBeenLastCalledWith("fn main() {}\n// 끝\n");
     expect(consoleError).not.toHaveBeenCalled();
     consoleError.mockRestore();
   });
@@ -610,8 +610,96 @@ describe("편집기(실제 CodeMirror) — Kotlin 문제는 Kotlin 문법으로 
   });
 });
 
-describe("편집기(실제 CodeMirror) — 언어가 바뀌면 강조와 들여쓰기도 바뀐다(Java · Kotlin 포함)", () => {
-  it("python → java → typescript → kotlin → javascript", async () => {
+// =====================================================================================================
+// Go 문제(TESTING-practice.md 8절 "편집기" — 언어)
+// go → Go 문법(`@codemirror/legacy-modes/mode/go` 의 `go` 를 `StreamLanguage.define` 으로 — 언어 이름 `go`) · 들여쓰기는 탭.
+// 여러 줄 백틱 글자열과 따옴표 rune(`'"'` · `'\''`) 뒤로 글자열의 색이 번지지 않는다 · 점 하나(`cache.Get`)는 수의 색이 아니다.
+// =====================================================================================================
+const GO_TEXT = [
+  "package lru",                              // 1
+  "",                                         // 2
+  "func (cache *Cache) Peek(key string) bool {", // 3
+  "\tnode, found := cache.index[key] // 찾기",  // 4
+  "\tif !found || cache.Ratio() < 1.5 {",      // 5
+  "\t\treturn cache.Missing(\"none\", .5)",     // 6
+  "\t}",                                      // 7
+  "\treturn node != nil",                     // 8
+  "}",                                        // 9
+  "",
+].join("\n");
+
+describe("편집기(실제 CodeMirror) — Go 문제는 Go 문법으로 칠한다", () => {
+  it("go 는 Go 문법(언어 이름 go) · 들여쓰기 탭 — package · func · if · return 이 keyword 의 색, 글자열 · 주석도", async () => {
+    const consoleError = vi.spyOn(console, "error");
+    const onChange = vi.fn();
+    const { container } = renderEditor({ label: "cache.go", value: GO_TEXT, readOnly: false, onChange, language: "go" });
+    const editorView = await editorViewOf(container);
+    expect(languageNameOf(editorView), "go 문제의 편집기가 Go 문법으로 열리지 않았다").toBe("go");
+    expect(indentOf(editorView), "go 의 들여쓰기는 탭").toBe("\t");
+    await expectLineHighlights(container, editorView, 1, tags.keyword, "keyword", ["package"]);
+    // 내장 타입 string · bool 은 keyword 의 색(문법이 그렇게 읽는다)
+    await expectLineHighlights(container, editorView, 3, tags.keyword, "keyword", ["func", "string", "bool"]);
+    await expectLineHighlights(container, editorView, 5, tags.keyword, "keyword", ["if"]);
+    await expectLineHighlights(container, editorView, 6, tags.keyword, "keyword", ["return"]);
+    await expectLineHighlights(container, editorView, 6, tags.string, "string", ["\"none\""]);
+    await expectLineHighlights(container, editorView, 4, tags.comment, "comment", ["// 찾기"]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    typeAtEnd(editorView, "var tail = 1\n");
+    expect(onChange).toHaveBeenLastCalledWith(`${GO_TEXT}var tail = 1\n`);
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
+
+  it("점 하나는 수의 색이 아니다 — cache.index · cache.Ratio 의 점은 칠하지 않고, 1.5 · .5 는 수의 색 그대로", async () => {
+    const { container } = renderEditor({ label: "cache.go", value: GO_TEXT, readOnly: false, onChange: () => {}, language: "go" });
+    const editorView = await editorViewOf(container);
+    await expectLineHighlights(container, editorView, 5, tags.number, "number", ["1.5"]);
+    await expectLineHighlights(container, editorView, 6, tags.number, "number", [".5"]);
+    await expectLineHighlights(container, editorView, 4, tags.number, "number", []);
+  });
+
+  it("글자열이 번지지 않는다 — 여러 줄 백틱 글자열 · 따옴표가 든 rune 다음의 코드가 제 색", async () => {
+    const stringText = [
+      "var query = `select 'x'",     // 1 — 여러 줄 백틱
+      "  \"unclosed return",         // 2 — 안쪽
+      "` + suffix",                  // 3
+      "var first = 1 // 첫째 뒤",     // 4
+      "var quote = '\"'",            // 5
+      "var second = 2 // 둘째 뒤",    // 6
+      "var tick = '\\''",            // 7
+      "var third = 3 // 셋째 뒤",     // 8
+      "",
+    ].join("\n");
+    const { container } = renderEditor({ label: "strings.go", value: stringText, readOnly: false, onChange: () => {}, language: "go" });
+    const editorView = await editorViewOf(container);
+    await expectLineHighlights(container, editorView, 1, tags.string, "string", ["`select 'x'"]);
+    await expectLineHighlights(container, editorView, 2, tags.keyword, "keyword", []);
+    await expectLineHighlights(container, editorView, 3, tags.string, "string", ["`"]);
+    await expectLineHighlights(container, editorView, 5, tags.string, "string", ["'\"'"]);
+    await expectLineHighlights(container, editorView, 7, tags.string, "string", ["'\\''"]);
+    for (const [lineNumber, number, comment] of [[4, "1", "// 첫째 뒤"], [6, "2", "// 둘째 뒤"], [8, "3", "// 셋째 뒤"]] as const) {
+      await expectLineHighlights(container, editorView, lineNumber, tags.string, "string", []);
+      await expectLineHighlights(container, editorView, lineNumber, tags.keyword, "keyword", ["var"]);
+      await expectLineHighlights(container, editorView, lineNumber, tags.number, "number", [number]);
+      await expectLineHighlights(container, editorView, lineNumber, tags.comment, "comment", [comment]);
+    }
+  });
+
+  it("Enter 의 들여쓰기는 탭 단위 — { 뒤 탭 하나 · 안쪽의 { 뒤 탭 둘", async () => {
+    const { container } = renderEditor({ label: "main.go", value: "func main() {", readOnly: false, onChange: () => {}, language: "go" });
+    const editorView = await editorViewOf(container);
+    editorView.dispatch({ selection: { anchor: editorView.state.doc.length } });
+    insertNewlineAndIndent(editorView);
+    expect(textOf(editorView), "{ 뒤 Enter 의 들여쓰기가 탭 하나가 아니다").toBe("func main() {\n\t");
+
+    editorView.dispatch({ changes: { from: editorView.state.doc.length, insert: "if ready {" }, selection: { anchor: editorView.state.doc.length + "if ready {".length } });
+    insertNewlineAndIndent(editorView);
+    expect(textOf(editorView), "안쪽의 { 뒤 Enter 의 들여쓰기가 탭 둘이 아니다").toBe("func main() {\n\tif ready {\n\t\t");
+  });
+});
+
+describe("편집기(실제 CodeMirror) — 언어가 바뀌면 강조와 들여쓰기도 바뀐다(Java · Kotlin · Go 포함)", () => {
+  it("python → java → typescript → kotlin → go → javascript", async () => {
     const { container, rerender } = renderEditor({ label: "solution.py", value: PYTHON_TEXT, readOnly: false, onChange: () => {}, language: "python" });
     const editorView = await editorViewOf(container);
     expect(languageNameOf(editorView)).toBe("python");
@@ -630,9 +718,14 @@ describe("편집기(실제 CodeMirror) — 언어가 바뀌면 강조와 들여�
     expect(indentOf(editorView), "kotlin 으로 옮겼는데 들여쓰기가 네 칸이 아니다").toBe("    ");
     await expectLineHighlights(container, editorView, 2, tags.keyword, "keyword", ["fun", "when"]);
 
+    rerender({ label: "cache.go", value: GO_TEXT, language: "go" });
+    expect(languageNameOf(editorView), "kotlin 에서 go 문제로 옮겼는데 Go 문법이 아니다").toBe("go");
+    expect(indentOf(editorView), "go 로 옮겼는데 들여쓰기가 탭이 아니다").toBe("\t");
+    await expectLineHighlights(container, editorView, 1, tags.keyword, "keyword", ["package"]);
+
     rerender({ label: "solution.mjs", value: JAVASCRIPT_TEXT, language: "javascript" });
-    expect(languageNameOf(editorView), "kotlin 에서 javascript 문제로 옮겼는데 JS 문법이 아니다").toBe("javascript");
-    expect(indentOf(editorView)).toBe("  ");
+    expect(languageNameOf(editorView), "go 에서 javascript 문제로 옮겼는데 JS 문법이 아니다").toBe("javascript");
+    expect(indentOf(editorView), "go 의 탭 들여쓰기가 javascript 로 샜다").toBe("  ");
   });
 
   it("파일 이름이 같아도 언어만 바뀌면 강조가 바뀐다 — javascript → java → kotlin", async () => {

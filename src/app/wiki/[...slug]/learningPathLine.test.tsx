@@ -44,6 +44,8 @@ function folder(path: string, children: TreeNode[]): TreeNode {
   return { name: segments[segments.length - 1], path, prev: segments.slice(0, -1).join("/"), is_subject: false, docs: [], children };
 }
 
+const LANGUAGE_TOPICS = ["01-variables", "02-operators"].map((name) => `languages/java/syntax/${name}`);
+
 const TREE: TreeData = {
   commit_sha: "c".repeat(40),
   tree: {
@@ -53,6 +55,7 @@ const TREE: TreeData = {
         folder("cs/network", ["01-osi", "02-ip", "03-tcp", "04-udp", "05-dns", "99-extra"].map((name) => chapterTopic(`cs/network/${name}`))),
         folder("cs/foundations", [chapterTopic("cs/foundations/old-topic")]),
       ]),
+      folder("languages", [folder("languages/java", [folder("languages/java/syntax", LANGUAGE_TOPICS.map(chapterTopic))])]),
       folder("playground", [folder("playground/java", [chapterTopic("playground/java/01-basics")])]),
     ],
   },
@@ -135,6 +138,22 @@ describe("cs 주제 화면 — 경로 줄", () => {
     expect(line).toHaveTextContent("network 경로의 5 번째 (전체 5)");
     expect(within(line).queryByRole("link", { name: /다음 주제/ })).toBeNull();
     expect(within(line).getByRole("link", { name: "경로 보기" })).toHaveAttribute("href", "/learn/cs/network");
+  });
+});
+
+describe("언어 주제 화면 — 경로 줄", () => {
+  it("경로는 앞 두 마디(languages/java)로 묻고, 경로의 이름 · 자리 · 다음 주제 · 경로 보기를 보인다", async () => {
+    pathReply = (url) => (url.searchParams.get("id") === "languages/java" ? envelope({
+      id: "languages/java", name: "Java 문법", progress: "none", content_sha: "d".repeat(40), next_topic: null,
+      topics: LANGUAGE_TOPICS.map((topic) => ({
+        topic, name: topic.split("/").slice(2).join("/"), kind: "quiz", state: "not_started", questions_total: 3, questions_answered: 0, questions_correct: 0,
+      })),
+    }) : rejection(404, "not_found"));
+    await renderTopic(LANGUAGE_TOPICS[0]);
+    const line = await screen.findByRole("navigation", { name: "학습 경로" });
+    expect(line).toHaveTextContent("Java 문법 경로의 1 번째 (전체 2)");
+    expect(within(line).getByRole("link", { name: "다음 주제: syntax/02-operators" })).toHaveAttribute("href", `/wiki/${LANGUAGE_TOPICS[1]}`);
+    expect(within(line).getByRole("link", { name: "경로 보기" })).toHaveAttribute("href", "/learn/languages/java");
   });
 });
 

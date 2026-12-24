@@ -12,7 +12,7 @@
   - 닿지 못하면 503 `{"success":false,"error":{"code":"backend_unreachable"}}`.
 
 ### 주제 화면(`page.tsx` → `CsTopicView`)
-- 퀴즈 주제(cs · playground)면 서버가 정리 글의 절을 받는다 — 테스트의 가짜는 `backendGet("/api/doc/sections?path=<정리 글>")` 과 fetch(`…/api/doc/sections`) 어느 쪽으로 불러도 같은 답을 준다. 지금의 `/api/doc` 은 그대로 불러도 된다(테스트가 세지 않는다).
+- 퀴즈 주제(cs · playground · languages)면 서버가 정리 글의 절을 받는다 — 테스트의 가짜는 `backendGet("/api/doc/sections?path=<정리 글>")` 과 fetch(`…/api/doc/sections`) 어느 쪽으로 불러도 같은 답을 준다. 지금의 `/api/doc` 은 그대로 불러도 된다(테스트가 세지 않는다).
 - 받은 `sections` 가 꼴에 맞으면 절마다 `<section id="s-<id>">` 하나를 응답의 차례대로 정리 영역 안에 그린다. 절의 글은 지금의 마크다운 렌더(`ClientMarkdown` — 링크가 B 창을 여는 것 그대로).
 - 꼴: `data.sections` 가 비지 않은 배열이고 모든 항목의 `id` · `title` · `markdown` 이 글자 · `level` 이 수 1 · 2 · 3. **하나라도 어긋나면 받지 못한 것**(404 · 503 · 봉투가 아님 · 빈 목록과 같게) — 지금처럼 `/api/doc` 의 글을 한 덩어리로 그리고 목차 · 단추 · `s-` section 이 없다. 쪽은 선다(퀴즈 · 채팅 그대로).
 - 범위 밖 — `sections` 를 부르지 않는다: 단일 글의 분할 리더(`cs/gc-tuning` 같은 단일 기록 · history 의 편) · cs 가 아닌 묶음 주제 · 폴더의 README · B 창의 글.
