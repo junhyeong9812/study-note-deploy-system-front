@@ -197,6 +197,7 @@ describe("제출 — 할 일 돌리기", () => {
     const unused = vi.fn(() => Promise.reject(new Error("이 테스트에서 부르지 않는다")));
     return {
       loadProblems: unused, loadProblem: unused, loadSolution: unused, submit, loadSubmissions: unused, loadSubmission: unused,
+      loadReview: unused, requestReview: unused,
       checkOwner: vi.fn(() => Promise.resolve(false)),
     };
   }

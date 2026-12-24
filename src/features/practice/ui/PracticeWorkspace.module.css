@@ -169,3 +169,25 @@
 @media (max-width: 799px) {
   .sideBySide { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ---- 제출에 대한 Claude 의 의견: 채점 결과와 다른 칸 — 점선 테두리로 가른다(판정의 제목 · 색은 쓰지 않는다).
+   편집기 칸에서는 채점 결과처럼 칸의 절반까지 안에서 스크롤, 지난 제출 안에서는 그대로 펼친다 ---- */
+.opinion {
+  display: flex; flex-direction: column; gap: var(--space-2); min-width: 0;
+  border: 1px dashed var(--line); border-radius: var(--radius-md); padding: var(--space-3); font-size: var(--text-sm);
+}
+.editor > .opinion { flex: 0 1 auto; max-height: 50%; overflow-y: auto; }
+.opinionRequest { align-self: flex-start; }
+.opinionRequest[aria-disabled="true"] { cursor: default; color: var(--muted); }
+.opinionStatus { font-size: var(--text-xs); font-weight: 600; overflow-wrap: anywhere; }
+/* 빈 알림도 지우지 않는다(글이 들어올 때 읽어 주게) — 흐름에서만 빼서 틈이 둘이 되지 않게 한다 */
+.opinionStatus:empty { position: absolute; }
+.opinionItem { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.opinionItemTitle { font-size: var(--text-xs); font-weight: 700; overflow-wrap: anywhere; }
+.opinionText { white-space: pre-wrap; overflow-wrap: anywhere; }
+.opinionStep { padding-left: var(--space-4); }
+.opinionSummary { cursor: pointer; }
+.opinion details p { margin-top: var(--space-1); }
+@media (max-width: 1199px) {
+  .editor > .opinion { max-height: none; overflow: visible; }
+}

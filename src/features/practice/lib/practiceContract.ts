@@ -54,6 +54,10 @@ export interface PracticeApi {
   submit(body: SubmissionBody): Promise<PracticeApiResponse>;
   loadSubmissions(problemPath: string): Promise<PracticeApiResponse>;
   loadSubmission(submissionId: string): Promise<PracticeApiResponse>;
+  /** 저장된 의견과 새로 부를 수 있는지 — Claude 를 부르지 않는다 */
+  loadReview(submissionId: string): Promise<PracticeApiResponse>;
+  /** 의견을 받는다(길면 1분) — 저장된 것이 있으면 그것이 온다 */
+  requestReview(submissionId: string): Promise<PracticeApiResponse>;
   /** `/api/owner` — 200 · 봉투 성공 · `data.owner === true` 일 때만 true. 그 밖(거절 · 오류 · 깨진 몸 · fetch 의 거절)은 모두 false(던지지 않는다) */
   checkOwner(): Promise<boolean>;
 }

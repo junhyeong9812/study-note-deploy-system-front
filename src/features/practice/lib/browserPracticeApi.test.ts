@@ -48,6 +48,18 @@ describe("browserPracticeApi — 부르는 곳", () => {
     expect(calls[1].url.search).toBe("");
   });
 
+  it("의견의 조회는 <번호>/review 를 GET 으로, 의견 받기는 같은 길에 몸 없이 POST — 번호는 경로 조각 하나로 인코딩된다", async () => {
+    const { calls } = fakeFrontRoutes(() => backendResponse(200, OK_ENVELOPE));
+    await browserPracticeApi.loadReview(SUBMISSION_ID);
+    await browserPracticeApi.requestReview(SUBMISSION_ID);
+    await browserPracticeApi.requestReview("../x?y");
+    expect(calls.map((call) => [call.method, call.url.pathname, call.body])).toEqual([
+      ["GET", `/api/practice/submissions/${SUBMISSION_ID}/review`, ""],
+      ["POST", `/api/practice/submissions/${SUBMISSION_ID}/review`, ""],
+      ["POST", `/api/practice/submissions/${encodeURIComponent("../x?y")}/review`, ""],
+    ]);
+  });
+
   it("submit 은 /api/practice/submissions 에 POST — application/json 이고 몸은 받은 값 그대로의 JSON", async () => {
     const { calls } = fakeFrontRoutes(() => backendResponse(200, OK_ENVELOPE));
     await browserPracticeApi.submit(BODY);

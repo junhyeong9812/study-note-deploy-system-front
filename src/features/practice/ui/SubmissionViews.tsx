@@ -1,7 +1,7 @@
 /** 작업 화면의 제출 쪽 그림 — 채점 결과 · 제출 기록 · 지난 제출 · 모범 답안(계약: `TESTING-practice.md` 7 · 8절).
  *  상태와 부르기는 `PracticeWorkspace` 가 들고, 여기는 받은 것을 그리기만 한다.
  *  러너 · backend 에서 온 글(테스트 이름 · 메시지 · 출력 · 까닭 · 경로 · 파일 내용)은 모두 React 의 글자로만 그린다(HTML · 마크다운으로 해석하지 않는다). */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { PracticeFile, SubmissionDetailData, SubmissionResultData, SubmissionSummary, TestResult, Verdict } from "@/features/practice/lib/practiceContract";
 import styles from "./PracticeWorkspace.module.css";
 
@@ -178,9 +178,9 @@ export type PastLoad =
   | { kind: "ready"; submissionId: string; detail: SubmissionDetailData }
   | { kind: "failed"; submissionId: string };
 
-/** 지난 제출 — 그 결과와 낸 파일. "이 제출을 편집기로"는 화면이 확인을 받은 뒤 묶음을 바꾼다 */
-export function PastSubmission({ past, onToEditor, onClose }: {
-  past: PastLoad; onToEditor: (detail: SubmissionDetailData) => void; onClose: () => void;
+/** 지난 제출 — 그 결과 · 그 제출에 대한 의견의 칸(`review`) · 낸 파일. "이 제출을 편집기로"는 화면이 확인을 받은 뒤 묶음을 바꾼다 */
+export function PastSubmission({ past, review, onToEditor, onClose }: {
+  past: PastLoad; review: ReactNode; onToEditor: (detail: SubmissionDetailData) => void; onClose: () => void;
 }) {
   return (
     <section aria-label="지난 제출" className={styles.review}>
@@ -194,6 +194,7 @@ export function PastSubmission({ past, onToEditor, onClose }: {
       {past.kind === "ready" && (
         <>
           <ResultBody result={past.detail} Heading="h3" />
+          {review}
           <div className={styles.reviewHead}>
             <h3 className={styles.panelTitle}>낸 파일</h3>
             <button type="button" className={styles.action} onClick={() => onToEditor(past.detail)}>이 제출을 편집기로</button>

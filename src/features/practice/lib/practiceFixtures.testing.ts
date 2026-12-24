@@ -107,7 +107,7 @@ export function submissionDetail(submissionId: string, status: Verdict, files: P
 
 // ---- 가짜 front 경로: 길마다 차례대로 답한다. 준비하지 않은 호출은 적어 두고(unexpectedCalls) 500 으로 답한다 ----
 export type Reply = Response | Error | ((call: BackendCall) => Response | Promise<Response>);
-export type PracticeRoute = "owner" | "problems" | "problem" | "solution" | "submit" | "submissions" | "submission";
+export type PracticeRoute = "owner" | "problems" | "problem" | "solution" | "submit" | "submissions" | "submission" | "review" | "requestReview";
 export type PracticeRouteScript = Partial<Record<PracticeRoute, Reply[]>>;
 
 export function practiceRouteOf(call: BackendCall): PracticeRoute | null {
@@ -118,6 +118,7 @@ export function practiceRouteOf(call: BackendCall): PracticeRoute | null {
   if (call.method === "GET" && pathname === "/api/practice/solution") return "solution";
   if (call.method === "POST" && pathname === "/api/practice/submissions") return "submit";
   if (call.method === "GET" && pathname === "/api/practice/submissions") return "submissions";
+  if (/^\/api\/practice\/submissions\/[^/]+\/review$/.test(pathname)) return call.method === "GET" ? "review" : call.method === "POST" ? "requestReview" : null;
   if (call.method === "GET" && pathname.startsWith("/api/practice/submissions/")) return "submission";
   return null;
 }
@@ -130,6 +131,8 @@ export function practiceRoutes(script: PracticeRouteScript, unexpectedCalls: str
     const route = practiceRouteOf(call);
     const reply = route === null ? undefined : script[route]?.shift();
     if (reply === undefined) {
+      // 의견의 조회를 준비하지 않은 테스트 = 그 길이 없는 옛 backend — 화면은 의견이 없던 때와 같아야 한다
+      if (route === "review") return fail(500, "internal");
       const other = otherRoute?.(call);
       if (other) return other;
       unexpectedCalls.push(`${call.method} ${call.url.pathname}${call.url.search}`);
