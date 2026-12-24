@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
+import { useRoadmapState } from "@/features/learning/lib/roadmapConversation";
 import { callQuizRoute } from "@/features/quiz/lib/browserQuizApi";
 import { refreshAccount, useLatestAccount, type Account } from "@/shared/lib/account";
 import styles from "./SiteFooter.module.css";
@@ -22,6 +23,9 @@ const ACCOUNT_STORAGE_NOTICE = STORED_CONTENT_NOTICE +
 const UNKNOWN_ACCOUNT_STORAGE_NOTICE = STORED_CONTENT_NOTICE +
   "퀴즈 기록과 읽음 표시는 마지막 방문부터 1년(로그인한 계정의 것은 직접 지우기 전까지), " +
   "대화는 마지막 대화부터 7일이 지나면 지워지고, 그 전에 직접 지울 수 있습니다.";
+
+/** 로드맵에게 묻기의 고지 — 그 칸이 선 화면(`/learn` · 기능이 켜짐)에서만 보인다. 자세한 것은 칸의 "Claude 에 보내는 것" */
+const ROADMAP_NOTICE = "로드맵에게 묻는 질문은 최근 대화, 학습 진행의 요약과 함께 Claude 에 보냅니다.";
 
 /** 상태마다의 고지 — 받기 전(서버 렌더 포함) · 로그인 전 · 기능이 꺼짐은 같은 글이다 */
 function storageNotice(account: Account | null | undefined): string {
@@ -129,6 +133,7 @@ export default function SiteFooter({ visitNotice = false }: { visitNotice?: bool
   const focusButtonWhenIdle = useRef(false);
   const confirmationTextId = useId();
   const latestAccount = useLatestAccount();
+  const roadmapOffered = useRoadmapState().conversation !== null;
 
   const confirmationOpen = step.kind === "confirming" || step.kind === "deleting";
   useEffect(() => {
@@ -194,6 +199,7 @@ export default function SiteFooter({ visitNotice = false }: { visitNotice?: bool
   return (
     <footer className={styles.footer}>
       <p className={styles.notice}>{storageNotice(latestAccount)}</p>
+      {roadmapOffered && <p className={styles.notice}>{ROADMAP_NOTICE}</p>}
       {visitNotice && <p className={styles.notice}>{VISIT_NOTICE}</p>}
       <button type="button" ref={deleteButtonRef} className={styles.button}
               disabled={step.kind === "checking" || step.kind === "deleting"} onClick={() => checkRecords()}>

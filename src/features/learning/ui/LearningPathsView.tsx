@@ -3,6 +3,7 @@ import Header from "@/shared/ui/Header";
 import {
   startingLink, type LearningGroup, type LearningPathSummary, type LearningPathsData, type LearningProgress,
 } from "@/features/learning/lib/learningPaths";
+import RoadmapAgentPanel, { type RoadmapProgressSummary } from "./RoadmapAgentPanel";
 import styles from "./LearningPath.module.css";
 
 /** 진행 막대 — 끝낸 수 / 전체 수. 접근 이름 "<경로 이름> 진행" */
@@ -94,7 +95,26 @@ function groupsBySection(groups: LearningGroup[]): { section: string; groups: Le
   return [...sections].map(([section, sectionGroups]) => ({ section, groups: sectionGroups }));
 }
 
-/** `/learn` — 맨 위 이어서 공부(기록이 없으면 처음부터 시작) · 진행의 안내 · 갈래마다 묶음(Part)과 경로의 카드. `data` 가 null 이면 불러오지 못한 것 */
+/** 로드맵 칸의 진행 한 줄 — 답의 요약에서 센다(`topics_started` 는 끝낸 것도 세므로 뺀다). 기록이 없거나 읽지 못했으면 null */
+function progressSummary(data: LearningPathsData): RoadmapProgressSummary | null {
+  if (data.progress !== "loaded") return null;
+  const paths = data.groups.flatMap((group) => group.paths);
+  const completed = paths.reduce((sum, path) => sum + path.topics_completed, 0);
+  const started = paths.reduce((sum, path) => sum + path.topics_started, 0);
+  const current = paths.find((path) => path.id === data.resume?.path_id);
+  return {
+    completed, inProgress: Math.max(0, started - completed),
+    currentPath: current ? { name: current.name, completed: current.topics_completed, total: current.topics_total } : null,
+  };
+}
+
+/** 처음 시작할 경로 — 병행 묶음(도구 트랙)이 아닌 첫 묶음의 첫 경로 */
+function firstPathOf(data: LearningPathsData): { id: string; name: string } | null {
+  const path = data.groups.find((group) => !group.parallel && group.paths.length > 0)?.paths[0];
+  return path ? { id: path.id, name: path.name } : null;
+}
+
+/** `/learn` — 맨 위 이어서 공부(기록이 없으면 처음부터 시작) · 진행의 안내 · 로드맵에게 묻기(켜졌을 때만) · 갈래마다 묶음(Part)과 경로의 카드. `data` 가 null 이면 불러오지 못한 것 */
 export default function LearningPathsView({ data }: { data: LearningPathsData | null }) {
   // 기록을 읽지 못했으면(unavailable) 어디서 이어 갈지 모른다 — 시작 링크를 내지 않는다(startingLink 가 null)
   const start = data ? startingLink(data) : null;
@@ -111,6 +131,7 @@ export default function LearningPathsView({ data }: { data: LearningPathsData | 
               <p><Link href={`/wiki/${start.topic.topic}`} className={styles.start}>{start.text}</Link></p>
             )}
             <ProgressNotice progress={data.progress} />
+            <RoadmapAgentPanel progress={progressSummary(data)} firstPath={firstPathOf(data)} />
             {groupsBySection(data.groups).map(({ section, groups }) => (
               <SectionBlock key={section} section={section} groups={groups} />
             ))}
