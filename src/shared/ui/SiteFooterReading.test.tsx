@@ -3,7 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { backendResponse, fakeFrontRoutes } from "@/shared/api/fakeBackend.testing";
+import { accountReply, backendResponse, fakeFrontRoutes } from "@/shared/api/fakeBackend.testing";
 import SiteFooter from "./SiteFooter";
 
 /*
@@ -23,9 +23,12 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 /** 가짜 front 경로 — 지워질 수(GET /api/quiz/my-records)만 답한다 */
 function countsRoute(data: Record<string, unknown>) {
-  return fakeFrontRoutes((call) => (call.method === "GET" && call.url.pathname === "/api/quiz/my-records"
-    ? backendResponse(200, { success: true, data })
-    : backendResponse(500, { success: false, error: { code: "unexpected_call_in_test" } })));
+  return fakeFrontRoutes((call) => {
+    if (call.url.pathname === "/api/account/me") return accountReply();
+    return call.method === "GET" && call.url.pathname === "/api/quiz/my-records"
+      ? backendResponse(200, { success: true, data })
+      : backendResponse(500, { success: false, error: { code: "unexpected_call_in_test" } });
+  });
 }
 
 async function openConfirmation(data: Record<string, unknown>): Promise<HTMLElement | null> {

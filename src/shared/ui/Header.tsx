@@ -27,7 +27,7 @@ export default function Header({ search = true }: { search?: boolean } = {}) {
         <Link href="/recent" className={`${styles.navLink} ${styles.shortLabel}`} aria-label="최근 바뀐 글" data-short-label="최근">최근 바뀐 글</Link>
         {/* 밖의 쪽(GitHub Pages)이라 새 탭으로 연다 */}
         <a href={REFERENCE_HUB_URL} target="_blank" rel="noopener noreferrer" className={`${styles.navLink} ${styles.referenceLink}`}>스터디 레퍼런스</a>
-        {/* 사용자 자리(오른쪽 끝 · 테마 단추 앞) — 로그인 단추는 T7 에서 이 자리에 */}
+        {/* 사용자 자리(오른쪽 끝 · 테마 단추 앞) — 세션이나 GitHub 이름의 표시와 "로그인" 링크(로그인 기능이 켜졌을 때만) */}
         <HeaderUserButton />
         <ThemeToggle />
         <ChatToggle />

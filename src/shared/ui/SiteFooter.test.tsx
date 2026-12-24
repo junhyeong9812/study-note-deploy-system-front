@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
-import { backendResponse, fakeFrontRoutes, type BackendCall } from "@/shared/api/fakeBackend.testing";
+import { accountReply, backendResponse, fakeFrontRoutes, type BackendCall } from "@/shared/api/fakeBackend.testing";
 import { TWO_TOPIC_ITEMS, reviewResponse } from "@/features/quiz/lib/todayReview.testing";
 import TodayReview from "@/features/quiz/ui/TodayReview";
 import RootLayout from "@/app/layout";
@@ -39,6 +39,7 @@ let unexpectedCalls: string[] = [];
 
 function frontRoutes(script: RouteScript) {
   const { calls } = fakeFrontRoutes(async (call) => {
+    if (call.method === "GET" && call.url.pathname === "/api/account/me") return accountReply();
     const route = routeOf(call);
     const reply = route === null ? undefined : script[route]?.shift();
     if (reply === undefined) {
