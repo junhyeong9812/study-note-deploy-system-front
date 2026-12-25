@@ -29,6 +29,8 @@ export const browserPracticeApi: PracticeApi = {
   loadSolution: (problemPath) => callPracticeRoute(`/api/practice/solution?path=${encodeURIComponent(problemPath)}`),
   loadSubmissions: (problemPath) => callPracticeRoute(`/api/practice/submissions?path=${encodeURIComponent(problemPath)}`),
   loadSubmission: (submissionId) => callPracticeRoute(`/api/practice/submissions/${encodeURIComponent(submissionId)}`),
+  loadReview: (submissionId) => callPracticeRoute(`/api/practice/submissions/${encodeURIComponent(submissionId)}/review`),
+  requestReview: (submissionId) => callPracticeRoute(`/api/practice/submissions/${encodeURIComponent(submissionId)}/review`, { method: "POST" }),
   submit: (body) => callPracticeRoute("/api/practice/submissions", {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
   }),

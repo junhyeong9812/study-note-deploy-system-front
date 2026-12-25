@@ -28,6 +28,7 @@ const routeLoaders: Record<string, () => Promise<RouteModule>> = {
   solution: () => import("./solution/route"),
   submissions: () => import("./submissions/route"),
   submission: () => import("./submissions/[id]/route"),
+  review: () => import("./submissions/[id]/review/route"),
 };
 
 async function loadRoute(name: string): Promise<RouteModule> {
@@ -48,6 +49,7 @@ const READ_PATHS: ReadPath[] = [
   { route: "solution", pathAndQuery: "/api/practice/solution?path=cs/os/process/practice/01-fork" },
   { route: "submissions", pathAndQuery: "/api/practice/submissions?path=cs/os/process/practice/01-fork" },
   { route: "submission", pathAndQuery: `/api/practice/submissions/${SUBMISSION_ID}`, context: { params: Promise.resolve({ id: SUBMISSION_ID }) } },
+  { route: "review", pathAndQuery: `/api/practice/submissions/${SUBMISSION_ID}/review`, context: { params: Promise.resolve({ id: SUBMISSION_ID }) } },
 ];
 const LABELLED_READ_PATHS = READ_PATHS.map((path) => [`GET ${path.pathAndQuery}`, path] as const);
 
@@ -129,7 +131,7 @@ describe("실습의 읽기 — 공통 중계로 backend 의 같은 길에", () =
 
   it("route 파일마다 backend 에 있는 메서드만 연다", async () => {
     const expected: Record<string, string[]> = {
-      problems: ["GET"], problem: ["GET"], solution: ["GET"], submissions: ["GET", "POST"], submission: ["GET"],
+      problems: ["GET"], problem: ["GET"], solution: ["GET"], submissions: ["GET", "POST"], submission: ["GET"], review: ["GET", "POST"],
     };
     for (const [route, methods] of Object.entries(expected)) {
       const routeModule = await loadRoute(route);

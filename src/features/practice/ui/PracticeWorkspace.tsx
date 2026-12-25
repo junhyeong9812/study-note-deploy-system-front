@@ -7,15 +7,17 @@ import Markdown from "@/features/wiki/ui/Markdown";
 import { browserPracticeApi } from "@/features/practice/lib/browserPracticeApi";
 import { bundleRejectionText, createFile, deletePath, renamePath, writeFile, type BundleChange } from "@/features/practice/lib/fileBundle";
 import { openDraft, saveDraft, type DraftNotice } from "@/features/practice/lib/draftStorage";
+import { errorCodeOf, successDataOf } from "@/features/practice/lib/practiceEnvelope";
 import { topicPathOf } from "@/features/practice/lib/practicePaths";
 import {
   UNKNOWN_OUTCOME_REASONS, isSubmissionDetail, isSubmissionSummary, notJudgedText, runSubmissionEffect, startSubmission, submissionTransition,
   type SubmissionEffect, type SubmissionEvent, type SubmissionNotice, type SubmissionState,
 } from "@/features/practice/lib/submissionFlow";
 import {
-  type PracticeApiResponse, type PracticeFile, type ProblemData, type SubmissionDetailData, type SubmissionSummary,
+  type PracticeApiResponse, type PracticeFile, type ProblemData, type SubmissionDetailData, type SubmissionResultData, type SubmissionSummary,
 } from "@/features/practice/lib/practiceContract";
 import CodeEditor from "./CodeEditor";
+import SubmissionReview from "./SubmissionReview";
 import {
   PastSubmission, SideBySide, SolutionView, SubmissionHistory, SubmissionResult, type HistoryLoad, type PastLoad, type SolutionLoad,
 } from "./SubmissionViews";
@@ -75,20 +77,6 @@ function problemLoadOf(response: PracticeApiResponse): ProblemLoad {
   if (code === "problem_not_found" || code === "invalid_path") return { kind: "not_found" };
   if (code === "problem_invalid") return { kind: "invalid", detail: typeof body.error?.detail === "string" ? body.error.detail : null };
   return { kind: "failed" };
-}
-
-/** 성공 봉투의 data — 2xx · `success: true` · 객체일 때만. 그 밖은 null(모름) */
-function successDataOf(response: PracticeApiResponse): Record<string, unknown> | null {
-  const body = response.body as { success?: unknown; data?: unknown } | null;
-  const isSuccessStatus = response.status >= 200 && response.status < 300;
-  if (!isSuccessStatus || typeof body !== "object" || body === null || body.success !== true) return null;
-  return typeof body.data === "object" && body.data !== null ? (body.data as Record<string, unknown>) : null;
-}
-
-function errorCodeOf(response: PracticeApiResponse): string | null {
-  const body = response.body as { success?: unknown; error?: { code?: unknown } | null } | null;
-  if (typeof body !== "object" || body === null || body.success !== false) return null;
-  return typeof body.error?.code === "string" ? body.error.code : null;
 }
 
 /** 제출 기록의 목록 — 줄마다 칸을 다 갖췄을 때만. 받은 차례(최근 것부터) 그대로 둔다 */
@@ -435,6 +423,15 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
 
   const isSelected = (kind: NonNullable<Selection>["kind"], path: string) => selection?.kind === kind && selection.path === path;
 
+  /** 그 제출에 대한 Claude 의 의견 — 가리킬 번호가 없거나 러너가 거절한 제출에는 두지 않는다. 제출마다 새 칸(`key`)이라 옮긴 뒤 온 답은 버려진다 */
+  const reviewOf = (result: SubmissionResultData, Heading: "h2" | "h3") =>
+    result.submission_id === null || result.status === "rejected" ? null : (
+      <SubmissionReview key={result.submission_id} submissionId={result.submission_id} passed={result.status === "passed"}
+                        Heading={Heading} onOwnerOnly={revokeRead} />
+    );
+  /** 지난 제출로 연 것이 방금 채점한 그 제출이면 의견은 채점 결과 아래에 이미 있다 — 같은 단추를 둘 두지 않는다 */
+  const pastReview = past?.kind === "ready" && past.detail.submission_id !== submission.result?.submission_id ? reviewOf(past.detail, "h3") : null;
+
   const closeSolution = () => { setSolution(null); setSideBySide(false); };
 
   return (
@@ -530,11 +527,12 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
       {submission.notice !== null && <NotJudgedNotice notice={submission.notice} />}
       {/* 채점 결과도 주인 전용 — 거둬지면 모범 답안 · 지난 제출 · 제출 기록과 함께 사라진다 */}
       {isOwner && submission.result !== null && <SubmissionResult result={submission.result} />}
+      {isOwner && submission.result !== null && reviewOf(submission.result, "h2")}
       </div>
 
       {isOwner && (past !== null || solution !== null) && (
         <div className={styles.reviews}>
-          {past !== null && <PastSubmission past={past} onToEditor={pastToEditor} onClose={closePast} />}
+          {past !== null && <PastSubmission past={past} review={pastReview} onToEditor={pastToEditor} onClose={closePast} />}
           {solution !== null && (
             <SolutionView solution={solution} sideBySide={sideBySide} onToggleSideBySide={() => setSideBySide(!sideBySide)} onClose={closeSolution} />
           )}
