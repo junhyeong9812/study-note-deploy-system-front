@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
 import Link from "next/link";
 import { callQuizRoute } from "@/features/quiz/lib/browserQuizApi";
 import { withdrawAccount, type Account, type WithdrawalResult } from "@/shared/lib/account";
@@ -22,6 +22,7 @@ const TABS: { tab: LearningRecordTab; label: string }[] = [
 /** 공부 기록의 모달 — 탭 "기록"(최근 12주의 막대 · 날짜별 목록) · "경로"(Part 마다 경로의 진행 — 처음 고를 때 경로 전체를 부른다) · "나".
  *  `history` 가 null(로그인했는데 기록이 없거나 받지 못함)이면 보일 것이 없는 "기록" 탭을 두지 않는다.
  *  머리띠 안에 그린다(화면에 고정 — 열린 동안 머리띠가 드로어 위로 올라선다: Header.module.css). 닫기 = 단추 · Esc(window 의 capture 에서 가로챈다 · 한글 조합 중은 무시) · 배경 · Tab 은 안에서 돈다 — 닫힌 뒤의 포커스는 부르는 쪽(onClose)이 돌린다.
+ *  탈퇴를 보내는 동안은 닫기 · 다른 탭 · 안의 링크를 막는다 — 떠나면 진행과 실패의 글이 사라지고 탈퇴를 다시 누를 수 있다.
  *  열린 동안 뒤의 쪽은 스크롤되지 않는다(body 의 overflow — 닫으면 원래 값). */
 export default function LearningRecordDialog({ history, account, initialTab, onClose }: {
   history: LearningHistoryData | null;
@@ -34,7 +35,14 @@ export default function LearningRecordDialog({ history, account, initialTab, onC
   const [pathsOpened, setPathsOpened] = useState(initialTab === "paths");
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  const [withdrawing, setWithdrawing] = useState(false);
+  const close = () => { if (!withdrawing) onClose(); };
+  onCloseRef.current = close;
+  /** 안의 링크 — 쪽을 옮기며 모달을 닫는다 */
+  const followLink = (event: ReactMouseEvent) => {
+    if (withdrawing) event.preventDefault();
+    else onClose();
+  };
   const baseId = useId();
   const tabId = (tab: LearningRecordTab) => `${baseId}-${tab}`;
   const panelId = (tab: LearningRecordTab) => `${baseId}-${tab}-panel`;
@@ -91,17 +99,17 @@ export default function LearningRecordDialog({ history, account, initialTab, onC
   };
 
   return (
-    <div className={styles.backdrop} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <div className={styles.backdrop} onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
       <div role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className={styles.dialog} onKeyDown={onDialogKey}>
         <div className={styles.dialogHead}>
           <h2 id={titleId} className={styles.dialogTitle}>공부 기록</h2>
-          <button ref={closeButtonRef} type="button" className={styles.closeButton} onClick={onClose}>닫기</button>
+          <button ref={closeButtonRef} type="button" className={styles.closeButton} disabled={withdrawing} onClick={close}>닫기</button>
         </div>
         <div role="tablist" aria-label="공부 기록의 보기" className={styles.tabList}>
           {tabs.map(({ tab, label }) => (
             <button key={tab} type="button" role="tab" id={tabId(tab)} aria-selected={tab === active}
                     aria-controls={tab === active ? panelId(tab) : undefined}
-                    tabIndex={tab === active ? 0 : -1} className={styles.tab} onClick={() => select(tab)} onKeyDown={onTabKey}>
+                    tabIndex={tab === active ? 0 : -1} disabled={withdrawing} className={styles.tab} onClick={() => select(tab)} onKeyDown={onTabKey}>
               {label}
             </button>
           ))}
@@ -110,10 +118,10 @@ export default function LearningRecordDialog({ history, account, initialTab, onC
           {active === "record" && history !== null && <RecordTab history={history} />}
           {/* 경로 탭은 처음 고를 때 그리고 그 뒤로는 살려 둔다 — 다시 골라도 경로를 다시 부르지 않는다 */}
           {pathsOpened && <div hidden={active !== "paths"}><PathsTab /></div>}
-          {active === "me" && <MeTab history={history} account={account} onClose={onClose} />}
+          {active === "me" && <MeTab history={history} account={account} onFollowLink={followLink} onWithdrawingChange={setWithdrawing} />}
         </div>
         <div className={styles.dialogFoot}>
-          <Link href="/learn" onClick={onClose}>전체 보기</Link>
+          <Link href="/learn" onClick={followLink}>전체 보기</Link>
         </div>
       </div>
     </div>
@@ -260,7 +268,7 @@ export function LoginLink({ className, applicationsOpen = false, children }: { c
   return (
     <a href={loginAddress()} className={className} aria-label={children} data-short-label={children}
        title={applicationsOpen
-         ? "처음이면 가입 신청이 됩니다. 승인된 뒤 로그인하면 이 브라우저의 기록이 계정으로 합쳐집니다"
+         ? "처음이면 가입을 신청하게 됩니다. 승인된 뒤 로그인하면 이 브라우저의 기록이 계정으로 합쳐집니다"
          : "GitHub 로 로그인하면 이 브라우저의 기록이 계정으로 합쳐집니다"}
        onClick={(event) => {
          event.currentTarget.href = loginAddress();   // 그린 뒤 주소의 질의가 바뀌었을 수 있다
@@ -279,13 +287,19 @@ function accountStateText(account: Account | null | undefined): string {
 }
 
 /** 저장하는 정보의 안내 쪽으로 — 옮기면서 모달을 닫는다 */
-function DataNoticeLink({ onClose }: { onClose: () => void }) {
-  return <Link href="/account/data-notice" onClick={onClose}>저장하는 정보와 지우는 법</Link>;
+function DataNoticeLink({ onFollowLink }: { onFollowLink: (event: ReactMouseEvent) => void }) {
+  return <Link href="/account/data-notice" onClick={onFollowLink}>저장하는 정보와 지우는 법</Link>;
 }
 
-function MeTab({ history, account, onClose }: { history: LearningHistoryData | null; account: Account | null | undefined; onClose: () => void }) {
+interface MeTabActions {
+  onFollowLink: (event: ReactMouseEvent) => void;
+  /** 탈퇴를 보내기 시작함 · 끝남 — 모달이 그동안 닫히지 않게 */
+  onWithdrawingChange: (withdrawing: boolean) => void;
+}
+
+function MeTab({ history, account, ...actions }: { history: LearningHistoryData | null; account: Account | null | undefined } & MeTabActions) {
   // 계정이 바뀌면 새로 그린다 — 앞 계정에게 물은 탈퇴의 확인이 남지 않게
-  if (account?.kind === "member") return <MemberTab key={account.login} login={account.login} onClose={onClose} />;
+  if (account?.kind === "member") return <MemberTab key={account.login} login={account.login} {...actions} />;
   const applicationsOpen = account?.kind === "anonymous" && account.applicationsOpen === true;
   return (
     <>
@@ -300,11 +314,11 @@ function MeTab({ history, account, onClose }: { history: LearningHistoryData | n
           </p>
           {applicationsOpen && (
             <p className={styles.quiet}>
-              처음이면 가입 신청으로 받습니다. 승인된 뒤에 쓸 수 있고, 신청만 해도 GitHub 계정의 번호와 이름이 저장됩니다.
+              처음이면 가입을 신청하게 됩니다. 승인된 뒤에 쓸 수 있고, 대기가 다 찼으면 신청을 받지 못할 수 있습니다. 신청만 해도 GitHub 계정의 번호와 이름이 저장됩니다.
             </p>
           )}
           <p><LoginLink applicationsOpen={applicationsOpen}>{applicationsOpen ? "GitHub 로 로그인 · 가입 신청" : "GitHub 로 로그인"}</LoginLink></p>
-          {applicationsOpen && <p className={styles.quiet}><DataNoticeLink onClose={onClose} /></p>}
+          {applicationsOpen && <p className={styles.quiet}><DataNoticeLink onFollowLink={actions.onFollowLink} /></p>}
         </>
       ) : (
         <p className={styles.quiet}>{accountStateText(account)}</p>
@@ -315,7 +329,7 @@ function MeTab({ history, account, onClose }: { history: LearningHistoryData | n
 
 /** 탈퇴하지 못한 까닭마다의 글 — 지워졌는지 모르는 것을 지우지 못했다고 말하지 않는다 */
 const WITHDRAWAL_FAILURE_TEXTS: Record<Exclude<WithdrawalResult, "withdrawn">, string> = {
-  login_required: "로그인이 이미 끝나 있어 탈퇴를 처리하지 못했습니다. 쪽을 새로 열어 로그인 상태를 확인해 주세요.",
+  login_required: "로그인되어 있지 않습니다. 이미 탈퇴했거나 로그아웃된 상태일 수 있습니다. 쪽을 새로 열어 확인해 주세요.",
   account_changed: "로그인한 계정이 바뀌어 탈퇴하지 않았습니다. 쪽을 새로 열어 확인해 주세요.",
   account_unknown: "로그인 상태를 확인하지 못해 탈퇴하지 않았습니다. 잠시 뒤 다시 시도해 주세요.",
   refused: "탈퇴하지 못했습니다. 잠시 뒤 다시 시도해 주세요.",
@@ -324,7 +338,7 @@ const WITHDRAWAL_FAILURE_TEXTS: Record<Exclude<WithdrawalResult, "withdrawn">, s
 
 /** 로그인한 사람의 "나" 탭 — 로그아웃하거나 탈퇴하면 쥔 공부 기록을 버리고 쪽을 새로 읽는다(서버가 그린 계정의 진행도 남지 않게).
  *  탈퇴는 "내 기록 지우기"처럼 두 걸음이다: 누르면 지워질 것을 보이고, 확인에서 한 번 더 눌러야 보낸다 */
-function MemberTab({ login, onClose }: { login: string | null; onClose: () => void }) {
+function MemberTab({ login, onFollowLink, onWithdrawingChange }: { login: string | null } & MeTabActions) {
   const [step, setStep] = useState<"idle" | "loggingOut" | "confirming" | "withdrawing">("idle");
   const [failure, setFailure] = useState<string | null>(null);
   const withdrawButtonRef = useRef<HTMLButtonElement>(null);
@@ -334,7 +348,8 @@ function MemberTab({ login, onClose }: { login: string | null; onClose: () => vo
   const confirmationTextId = useId();
 
   useEffect(() => {
-    if (step === "confirming") confirmationRef.current?.focus();
+    // 보내는 동안은 단추가 모두 막힌다 — 초점이 모달 밖으로 빠지지 않게 확인에 둔다
+    if (step === "confirming" || step === "withdrawing") confirmationRef.current?.focus();
     if (step === "idle" && focusButtonWhenIdle.current) {
       focusButtonWhenIdle.current = false;
       withdrawButtonRef.current?.focus();
@@ -368,9 +383,16 @@ function MemberTab({ login, onClose }: { login: string | null; onClose: () => vo
 
   const withdraw = async () => {
     setStep("withdrawing");
+    onWithdrawingChange(true);
     const result = await withdrawAccount(login);
-    if (result === "withdrawn") reloadWithoutRecords();
-    else closeConfirmation(WITHDRAWAL_FAILURE_TEXTS[result]);
+    if (result === "withdrawn") {
+      reloadWithoutRecords();
+      return;
+    }
+    // 이미 지워졌을 수 있다 — 새로 연 쪽이 쥔 옛 기록을 보이지 않게
+    if (result === "unconfirmed" || result === "login_required") forgetLearningHistory();
+    onWithdrawingChange(false);
+    closeConfirmation(WITHDRAWAL_FAILURE_TEXTS[result]);
   };
 
   return (
@@ -379,7 +401,7 @@ function MemberTab({ login, onClose }: { login: string | null; onClose: () => vo
       <p className={styles.quiet}>
         퀴즈 · 학습 기록은 계정에 남습니다(다른 기기에서도). 대화 이력은 이 브라우저에만 7일 남습니다.
       </p>
-      <p className={styles.quiet}><DataNoticeLink onClose={onClose} /></p>
+      <p className={styles.quiet}><DataNoticeLink onFollowLink={onFollowLink} /></p>
       <div className={styles.accountActions}>
         <button type="button" className={styles.closeButton} disabled={step !== "idle"} onClick={logout}>로그아웃</button>
         <button type="button" ref={withdrawButtonRef} className={styles.closeButton} disabled={step !== "idle"}
@@ -392,7 +414,7 @@ function MemberTab({ login, onClose }: { login: string | null; onClose: () => vo
           <p id={confirmationTextId}>
             {`${login === null ? "이 GitHub 계정" : `GitHub ${login} 계정`}과 모든 기기의 학습 기록(퀴즈 · 쓴 답 · 채점 · 읽음 표시)을 지우고 모든 기기에서 로그아웃합니다. `}
             <strong>되돌릴 수 없습니다.</strong>
-            {" 다시 쓰려면 새로 가입을 신청해야 할 수 있습니다. 대화 이력은 탈퇴로 지워지지 않고 마지막 대화부터 7일 뒤에 지워집니다. 바로 지우려면 탈퇴한 뒤 화면 아래의 '내 기록 지우기'를 누르세요."}
+            {" 다시 쓰려면 새로 가입을 신청해야 할 수 있고, 가입 신청을 받지 않는 때에는 다시 쓸 수 없습니다. 대화 이력은 탈퇴로 지워지지 않고 마지막 대화부터 7일 뒤에 지워집니다. 바로 지우려면 탈퇴한 뒤 화면 아래의 '내 기록 지우기'를 누르세요."}
           </p>
           <div className={styles.accountActions}>
             {/* 보내는 동안 막는다 — 두 번 눌러도 탈퇴는 한 번 */}

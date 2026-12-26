@@ -208,7 +208,7 @@ describe("로그인한 '나' 탭의 탈퇴", () => {
     await settle();
     expect(withdrawals()).toHaveLength(1);
     const [sent] = withdrawals();
-    expect([sent.method, sent.headers.get("content-type"), JSON.parse(sent.body)]).toEqual(["POST", "application/json", { confirm: "withdraw" }]);
+    expect([sent.method, sent.headers.get("content-type"), JSON.parse(sent.body)]).toEqual(["POST", "application/json", { confirm: "withdraw", login: "octocat" }]);
     expect(window.localStorage.getItem(HISTORY_CACHE_KEY)).toBeNull();
     expect(opened).toHaveLength(1);
     expect(new URL(opened[0], "http://front.test").origin).toBe("http://front.test");
@@ -232,14 +232,14 @@ describe("로그인한 '나' 탭의 탈퇴", () => {
   });
 
   it.each([
-    ["401 login_required", () => backendRejection(401, "login_required")],
-    ["403 cross_site_request", () => backendRejection(403, "cross_site_request")],
-    ["404(옛 backend)", () => backendResponse(404, { status: 404, error: "Not Found", path: "/api/account/withdraw" })],
-    ["503 storage_unavailable", () => backendRejection(503, "storage_unavailable")],
-    ["503 backend_unreachable", () => backendRejection(503, "backend_unreachable")],
-    ["엣지의 502(HTML)", () => new Response("<html>502</html>", { status: 502 })],
-    ["끊김", () => { throw new TypeError("fetch failed"); }],
-  ])("실패하면 알리고, 끝난 것처럼 기록을 버리거나 쪽을 새로 열지 않고, 스스로 다시 보내지 않는다: %s", async (_label, answer) => {
+    ["401 login_required", () => backendRejection(401, "login_required"), false],
+    ["403 cross_site_request", () => backendRejection(403, "cross_site_request"), true],
+    ["404(옛 backend)", () => backendResponse(404, { status: 404, error: "Not Found", path: "/api/account/withdraw" }), true],
+    ["503 storage_unavailable", () => backendRejection(503, "storage_unavailable"), true],
+    ["503 backend_unreachable", () => backendRejection(503, "backend_unreachable"), false],
+    ["엣지의 502(HTML)", () => new Response("<html>502</html>", { status: 502 }), false],
+    ["끊김", () => { throw new TypeError("fetch failed"); }, false],
+  ])("실패하면 알리고, 쪽을 새로 열거나 스스로 다시 보내지 않는다 · 쥔 기록은 이미 지워졌을 수 있을 때만 버린다: %s", async (_label, answer, keepsHistory) => {
     withdrawAnswer = answer;
     const user = await openMember();
     const opened = watchNavigation();
@@ -248,7 +248,7 @@ describe("로그인한 '나' 탭의 탈퇴", () => {
     expect(withdrawals()).toHaveLength(1);
     expect(screen.getByRole("alert")).not.toBeEmptyDOMElement();
     expect(opened).toEqual([]);
-    expect(window.localStorage.getItem(HISTORY_CACHE_KEY)).not.toBeNull();
+    expect(window.localStorage.getItem(HISTORY_CACHE_KEY) !== null).toBe(keepsHistory);
     const again = screen.getAllByRole("button", { name: /탈퇴/ });
     expect(again.some((button) => !button.hasAttribute("disabled")), "다시 누를 단추").toBe(true);
   });

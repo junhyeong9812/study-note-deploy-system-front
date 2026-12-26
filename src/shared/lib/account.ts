@@ -14,9 +14,9 @@ function isMissingRoute(status: number, body: unknown): boolean {
 
 /** 로그인 상태를 묻는다 — 머리띠와 "내 기록 지우기"가 함께 쓴다. 확인하지 못하면(실패 · 꼴이 틀린 답) null(던지지 않는다).
  *  이 경로가 없는 옛 backend(front 가 먼저 나갔거나 backend 만 되돌린 때)는 꺼진 것과 같다 */
-export async function loadAccount(): Promise<Account | null> {
+export async function loadAccount(init?: RequestInit): Promise<Account | null> {
   try {
-    const { status, body } = await callQuizRoute("/api/account/me");
+    const { status, body } = await callQuizRoute("/api/account/me", init);
     if (isMissingRoute(status, body)) return { kind: "off" };
     const envelope = body as { success?: boolean; data?: { available?: unknown; logged_in?: unknown; login?: unknown; applications_open?: unknown } } | null;
     const data = envelope?.data;
@@ -32,20 +32,26 @@ export async function loadAccount(): Promise<Account | null> {
 /** 탈퇴의 결과 — 지워짐 · 로그인되어 있지 않음 · 확인을 연 때와 다른 계정 · 로그인 상태를 몰라 보내지 않음 · 지우지 않음 · 지워졌는지 모름 */
 export type WithdrawalResult = "withdrawn" | "login_required" | "account_changed" | "account_unknown" | "refused" | "unconfirmed";
 
+/** 탈퇴의 물음 하나(상태 · 탈퇴)를 기다리는 시간 — 기다리는 동안 모달을 닫을 수 없으므로 반드시 끝나야 한다. 중계의 기한(10초)보다 길어 중계의 답이 먼저 온다 */
+export const WITHDRAWAL_STEP_TIMEOUT_MS = 15_000;
+
 /** 탈퇴 — `askedLogin` 은 확인에 보인 GitHub 이름. 보내기 전에 로그인 상태를 다시 물어 다른 계정이면 보내지 않는다(확인을 연 뒤 다른 탭에서 바꿨을 수 있고, 되돌릴 수 없다).
+ *  물은 뒤 보내기까지의 틈은 backend 가 막는다 — 몸의 `login` 이 세션의 계정과 다르면 지우지 않고 409 로 답한다.
  *  상태를 알리지는 않는다 — 알리면 확인을 그린 화면이 바뀌어 결과를 보일 자리가 없어질 수 있다. 던지지 않는다 */
 export async function withdrawAccount(askedLogin: string | null): Promise<WithdrawalResult> {
-  const account = await loadAccount();
+  const account = await loadAccount({ signal: AbortSignal.timeout(WITHDRAWAL_STEP_TIMEOUT_MS) });
   if (account === null) return "account_unknown";
   if (account.kind !== "member") return "login_required";
   if (account.login !== askedLogin) return "account_changed";
   try {
     const { status, body } = await callQuizRoute("/api/account/withdraw", {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirm: "withdraw" }),
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirm: "withdraw", login: askedLogin }),
+      signal: AbortSignal.timeout(WITHDRAWAL_STEP_TIMEOUT_MS),
     });
     const envelope = body as { success?: unknown; data?: { withdrawn?: unknown }; error?: { code?: unknown } } | null;
     if (status === 200) return envelope?.success === true && envelope.data?.withdrawn === true ? "withdrawn" : "unconfirmed";
     if (status === 401) return "login_required";
+    if (status === 409 && envelope?.error?.code === "account_changed") return "account_changed";
     // 지우지 않은 것이 분명한 답만 — 중계의 기한 초과나 엣지의 5xx 는 backend 가 이미 지웠을 수 있다
     if (status < 500 || isMissingRoute(status, body) || envelope?.error?.code === "storage_unavailable") return "refused";
     return "unconfirmed";

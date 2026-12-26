@@ -24,7 +24,7 @@
 | 결과 쪽 — 낱말마다 고정 문구 · 주소의 글자를 그리지 않음 · 나가는 링크 셋 · `pending` 만 돌아가기가 앞 | `src/app/account/login-result/loginResultPage.test.tsx` |
 | 푸터의 안내 쪽 링크 — 로그인 상태와 무관하게 늘 | `src/shared/ui/SiteFooter.test.tsx` "푸터 — 고지" |
 | 가입 신청의 문구 — `applications_open` 이 참일 때만, 아니면(칸이 없음 포함) 전과 같은 글 | `src/shared/ui/accountMembership.test.tsx` "로그인 전의 '나' 탭" |
-| 탈퇴 — 두 걸음 · 한 번만 보냄 · 계정이 바뀌었으면 보내지 않음 · 실패를 알림 · 지웠는지 모르면 못 지웠다고 하지 않음 | `accountMembership.test.tsx` "탈퇴" |
+| 탈퇴 — 두 걸음 · 한 번만 보냄 · 확인에 보인 이름을 실음 · 계정이 바뀌었으면(409 포함) 지우지 않음 · 지웠는지 모르면 못 지웠다고 하지 않고 쥔 기록을 버림 · 보내는 동안 떠날 수 없음 · 기한 | `accountMembership.test.tsx` · `signupScreens.test.tsx` 의 "탈퇴" |
 | 탈퇴의 중계 — `cross-site` · `same-site` 는 403 · 몸과 쿠키의 만료를 그대로 | `src/app/api/account/withdraw/withdrawRoute.test.ts` |
 | 저장하는 정보의 안내 — 저장하는 것 · 답이 가는 곳 · 지우는 법 · 청할 길 | `src/app/account/data-notice/dataNoticePage.test.tsx` |
 

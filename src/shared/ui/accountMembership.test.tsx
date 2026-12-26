@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { accountReply, backendRejection, backendResponse, fakeFrontRoutes, type BackendCall } from "@/shared/api/fakeBackend.testing";
-import { announceAccount } from "@/shared/lib/account";
+import { WITHDRAWAL_STEP_TIMEOUT_MS, announceAccount } from "@/shared/lib/account";
 import Header from "./Header";
 
 /* "나" 탭의 가입 신청 문구와 탈퇴 — 신청을 받을 때만 글이 바뀌고, 탈퇴는 확인을 거쳐 한 번만 보내며 실패는 화면에 보인다 */
@@ -40,7 +40,7 @@ beforeEach(() => {
     }
   }));
 });
-afterEach(() => { cleanup(); announceAccount(undefined); vi.unstubAllGlobals(); window.localStorage.clear(); });
+afterEach(() => { cleanup(); announceAccount(undefined); vi.restoreAllMocks(); vi.unstubAllGlobals(); window.localStorage.clear(); });
 
 async function settle(): Promise<void> {
   await act(async () => { for (let turn = 0; turn < 10; turn += 1) await new Promise((resolve) => setImmediate(resolve)); });
@@ -59,8 +59,8 @@ describe("로그인 전의 '나' 탭", () => {
     accountAnswer = () => accountReply({ ...ANONYMOUS, applications_open: true });
     const { user, panel } = await openMeTab();
     expect(within(panel).getByRole("link", { name: APPLY_BUTTON })).toHaveAttribute("href", "/api/account/login?return_to=%2F");
-    expect(panel).toHaveTextContent("승인된 뒤에 쓸 수 있고, 신청만 해도 GitHub 계정의 번호와 이름이 저장됩니다.");
-    expect(screen.getByRole("link", { name: "로그인" })).toHaveAttribute("title", expect.stringContaining("가입 신청"));
+    expect(panel).toHaveTextContent("승인된 뒤에 쓸 수 있고, 대기가 다 찼으면 신청을 받지 못할 수 있습니다. 신청만 해도 GitHub 계정의 번호와 이름이 저장됩니다.");
+    expect(screen.getByRole("link", { name: "로그인" })).toHaveAttribute("title", expect.stringContaining("가입을 신청"));
     const notice = within(panel).getByRole("link", { name: "저장하는 정보와 지우는 법" });
     expect(notice).toHaveAttribute("href", "/account/data-notice");
     notice.addEventListener("click", (event) => event.preventDefault());
@@ -96,6 +96,7 @@ describe("탈퇴", () => {
     expect(confirmation).toHaveFocus();
     expect(confirmation).toHaveTextContent("GitHub octocat 계정과 모든 기기의 학습 기록(퀴즈 · 쓴 답 · 채점 · 읽음 표시)을 지우고");
     expect(confirmation).toHaveTextContent("되돌릴 수 없습니다.");
+    expect(confirmation).toHaveTextContent("가입 신청을 받지 않는 때에는 다시 쓸 수 없습니다.");
     expect(within(panel).getByRole("link", { name: "저장하는 정보와 지우는 법" })).toHaveAttribute("href", "/account/data-notice");
     await user.click(within(confirmation).getByRole("button", { name: "그만두기" }));
     expect(screen.queryByRole("group", { name: CONFIRMATION })).toBeNull();
@@ -117,24 +118,75 @@ describe("탈퇴", () => {
     answer(backendResponse(200, { success: true, data: { withdrawn: true } }));
     await settle();
     expect(withdrawals().map((call) => [call.method, call.headers.get("content-type"), call.body])).toEqual(
-      [["POST", "application/json", '{"confirm":"withdraw"}']]);
+      [["POST", "application/json", '{"confirm":"withdraw","login":"octocat"}']]);
     expect(window.localStorage.length).toBe(0);
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it("보내는 동안 Esc · 바깥 누름 · 닫기 · 다른 탭 · 링크로 떠날 수 없고, 실패하면 글이 보이고 다시 떠날 수 있다", async () => {
+    let answer: (response: Response) => void = () => {};
+    withdrawAnswer = () => new Promise<Response>((resolve) => { answer = resolve; });
+    const { user } = await openConfirmation();
+    await user.click(screen.getByRole("button", { name: CONFIRM_BUTTON }));
+    await settle();
+    const dialog = screen.getByRole("dialog");
+    expect(screen.getByRole("group", { name: CONFIRMATION })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    await user.click(dialog.parentElement!);
+    await user.click(screen.getByRole("button", { name: "닫기" }));
+    await user.click(screen.getByRole("tab", { name: "경로" }));
+    for (const link of within(dialog).getAllByRole("link")) {
+      expect(fireEvent.click(link), `${link.textContent} 의 이동을 막는다`).toBe(false);
+    }
+    expect(screen.getByRole("tab", { selected: true })).toHaveTextContent("나");
+    expect(screen.getByRole("status")).toHaveTextContent("탈퇴하는 중");
+    answer(backendRejection(503, "storage_unavailable"));
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent(REFUSED);
+    expect(screen.getByRole("tab", { name: "경로" })).toBeEnabled();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it.each<[string, string, string]>([
+    ["상태를 다시 묻는 동안", "/api/account/me", "로그인 상태를 확인하지 못해 탈퇴하지 않았습니다"],
+    ["탈퇴를 보낸 뒤", "/api/account/withdraw", "탈퇴가 끝났는지 확인하지 못했습니다"],
+  ])("답이 영영 오지 않아도 기한에 끊겨 갇히지 않는다: %s", async (_label, silentPath, text) => {
+    const { user } = await openConfirmation();
+    const deadlines: AbortController[] = [];
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((milliseconds) => {
+      expect(milliseconds).toBe(WITHDRAWAL_STEP_TIMEOUT_MS);
+      const controller = new AbortController();
+      deadlines.push(controller);
+      return controller.signal;
+    });
+    const answered = globalThis.fetch;
+    vi.stubGlobal("fetch", (path: string, init?: RequestInit) => path !== silentPath
+      ? answered(path)
+      : new Promise((_resolve, reject) => { init?.signal?.addEventListener("abort", () => reject(new DOMException("timed out", "TimeoutError"))); }));
+    await user.click(screen.getByRole("button", { name: CONFIRM_BUTTON }));
+    await settle();
+    expect(screen.getByRole("button", { name: "닫기" })).toBeDisabled();
+    deadlines.at(-1)?.abort();
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent(text);
+    expect(screen.getByRole("button", { name: "닫기" })).toBeEnabled();
+  });
+
   const REFUSED = "탈퇴하지 못했습니다.";
   const UNCONFIRMED = "탈퇴가 끝났는지 확인하지 못했습니다.";
-  it.each<[string, Answer, string]>([
-    ["옛 backend 의 404", () => backendRejection(404, "not_found"), REFUSED],
-    ["옛 backend 의 500(없는 경로)", () => backendResponse(500, { success: false, error: { code: "internal", detail: "NoResourceFoundException" } }), REFUSED],
-    ["403", () => backendRejection(403, "cross_site_request"), REFUSED],
-    ["503 storage_unavailable", () => backendRejection(503, "storage_unavailable"), REFUSED],
-    ["401", () => backendRejection(401, "login_required"), "로그인이 이미 끝나 있어"],
-    ["중계의 기한 초과", () => backendRejection(503, "backend_unreachable"), UNCONFIRMED],
-    ["엣지의 오류 화면", () => new Response("<html>502</html>", { status: 502 }), UNCONFIRMED],
-    ["닿지 못함", () => { throw new TypeError("fetch failed"); }, UNCONFIRMED],
-    ["지웠다는 말이 없는 200", () => backendResponse(200, { success: true, data: {} }), UNCONFIRMED],
-  ])("실패는 화면에 보이고 새로 읽지 않는다 — 지웠는지 모르면 못 지웠다고 말하지 않는다: %s", async (_label, answer, text) => {
+  it.each<[string, Answer, string, boolean]>([
+    ["옛 backend 의 404", () => backendRejection(404, "not_found"), REFUSED, true],
+    ["옛 backend 의 500(없는 경로)", () => backendResponse(500, { success: false, error: { code: "internal", detail: "NoResourceFoundException" } }), REFUSED, true],
+    ["403", () => backendRejection(403, "cross_site_request"), REFUSED, true],
+    ["503 storage_unavailable", () => backendRejection(503, "storage_unavailable"), REFUSED, true],
+    ["보내는 사이 계정이 바뀐 409", () => backendRejection(409, "account_changed"), "계정이 바뀌어 탈퇴하지 않았습니다", true],
+    ["401", () => backendRejection(401, "login_required"), "이미 탈퇴했거나 로그아웃된 상태일 수 있습니다", false],
+    ["중계의 기한 초과", () => backendRejection(503, "backend_unreachable"), UNCONFIRMED, false],
+    ["엣지의 오류 화면", () => new Response("<html>502</html>", { status: 502 }), UNCONFIRMED, false],
+    ["닿지 못함", () => { throw new TypeError("fetch failed"); }, UNCONFIRMED, false],
+    ["지웠다는 말이 없는 200", () => backendResponse(200, { success: true, data: {} }), UNCONFIRMED, false],
+  ])("실패는 화면에 보이고 새로 읽지 않는다 — 지웠는지 모르면 못 지웠다고 말하지 않고 쥔 기록을 버린다: %s", async (_label, answer, text, keepsHistory) => {
     withdrawAnswer = answer;
     const { user } = await openConfirmation();
     await user.click(screen.getByRole("button", { name: CONFIRM_BUTTON }));
@@ -142,12 +194,12 @@ describe("탈퇴", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(text);
     expect(screen.getByRole("button", { name: "탈퇴" })).toHaveFocus();
     expect(reload).not.toHaveBeenCalled();
-    expect(window.localStorage.length).toBeGreaterThan(0);
+    expect(window.localStorage.length > 0).toBe(keepsHistory);
   });
 
   it.each<[string, Answer, string]>([
     ["다른 계정으로 바꿈", () => accountReply({ ...MEMBER, login: "hubot" }), "계정이 바뀌어 탈퇴하지 않았습니다"],
-    ["로그아웃함", () => accountReply(ANONYMOUS), "로그인이 이미 끝나 있어"],
+    ["로그아웃함", () => accountReply(ANONYMOUS), "로그인되어 있지 않습니다"],
     ["확인하지 못함", () => backendRejection(503, "storage_unavailable"), "로그인 상태를 확인하지 못해 탈퇴하지 않았습니다"],
   ])("확인을 연 뒤 로그인 상태가 달라졌으면 보내지 않고 알린다: %s", async (_label, now, text) => {
     const { user } = await openConfirmation();
@@ -165,6 +217,7 @@ describe("탈퇴", () => {
     expect(screen.getByRole("group", { name: CONFIRMATION })).toHaveTextContent("이 GitHub 계정과 모든 기기의");
     await user.click(screen.getByRole("button", { name: CONFIRM_BUTTON }));
     await settle();
+    expect(JSON.parse(withdrawals()[0].body)).toEqual({ confirm: "withdraw", login: null });
     expect(reload).toHaveBeenCalledTimes(1);
   });
 });
