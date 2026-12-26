@@ -13,9 +13,9 @@ const CALLBACK_TIMEOUT_MS = 30_000;
 /** GitHub 이 붙여 보내는 질의 가운데 backend 로 옮기는 것 */
 const CALLBACK_PARAMETERS = ["code", "state", "error"];
 /** 결과 쪽 주소에 실어도 되는 낱말 — backend 의 `result` 가운데 `ok` 가 아닌 것 */
-const FAILURE_REASONS = [
+const RESULT_REASONS = [
   "denied", "state_mismatch", "state_expired", "state_reused", "invalid_request", "code_rejected",
-  "github_unavailable", "not_allowed", "storage_unavailable", "busy", "login_unavailable",
+  "github_unavailable", "pending", "closed", "not_allowed", "storage_unavailable", "busy", "login_unavailable",
 ];
 
 /** 결과에 맞는 이 사이트의 경로 — `ok` 면 돌아갈 경로(여기서 다시 검사한다), 아니면 결과 쪽 */
@@ -23,7 +23,7 @@ function landingPath(result: unknown, returnTo: unknown): string {
   // 검사한 글자를 그대로 싣는다 · URL 로 풀어 다시 조립하지 않는다(`/.//evil.example` 의 pathname 은 `//evil.example` 이다).
   // Location 에는 ASCII 만 — 이미 인코딩된 글자(%XX)는 두 번 인코딩하지 않는다
   if (result === "ok") return encodeURI(safeReturnPath(returnTo)).replaceAll("%25", "%");
-  const reason = typeof result === "string" && FAILURE_REASONS.includes(result) ? result : "unknown";
+  const reason = typeof result === "string" && RESULT_REASONS.includes(result) ? result : "unknown";
   return `/account/login-result?reason=${reason}`;
 }
 
