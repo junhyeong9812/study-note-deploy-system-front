@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
+import Link from "next/link";
 import { useRoadmapState } from "@/features/learning/lib/roadmapConversation";
 import { callQuizRoute } from "@/features/quiz/lib/browserQuizApi";
 import { refreshAccount, useLatestAccount, type Account } from "@/shared/lib/account";
@@ -205,6 +206,8 @@ export default function SiteFooter({ visitNotice = false }: { visitNotice?: bool
       <p className={styles.notice}>{storageNotice(latestAccount).replace(CHAT_NAME, chatName)}</p>
       {roadmapOffered && <p className={styles.notice}>{ROADMAP_NOTICE}</p>}
       {visitNotice && <p className={styles.notice}>{VISIT_NOTICE}</p>}
+      {/* 늘 둔다 — 공부 기록이 없는 방문자는 "나" 탭을 열 수 없어, 가입을 신청하기 전에 읽을 길이 여기뿐이다 */}
+      <Link href="/account/data-notice">저장하는 정보와 지우는 법</Link>
       <button type="button" ref={deleteButtonRef} className={styles.button}
               disabled={step.kind === "checking" || step.kind === "deleting"} onClick={() => checkRecords()}>
         내 기록 지우기

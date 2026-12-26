@@ -232,7 +232,7 @@ describe("GitHub 에서 돌아온 뒤", () => {
 
   it.each([
     "denied", "state_mismatch", "state_expired", "state_reused", "invalid_request", "code_rejected",
-    "github_unavailable", "not_allowed", "storage_unavailable", "busy", "login_unavailable",
+    "github_unavailable", "pending", "closed", "not_allowed", "storage_unavailable", "busy", "login_unavailable",
   ])("설계의 낱말 %s 는 그대로 결과 쪽으로 — return_to 로 가지 않는다", async (result) => {
     fakeBackend(() => finished(result, "/learn"));
     const response = await call("callback", { query: CALLBACK_QUERY });

@@ -2,12 +2,13 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { accountReply, backendResponse, fakeFrontRoutes, type BackendCall } from "@/shared/api/fakeBackend.testing";
 import { TWO_TOPIC_ITEMS, reviewResponse } from "@/features/quiz/lib/todayReview.testing";
 import TodayReview from "@/features/quiz/ui/TodayReview";
 import RootLayout from "@/app/layout";
+import { announceAccount, refreshAccount } from "@/shared/lib/account";
 import SiteFooter from "./SiteFooter";
 
 vi.mock("next/navigation", () => ({
@@ -148,6 +149,21 @@ describe("푸터 — 모든 화면", () => {
 });
 
 describe("푸터 — 고지", () => {
+  it.each([
+    ["기능이 꺼짐", { available: false, logged_in: false, login: null }],
+    ["로그인 전", { available: true, logged_in: false, login: null }],
+    ["로그인함", { available: true, logged_in: true, login: "octocat" }],
+  ])("저장하는 정보의 안내로 가는 링크가 늘 있다 — 내 기록 지우기 바로 앞: %s", async (_label, account) => {
+    fakeFrontRoutes(() => accountReply(account));
+    render(<SiteFooter />);
+    const link = () => within(footer()).getByRole("link", { name: "저장하는 정보와 지우는 법" });
+    expect(link()).toHaveAttribute("href", "/account/data-notice");   // 상태를 받기 전
+    await act(async () => { await refreshAccount(); });
+    expect(link()).toHaveAttribute("href", "/account/data-notice");
+    expect(link().nextElementSibling).toBe(deleteButton());
+    announceAccount(undefined);
+  });
+
   it("푸터(contentinfo)에 무엇을 · 어떻게 · 얼마 동안 저장하는지와 지울 수 있다는 것을 한 곳에 적는다", () => {
     frontRoutes({});
     render(<SiteFooter />);

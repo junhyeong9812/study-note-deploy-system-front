@@ -55,7 +55,7 @@ export function fakeFrontRoutes(respond: (call: BackendCall) => Response | Promi
 }
 
 /** 로그인 상태(`GET /api/account/me`)의 답 — 고르지 않으면 로그인 기능이 꺼진 배포 */
-export function accountReply(account: { available: boolean; logged_in: boolean; login: string | null } = { available: false, logged_in: false, login: null }): Response {
+export function accountReply(account: { available: boolean; logged_in: boolean; login: string | null; applications_open?: unknown } = { available: false, logged_in: false, login: null }): Response {
   return backendResponse(200, { success: true, data: account });
 }
 
