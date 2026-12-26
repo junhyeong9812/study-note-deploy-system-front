@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { accountReply, backendRejection, backendResponse, fakeFrontRoutes, type BackendCall } from "@/shared/api/fakeBackend.testing";
-import { WITHDRAWAL_STEP_TIMEOUT_MS, announceAccount } from "@/shared/lib/account";
+import { WITHDRAWAL_STEP_TIMEOUT_MS, announceAccount, refreshAccount } from "@/shared/lib/account";
+import { announceLearningHistoryChanged } from "@/features/learning/lib/learningHistory";
 import Header from "./Header";
 
 /* "나" 탭의 가입 신청 문구와 탈퇴 — 신청을 받을 때만 글이 바뀌고, 탈퇴는 확인을 거쳐 한 번만 보내며 실패는 화면에 보인다 */
@@ -25,9 +26,11 @@ const CONFIRM_BUTTON = "탈퇴하고 모두 지우기";
 type Answer = () => Response | Promise<Response>;
 let accountAnswer: Answer;
 let withdrawAnswer: Answer;
+let historyAnswer: Answer;
 let calls: BackendCall[];
 
 beforeEach(() => {
+  historyAnswer = () => backendResponse(200, { success: true, data: HISTORY });
   withdrawAnswer = () => backendResponse(200, { success: true, data: { withdrawn: true } });
   vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
   window.localStorage.clear();
@@ -35,7 +38,7 @@ beforeEach(() => {
     switch (call.url.pathname) {
       case "/api/account/me": return accountAnswer();
       case "/api/account/withdraw": return withdrawAnswer();
-      case "/api/learning/history": return backendResponse(200, { success: true, data: HISTORY });
+      case "/api/learning/history": return historyAnswer();
       default: return backendRejection(404, "not_found");
     }
   }));
@@ -146,6 +149,75 @@ describe("탈퇴", () => {
     expect(screen.getByRole("tab", { name: "경로" })).toBeEnabled();
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  describe("보내는 동안과 실패의 글을 보이는 동안 바깥에서 상태가 바뀌어도 보낸 계정의 화면이 그대로다", () => {
+    const noHistory: Answer = () => backendRejection(503, "storage_unavailable");
+    it.each<[string, Answer, Answer]>([
+      ["로그아웃됨", () => accountReply(ANONYMOUS), () => backendResponse(200, { success: true, data: HISTORY })],
+      ["다른 계정", () => accountReply({ ...MEMBER, login: "hubot" }), () => backendResponse(200, { success: true, data: HISTORY })],
+      ["확인하지 못함", () => backendRejection(503, "storage_unavailable"), () => backendResponse(200, { success: true, data: HISTORY })],
+      ["공부 기록 없이 연 모달에서 로그아웃됨", () => accountReply(ANONYMOUS), noHistory],
+    ])("%s", async (_label, changed, history) => {
+      historyAnswer = history;
+      let answer: (response: Response) => void = () => {};
+      withdrawAnswer = () => new Promise<Response>((resolve) => { answer = resolve; });
+      const { user } = await openConfirmation();
+      await user.click(screen.getByRole("button", { name: CONFIRM_BUTTON }));
+      await settle();
+      accountAnswer = changed;
+      await act(async () => { await refreshAccount(); });
+      expect(screen.getByRole("status")).toHaveTextContent("탈퇴하는 중");
+      expect(screen.getByRole("button", { name: "닫기" })).toBeDisabled();
+      answer(backendRejection(503, "storage_unavailable"));
+      await settle();
+      await act(async () => { await refreshAccount(); });
+      expect(screen.getByRole("alert")).toHaveTextContent(REFUSED);
+      expect(screen.getByRole("tabpanel")).toHaveTextContent("GitHub octocat 으로 로그인함");
+      // 닫으면 놓는다 — 다시 열면 지금의 상태다
+      await user.click(screen.getByRole("button", { name: "닫기" }));
+      const reopen = screen.queryByRole("button", { name: "사용자 정보 열기" });
+      if (reopen !== null) await user.click(reopen);
+      expect(document.body).not.toHaveTextContent("GitHub octocat 으로 로그인함");
+    });
+
+    it("공부 기록을 다시 부르다 실패해도 모달이 닫히지 않는다", async () => {
+      withdrawAnswer = () => new Promise<Response>(() => {});
+      const { user } = await openConfirmation();
+      await user.click(screen.getByRole("button", { name: CONFIRM_BUTTON }));
+      await settle();
+      historyAnswer = noHistory;
+      act(() => announceLearningHistoryChanged());
+      await settle();
+      expect(screen.getByRole("status")).toHaveTextContent("탈퇴하는 중");
+    });
+  });
+
+  it.each<[string, number]>([
+    ["상태를 묻기 전", 1],
+    ["보내기 직전", 2],
+  ])("AbortSignal.timeout 이 없어 던져도 막음이 풀리고 실패를 알린다 — 보내지 않았다: %s", async (_label, throwingCall) => {
+    const { user } = await openConfirmation();
+    let count = 0;
+    vi.spyOn(AbortSignal, "timeout").mockImplementation(() => {
+      count += 1;
+      if (count === throwingCall) throw new TypeError("AbortSignal.timeout is not a function");
+      return new AbortController().signal;
+    });
+    await user.click(screen.getByRole("button", { name: CONFIRM_BUTTON }));
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent("로그인 상태를 확인하지 못해 탈퇴하지 않았습니다");
+    expect(screen.getByRole("button", { name: "닫기" })).toBeEnabled();
+    expect(withdrawals()).toHaveLength(0);
+  });
+
+  it("탈퇴한 뒤 새로 읽기가 던져도 갇히지 않고, 못 지웠다고 말하지 않는다", async () => {
+    const { user } = await openConfirmation();
+    reload.mockImplementation(() => { throw new Error("reload blocked"); });
+    await user.click(screen.getByRole("button", { name: CONFIRM_BUTTON }));
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent(UNCONFIRMED);
+    expect(screen.getByRole("button", { name: "닫기" })).toBeEnabled();
   });
 
   it.each<[string, string, string]>([

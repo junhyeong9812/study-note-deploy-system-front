@@ -39,14 +39,17 @@ export const WITHDRAWAL_STEP_TIMEOUT_MS = 15_000;
  *  물은 뒤 보내기까지의 틈은 backend 가 막는다 — 몸의 `login` 이 세션의 계정과 다르면 지우지 않고 409 로 답한다.
  *  상태를 알리지는 않는다 — 알리면 확인을 그린 화면이 바뀌어 결과를 보일 자리가 없어질 수 있다. 던지지 않는다 */
 export async function withdrawAccount(askedLogin: string | null): Promise<WithdrawalResult> {
-  const account = await loadAccount({ signal: AbortSignal.timeout(WITHDRAWAL_STEP_TIMEOUT_MS) });
-  if (account === null) return "account_unknown";
-  if (account.kind !== "member") return "login_required";
-  if (account.login !== askedLogin) return "account_changed";
+  let sent = false;
   try {
+    // 기한도 try 안에서 만든다 — AbortSignal.timeout 이 없는 옛 브라우저에서는 여기서 던진다
+    const account = await loadAccount({ signal: AbortSignal.timeout(WITHDRAWAL_STEP_TIMEOUT_MS) });
+    if (account === null) return "account_unknown";
+    if (account.kind !== "member") return "login_required";
+    if (account.login !== askedLogin) return "account_changed";
+    const signal = AbortSignal.timeout(WITHDRAWAL_STEP_TIMEOUT_MS);
+    sent = true;
     const { status, body } = await callQuizRoute("/api/account/withdraw", {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirm: "withdraw", login: askedLogin }),
-      signal: AbortSignal.timeout(WITHDRAWAL_STEP_TIMEOUT_MS),
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirm: "withdraw", login: askedLogin }), signal,
     });
     const envelope = body as { success?: unknown; data?: { withdrawn?: unknown }; error?: { code?: unknown } } | null;
     if (status === 200) return envelope?.success === true && envelope.data?.withdrawn === true ? "withdrawn" : "unconfirmed";
@@ -56,7 +59,7 @@ export async function withdrawAccount(askedLogin: string | null): Promise<Withdr
     if (status < 500 || isMissingRoute(status, body) || envelope?.error?.code === "storage_unavailable") return "refused";
     return "unconfirmed";
   } catch {
-    return "unconfirmed";
+    return sent ? "unconfirmed" : "account_unknown";
   }
 }
 

@@ -28,6 +28,8 @@ export function HeaderLearningRecord({ children }: { children: ReactNode }) {
   const account = useLatestAccount();
   const [openTab, setOpenTab] = useState<LearningRecordTab | null>(null);
   const openerRef = useRef<HTMLButtonElement | null>(null);
+  /** 탈퇴를 보내기 시작한 때의 계정 — 모달을 닫을 때까지 쥔다. 그 사이 상태나 기록이 바뀌어도 결과의 글이 설 자리가 남게 */
+  const withdrawingAccountRef = useRef<Account | null>(null);
 
   useEffect(() => {
     // 지우기 · 읽음 표시의 사건으로 다시 부르면 늦게 온 앞의 답이 뒤의 답을 덮지 않게 — 마지막 조회의 답만 쓰고 쥔다
@@ -39,7 +41,7 @@ export function HeaderLearningRecord({ children }: { children: ReactNode }) {
         keepLearningHistory(loaded);
         setLoad(loaded);
         // 모달이 열린 채 기록이 없어지거나 실패로 바뀌면 닫힌 것으로 — 뒤에 성공해도 저절로 다시 열리지 않는다
-        if (loaded.kind !== "loaded") setOpenTab(null);
+        if (loaded.kind !== "loaded" && withdrawingAccountRef.current === null) setOpenTab(null);
       });
     };
     const reloadAfterChange = () => {
@@ -70,16 +72,19 @@ export function HeaderLearningRecord({ children }: { children: ReactNode }) {
     setOpenTab(tab);
   };
   const close = () => {
+    withdrawingAccountRef.current = null;
     setOpenTab(null);
     openerRef.current?.focus();
   };
 
+  const dialogAccount = withdrawingAccountRef.current ?? account;
   return (
     <HeaderLearningRecordContext.Provider value={{ load, account, open }}>
       {children}
       {/* 로그인했으면 공부 기록이 없거나 받지 못했어도 연다 — 로그아웃할 길이 있어야 한다 */}
-      {openTab !== null && (load?.kind === "loaded" || account?.kind === "member") && (
-        <LearningRecordDialog history={load?.kind === "loaded" ? load.history : null} account={account} initialTab={openTab} onClose={close} />
+      {openTab !== null && (load?.kind === "loaded" || dialogAccount?.kind === "member") && (
+        <LearningRecordDialog history={load?.kind === "loaded" ? load.history : null} account={dialogAccount} initialTab={openTab} onClose={close}
+                              onWithdrawalStart={() => { withdrawingAccountRef.current = dialogAccount ?? null; }} />
       )}
     </HeaderLearningRecordContext.Provider>
   );

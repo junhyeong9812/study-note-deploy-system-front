@@ -24,11 +24,13 @@ const TABS: { tab: LearningRecordTab; label: string }[] = [
  *  머리띠 안에 그린다(화면에 고정 — 열린 동안 머리띠가 드로어 위로 올라선다: Header.module.css). 닫기 = 단추 · Esc(window 의 capture 에서 가로챈다 · 한글 조합 중은 무시) · 배경 · Tab 은 안에서 돈다 — 닫힌 뒤의 포커스는 부르는 쪽(onClose)이 돌린다.
  *  탈퇴를 보내는 동안은 닫기 · 다른 탭 · 안의 링크를 막는다 — 떠나면 진행과 실패의 글이 사라지고 탈퇴를 다시 누를 수 있다.
  *  열린 동안 뒤의 쪽은 스크롤되지 않는다(body 의 overflow — 닫으면 원래 값). */
-export default function LearningRecordDialog({ history, account, initialTab, onClose }: {
+export default function LearningRecordDialog({ history, account, initialTab, onClose, onWithdrawalStart }: {
   history: LearningHistoryData | null;
   account: Account | null | undefined;
   initialTab: LearningRecordTab;
   onClose: () => void;
+  /** 탈퇴를 보내기 시작함 — 부르는 쪽이 닫을 때까지 지금의 `account` 를 계속 준다 */
+  onWithdrawalStart: () => void;
 }) {
   const tabs = history === null ? TABS.filter(({ tab }) => tab !== "record") : TABS;
   const [active, setActive] = useState<LearningRecordTab>(initialTab);
@@ -118,7 +120,10 @@ export default function LearningRecordDialog({ history, account, initialTab, onC
           {active === "record" && history !== null && <RecordTab history={history} />}
           {/* 경로 탭은 처음 고를 때 그리고 그 뒤로는 살려 둔다 — 다시 골라도 경로를 다시 부르지 않는다 */}
           {pathsOpened && <div hidden={active !== "paths"}><PathsTab /></div>}
-          {active === "me" && <MeTab history={history} account={account} onFollowLink={followLink} onWithdrawingChange={setWithdrawing} />}
+          {active === "me" && <MeTab history={history} account={account} onFollowLink={followLink} onWithdrawingChange={(sending) => {
+            if (sending) onWithdrawalStart();
+            setWithdrawing(sending);
+          }} />}
         </div>
         <div className={styles.dialogFoot}>
           <Link href="/learn" onClick={followLink}>전체 보기</Link>
@@ -384,15 +389,24 @@ function MemberTab({ login, onFollowLink, onWithdrawingChange }: { login: string
   const withdraw = async () => {
     setStep("withdrawing");
     onWithdrawingChange(true);
-    const result = await withdrawAccount(login);
-    if (result === "withdrawn") {
-      reloadWithoutRecords();
-      return;
+    let result: WithdrawalResult = "unconfirmed";
+    let reloading = false;
+    try {
+      result = await withdrawAccount(login);
+      if (result === "withdrawn") {
+        reloadWithoutRecords();
+        reloading = true;
+      }
+    } catch { /* 아래에서 글로 알린다 */ } finally {
+      // 새로 읽는 중이 아니면 어떤 예외에도 막음을 풀고 글을 보인다
+      if (!reloading) {
+        const failed = result === "withdrawn" ? "unconfirmed" : result;
+        // 이미 지워졌을 수 있다 — 새로 연 쪽이 쥔 옛 기록을 보이지 않게
+        if (failed === "unconfirmed" || failed === "login_required") forgetLearningHistory();
+        onWithdrawingChange(false);
+        closeConfirmation(WITHDRAWAL_FAILURE_TEXTS[failed]);
+      }
     }
-    // 이미 지워졌을 수 있다 — 새로 연 쪽이 쥔 옛 기록을 보이지 않게
-    if (result === "unconfirmed" || result === "login_required") forgetLearningHistory();
-    onWithdrawingChange(false);
-    closeConfirmation(WITHDRAWAL_FAILURE_TEXTS[result]);
   };
 
   return (
