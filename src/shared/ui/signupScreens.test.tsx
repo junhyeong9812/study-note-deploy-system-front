@@ -131,9 +131,14 @@ describe("로그인 전의 '나' 탭 — 신청을 받지 않는 때", () => {
     expect(panel()).not.toHaveTextContent(/가입 신청|승인/);
   });
 
-  it("저장하는 정보의 안내로 이어진다", async () => {
-    await openMeTab({ ...ANONYMOUS, applications_open: false });
-    expect(panel().querySelectorAll(NOTICE_LINK)).toHaveLength(1);
+  it.each(CLOSED)("'나' 탭의 링크는 로그인 하나 그대로이고, 저장하는 정보의 안내로 가는 길은 푸터에 있다: %s", async (_label, answer) => {
+    account = answer;
+    const user = userEvent.setup();
+    render(<><Header /><SiteFooter visitNotice /></>);
+    await settle();
+    await user.click(screen.getByRole("button", { name: USER_BUTTON }));
+    expect(within(panel()).getAllByRole("link").map((link) => link.textContent)).toEqual([LOGIN_NAME]);
+    expect(screen.getByRole("contentinfo").querySelectorAll(NOTICE_LINK)).toHaveLength(1);
   });
 
   it("로그인하지 않았으면 탈퇴가 없다", async () => {
