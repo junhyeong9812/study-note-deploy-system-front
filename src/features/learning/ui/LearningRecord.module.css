@@ -89,6 +89,17 @@
 
 /* 나 탭 */
 .meLabel { font-weight: 600; margin-bottom: var(--space-2); }
+.accountActions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
+.accountActions button:disabled { cursor: default; color: var(--muted); }
+/* 탈퇴의 확인과 실패 알림 — 푸터의 "내 기록 지우기"와 같은 모양 */
+.confirmation {
+  margin-top: var(--space-3); padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--code-bg); font-size: var(--text-sm);
+}
+.failure {
+  margin-top: var(--space-3); padding: var(--space-2) var(--space-3);
+  border-left: 4px solid var(--accent); background: var(--accent-bg); font-size: var(--text-sm);
+}
 
 /* 머리띠는 폭에 따라 덜어 낸다(검색 칸의 자리를 남긴다 — 감춘 것은 모달 안에서 볼 수 있다): <1200 사용자 표시 · <1024 막대 */
 @media (max-width: 1199px) {

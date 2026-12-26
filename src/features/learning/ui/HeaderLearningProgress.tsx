@@ -139,7 +139,7 @@ export function HeaderUserButton() {
           {label}
         </button>
       )}
-      {account?.kind === "anonymous" && <LoginLink className={styles.startLink}>로그인</LoginLink>}
+      {account?.kind === "anonymous" && <LoginLink className={styles.startLink} applicationsOpen={account.applicationsOpen}>로그인</LoginLink>}
     </>
   );
 }
