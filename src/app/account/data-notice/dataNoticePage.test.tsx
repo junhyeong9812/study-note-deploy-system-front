@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { accountReply, backendRejection, fakeFrontRoutes } from "@/shared/api/fakeBackend.testing";
 import { announceAccount } from "@/shared/lib/account";
-import DataNoticePage from "./page";
+import DataNoticePage, { dynamic } from "./page";
 
 /* 저장하는 정보의 안내 — 약속한 사실이 글에 있고, 아직 없는 기능은 적지 않는다 */
 
@@ -33,6 +33,10 @@ describe("저장하는 정보의 안내", () => {
 
   it("지움을 청할 길은 저장소의 이슈다", () => {
     expect(screen.getByRole("link", { name: "GitHub 저장소의 이슈" })).toHaveAttribute("href", "https://github.com/junhyeong9812/study-note/issues");
+  });
+
+  it("빌드 때 그려 두지 않는다 — 푸터의 방문 기록 고지는 뜬 서버의 설정을 따른다", () => {
+    expect(dynamic).toBe("force-dynamic");
   });
 
   it("아직 없는 깃 저장은 적지 않는다", () => {

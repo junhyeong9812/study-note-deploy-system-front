@@ -1,6 +1,8 @@
 import Header from "@/shared/ui/Header";
 import styles from "./dataNotice.module.css";
 
+// 뿌리 레이아웃의 푸터가 방문 기록의 고지를 뜬 서버의 환경 변수로 정한다 — 빌드 때 그려 두면 그 고지가 이 쪽에서만 빠진다
+export const dynamic = "force-dynamic";
 export const metadata = { title: "저장하는 정보 — study-note" };
 
 /** 로그인할 수 없는 사람이 지움을 청하는 곳 */
