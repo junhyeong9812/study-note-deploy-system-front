@@ -1,0 +1,41 @@
+// @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { accountReply, backendRejection, fakeFrontRoutes } from "@/shared/api/fakeBackend.testing";
+import { announceAccount } from "@/shared/lib/account";
+import DataNoticePage from "./page";
+
+/* 저장하는 정보의 안내 — 약속한 사실이 글에 있고, 아직 없는 기능은 적지 않는다 */
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), back: vi.fn() }),
+  usePathname: () => "/account/data-notice",
+}));
+
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
+  fakeFrontRoutes((call) => call.url.pathname === "/api/account/me" ? accountReply() : backendRejection(404, "not_found"));
+  render(<DataNoticePage />);
+});
+afterEach(() => { cleanup(); announceAccount(undefined); vi.unstubAllGlobals(); });
+
+describe("저장하는 정보의 안내", () => {
+  it.each([
+    ["저장하는 것", ["GitHub 계정의 번호와 이름", "가입을 신청한 시각", "마지막으로 로그인한 시각", "학습 기록"]],
+    ["신청만 해도 남는 것", ["가입을 신청만 해도 GitHub 계정의 번호와 이름, 신청한 시각이 저장됩니다"]],
+    ["답이 보내지는 곳", ["채점이나 의견을 청할 때 쓴 답을 Claude(Anthropic 의 모델) 또는 이 사이트의 로컬 모델에 보냅니다"]],
+    ["지우는 법", ["내 기록 지우기", "탈퇴", "되돌릴 수 없습니다"]],
+    ["로그인할 수 없는 사람", ["스스로 지울 수 없습니다", "이슈는 누구나 볼 수 있습니다"]],
+  ])("%s", (_label, texts) => {
+    for (const text of texts) expect(screen.getByRole("main")).toHaveTextContent(text);
+  });
+
+  it("지움을 청할 길은 저장소의 이슈다", () => {
+    expect(screen.getByRole("link", { name: "GitHub 저장소의 이슈" })).toHaveAttribute("href", "https://github.com/junhyeong9812/study-note/issues");
+  });
+
+  it("아직 없는 깃 저장은 적지 않는다", () => {
+    expect(screen.getByRole("main")).not.toHaveTextContent(/깃 저장|내 저장소|커밋|study-record/);
+  });
+});

@@ -1,0 +1,7 @@
+/* 저장하는 정보의 안내 — 글뿐인 쪽 */
+.page { max-width: 800px; margin: 0 auto; padding: 2rem 1.5rem; overflow-wrap: break-word; }
+.page h1 { margin-bottom: var(--space-4); font-size: 1.3rem; }
+.page h2 { margin: var(--space-6) 0 var(--space-2); font-size: 1.05rem; }
+.page p { margin: var(--space-2) 0; }
+.page ul { padding-left: 1.4rem; }
+.page li { margin: var(--space-2) 0; }
