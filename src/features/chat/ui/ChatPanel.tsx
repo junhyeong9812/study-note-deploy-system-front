@@ -208,7 +208,7 @@ export default function ChatPanel({
   return (
     <div style={fillContainer
       ? { display: "flex", flexDirection: "column", height: "100%" }
-      : { display: "flex", flexDirection: "column", height: "calc(100vh - 53px)", position: "sticky", top: 53 }}>
+      : { display: "flex", flexDirection: "column", height: "calc(100vh - var(--header-h))", position: "sticky", top: "var(--header-h)" }}>
       <div style={{ padding: "0.7rem 1rem", borderBottom: "1px solid var(--line)",
                     fontWeight: 700, fontSize: "0.9rem" }}>
         문서에게 질문
