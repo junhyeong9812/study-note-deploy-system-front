@@ -15,6 +15,11 @@ describe("깃 저장의 쪽의 배치", () => {
     expect(styles).toMatch(/\.panel, \.confirmation \{ scroll-margin-top: calc\(var\(--header-h\) \+/);
   });
 
+  it("공개를 확인하는 칸은 글자까지 누르는 자리이고 24px 보다 낮아지지 않는다", () => {
+    expect(view).toContain("<label className={styles.publicConfirmation}>");
+    expect(styles).toMatch(/\.publicConfirmation \{[^}]*(?<![\w-])min-height: 24px;/);
+  });
+
   it("긴 저장소 이름은 어디서든 줄을 바꾼다", () => {
     expect(styles).toMatch(/\.repositoryName \{ overflow-wrap: anywhere; \}/);
   });
