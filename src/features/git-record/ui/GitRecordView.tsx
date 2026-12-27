@@ -149,7 +149,7 @@ export default function GitRecordView() {
     }
     setBusyText("상태를 다시 읽는 중입니다…");
     const next = await readStatus();
-    const unknown = next === null ? "지금의 상태도 읽지 못했습니다. 잠시 뒤 '다시 확인'을 눌러 주세요."
+    const unknown = next === null ? "지금의 상태도 확인하지 못했습니다. 잠시 뒤 '다시 확인'을 눌러 주세요."
       : "상태를 다시 읽었습니다. 요청이 늦게 처리될 수 있으니 잠시 뒤 '다시 확인'을 눌러 주세요.";
     setMessage(refusal ?? { role: "alert", text: `${action}에 대한 답을 받지 못했습니다. ${unknown}`, recheck: true });
   };
