@@ -449,7 +449,7 @@ function MemberTab({ login, onFollowLink, onWithdrawingChange }: { login: string
             {" 다시 쓰려면 새로 가입을 신청해야 할 수 있고, 가입 신청을 받지 않는 때에는 다시 쓸 수 없습니다. 대화 이력은 탈퇴로 지워지지 않고 마지막 대화부터 7일 뒤에 지워집니다. 바로 지우려면 탈퇴한 뒤 화면 아래의 '내 기록 지우기'를 누르세요."}
             {" GitHub 저장소에 저장한 적이 있으면 연결만 지워지고, 올라간 파일은 그 저장소에 그대로 남습니다. GitHub 에 설치한 이 사이트의 App 은 "}
             <a href="https://github.com/settings/installations" target="_blank" rel="noopener noreferrer"
-               onClick={(event) => { if (step === "withdrawing") event.preventDefault(); }}>GitHub 설정</a>
+               onClick={(event) => { if (step === "withdrawing") event.preventDefault(); }}>GitHub 설정 (새 탭)</a>
             에서 지울 수 있습니다.
           </p>
           <div className={styles.accountActions}>
