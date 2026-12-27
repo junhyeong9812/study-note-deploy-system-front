@@ -64,6 +64,12 @@ describe("경로의 목록", () => {
     expect(rowOf("network")).not.toHaveAttribute("data-current");
   });
 
+  it("거꾸로 옮긴 키보드 초점이 머리띠에 가리지 않게 자리를 비운다 — 단계 학습과 복습도", () => {
+    for (const path of ["src/features/learning/ui/LearningPath.module.css", "src/features/study/ui/StudyTopicView.module.css"]) {
+      expect(readFileSync(path, "utf8")).toMatch(/html:has\(\.page\) \{ scroll-padding-top: var\(--header-h\); \}/);
+    }
+  });
+
   it("로드맵 칸의 자리를 미리 둔다 — 칸이 늦게 서도 아래가 밀리지 않게", () => {
     const styles = readFileSync("src/features/learning/ui/LearningPath.module.css", "utf8");
     expect(styles).toMatch(/\.side \{[^}]*min-height: 57px;/);
