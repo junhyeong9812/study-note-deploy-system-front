@@ -65,7 +65,7 @@ export default function DataNoticePage() {
           <li><strong>연결 끊기</strong>(로그인한 뒤 <Link href="/account/git-record">GitHub 저장소에 기록 저장</Link>): 연결한 저장소의 정보를 지웁니다. 학습 기록은 남습니다.</li>
           <li><strong>탈퇴</strong>(로그인한 뒤 공부 기록의 &quot;나&quot; 탭): 계정과 모든 기기의 학습 기록, 연결한 GitHub 저장소의 정보를 지웁니다. 되돌릴 수 없습니다. 대화 이력은 지워지지 않고 마지막 대화부터 7일 뒤에 지워집니다.</li>
         </ul>
-        <p>로그인을 처리한 서버의 로그에는 GitHub 계정의 번호가 남을 수 있고, 위의 두 방법으로는 지워지지 않습니다.</p>
+        <p>로그인을 처리한 서버의 로그에는 GitHub 계정의 번호가 남을 수 있고, 위의 방법으로는 지워지지 않습니다.</p>
 
         <h2>로그인할 수 없을 때</h2>
         <p>

@@ -91,8 +91,7 @@ function confirmationText({ quizAttempts, readingMarks, chatHistory, account }: 
   ].filter((part) => part !== null);
   if (account.kind === "member") {
     return "이 계정의 퀴즈 · 학습 기록(모든 기기)과 이 브라우저의 대화 이력을 지웁니다. 지우면 모든 기기에서 로그아웃됩니다. " +
-      `지워질 것: ${parts.join(", ")}. ` +
-      "GitHub 저장소에 저장하고 있으면 그 연결은 남고, 이미 올라간 파일도 지워지지 않습니다.";
+      `지워질 것: ${parts.join(", ")}.`;
   }
   const last = parts[parts.length - 1];
   // 앞의 것은 모두 "…개"로 끝나 "와" · 마지막이 대화 이력이면 "을", 기록의 수면 "를"
@@ -218,6 +217,7 @@ export default function SiteFooter({ visitNotice = false }: { visitNotice?: bool
              ref={confirmationRef} tabIndex={-1} className={styles.confirmation}>
           <p id={confirmationTextId}>
             {confirmationText(step.deletion, chatName)} <strong>되돌릴 수 없습니다.</strong>
+            {step.deletion.account.kind === "member" && " GitHub 저장소에 저장하고 있으면 그 연결은 남고, 이미 올라간 파일도 지워지지 않습니다."}
           </p>
           <div className={styles.actions}>
             {/* 지우는 동안 막는다 — 두 번 눌러도 지우는 요청은 하나 */}
