@@ -11,7 +11,7 @@
 .nav a:hover { text-decoration: underline; }
 /* 상단: 뒤로(좌) · 전체트리(우) — 음수 마진 없이 칸의 전폭 사용 (횡스크롤 원인 제거) */
 .top {
-  display: flex; justify-content: space-between; padding: 0 var(--space-6) var(--space-3);
+  display: flex; align-items: center; justify-content: space-between; padding: 0 var(--space-6) var(--space-3);
   color: var(--muted); font-size: var(--text-xs); line-height: 24px;
 }
 .top a { display: flex; align-items: center; gap: var(--space-1); color: var(--muted); }
