@@ -11,8 +11,8 @@ const MOST_COLUMNS = 4;
 
 /** 지금 경로의 지도 — 주제마다 번호 칸과 이름(폰은 번호 칸만 — 이름은 접근 이름으로 남는다). 경로 하나의 답을 받지 못했으면(`topics` null) 제목 줄만 */
 export default function HomePathMap({ start, topics, firstVisit }: { start: HomeStart; topics: LearningTopic[] | null; firstVisit: boolean }) {
-  const cells = (topics ?? []).map((topic) => {
-    const current = topic.topic === start.topic.topic;
+  const cells = (topics ?? []).map((topic, index) => {
+    const current = index + 1 === start.position;
     return { topic, current, ...(current ? { state: "now" as NumberCellState, word: firstVisit ? "처음 볼 것" : "지금" } : topicCell(topic)) };
   });
   const legend = new Map(cells.map(({ state, word }) => [word, state]));

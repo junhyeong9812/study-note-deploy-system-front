@@ -21,7 +21,7 @@ export default async function HomePage() {
     markdown = doc.markdown || markdown;
   } catch {}
   const learning = await learningLoad;
-  const today = learning && { firstVisit: learning.firstVisit, start: learning.start, sectionTitles: learning.sectionTitles };
+  const today = learning && { firstVisit: learning.firstVisit, start: learning.start, unfinishedPaths: learning.unfinishedPaths, sectionTitles: learning.sectionTitles };
   return (
     <WikiView treeData={treeData} folder={treeData.tree} folderPath="" wide
       body={

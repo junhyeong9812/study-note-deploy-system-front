@@ -5,12 +5,13 @@ import {
 } from "@/features/learning/lib/learningPaths";
 import { serverVisitorCookie } from "@/shared/api/visitorCookie";
 
-/** 이어서(처음이면 처음) 공부할 주제와 그 경로. `position`(1부터)은 경로 하나의 답이 왔을 때만 안다 */
+/** 이어서(처음이면 처음) 공부할 주제와 그 경로. `position`(1부터)은 경로 하나의 답에서 정한다 — 그 답이 없거나 그 사이 경로를 끝냈으면 null */
 export interface HomeStart { topic: LearningTopicRef; pathId: string; pathName: string; completed: number; total: number; position: number | null }
 
 export interface HomeLearning {
   firstVisit: boolean;           // 이 방문자의 기록이 없다(쿠키가 없거나 backend 가 모르는 방문자)
-  start: HomeStart | null;       // null = 남은 주제가 없다(모두 끝냄)
+  start: HomeStart | null;       // null = 차례대로 가는 경로에는 남은 주제가 없다
+  unfinishedPaths: string[];     // start 가 null 일 때 아직 남은 경로의 이름 — 골라 읽는 묶음(병행)의 것. 비면 정말 모두 끝냈다
   topics: LearningTopic[] | null;   // 지도 — 경로 하나의 답을 받지 못했으면 null
   sectionTitles: string[];       // 학습 경로의 갈래 — "CS 커리큘럼" · "변천사" …
 }
@@ -32,19 +33,29 @@ export async function loadHomeLearning(requestId: string): Promise<HomeLearning 
   const firstVisit = paths.progress === "none";
   const sectionTitles = [...new Set(paths.groups.map((group) => group.section ?? "cs"))].map((section) => SECTION_TITLES[section] ?? section);
   const link = startingLink(paths);
-  if (link === null) return firstVisit ? null : { firstVisit, start: null, topics: null, sectionTitles };
+  if (link === null) {
+    if (firstVisit) return null;
+    // 갈래가 달라도 이름이 같은 경로가 있다(변천사 java · 언어 java) — CS 밖은 갈래를 붙인다
+    const unfinishedPaths = paths.groups.flatMap(({ section = "cs", paths: members }) =>
+      members.filter((path) => path.next_topic !== null).map((path) => (section === "cs" ? path.name : `${SECTION_TITLES[section] ?? section} ${path.name}`)));
+    return { firstVisit, start: null, unfinishedPaths, topics: null, sectionTitles };
+  }
 
   const summary = paths.groups.flatMap((group) => group.paths).find((path) => path.id === link.pathId);
   if (summary === undefined) return null;   // 이어 갈 경로가 목록에 없다 — 앞뒤가 맞지 않는 답
   const timeoutMs = Math.max(1, LEARNING_GLANCE_TIMEOUT_MS - (Date.now() - startedAt));
-  const topics = (await loadStartPath(link.pathId, paths, requestId, { cookie, timeoutMs }))?.topics ?? null;
-  const index = topics?.findIndex((topic) => topic.topic === link.topic.topic) ?? -1;
-  return {
-    firstVisit, sectionTitles,
-    start: {
-      topic: link.topic, pathId: link.pathId, pathName: summary.name, completed: summary.topics_completed, total: summary.topics_total,
-      position: index < 0 ? null : index + 1,
-    },
-    topics,
-  };
+  const path = await loadStartPath(link.pathId, paths, requestId, { cookie, timeoutMs });
+  const base = { firstVisit, sectionTitles, unfinishedPaths: [] };
+  if (path === null) {
+    return { ...base, topics: null, start: {
+      topic: link.topic, pathId: link.pathId, pathName: summary.name, completed: summary.topics_completed, total: summary.topics_total, position: null,
+    } };
+  }
+  // 두 응답 사이에 기록이 바뀔 수 있다 — 지도와 "지금"과 수는 지도를 그리는 이 응답 하나에서만 정한다
+  const index = path.topics.findIndex((topic) => topic.topic === path.next_topic?.topic);
+  return { ...base, topics: path.topics, start: {
+    topic: index < 0 ? link.topic : path.next_topic!, pathId: link.pathId, pathName: path.name,
+    completed: path.topics.filter((topic) => topic.state === "completed").length, total: path.topics.length,
+    position: index < 0 ? null : index + 1,
+  } };
 }

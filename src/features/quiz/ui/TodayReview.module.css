@@ -6,6 +6,7 @@
 .topic, .count, .quiet { color: var(--muted); font-size: var(--text-sm); line-height: 22px; overflow-wrap: anywhere; }
 .topic:hover { text-decoration: underline; }
 .count::before { content: "· "; }
+.share { margin-bottom: var(--space-2); }
 .folded { margin-top: var(--space-2); }
 .folded > summary { width: fit-content; min-height: 28px; cursor: pointer; font-size: var(--text-sm); line-height: 28px; }
 .folded > .topics { margin-top: var(--space-2); }

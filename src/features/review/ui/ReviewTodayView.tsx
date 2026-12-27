@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
-import { reviewTodayOf, type ReviewItem, type ReviewTodayData } from "@/features/review/lib/reviewToday";
+import { STAGE_WORDS, reviewTodayOf, type ReviewItem, type ReviewTodayData } from "@/features/review/lib/reviewToday";
 import { announceReviewTodayChanged } from "@/features/review/lib/reviewTodayCount";
 import {
   codePointLength, hasForbiddenCharacter, lengthWithoutSpaces, type StudyGrade, type StudyQuizQuestion, type StudySuggestion,
@@ -133,11 +133,6 @@ function SelfGradeForm({ item, saving, onGrade }: { item: ReviewItem; saving: bo
     </div>
   );
 }
-
-/** 단계의 이름(고침 4 의 1) — 응답의 `stage` */
-const STAGE_WORDS: Record<string, string> = {
-  ONE_DAY: "1일", THREE_DAYS: "3일", SEVEN_DAYS: "7일", TWENTY_ONE_DAYS: "21일", SIXTY_DAYS: "60일", ONE_HUNDRED_EIGHTY_DAYS: "180일",
-};
 
 /** 결과의 다음 복습 줄 — 익힘이면 날짜 없이 · 날짜를 모르면 그리지 않는다 */
 function NextReviewLine({ item }: { item: ReviewItem }) {
