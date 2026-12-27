@@ -1,6 +1,8 @@
-/* 주된 단추 — 지금 할 것 하나. 한 구역에 하나만 둔다 */
-.primary {
+/* 단추 — 주된 단추(지금 할 것)는 한 구역에 하나만 두고, 나머지는 테두리만 */
+.primary, .secondary {
   display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 var(--space-4);
-  border-radius: var(--radius-sm); background: var(--now); color: var(--on-now);
+  border: 1.5px solid; border-radius: var(--radius-sm);
   font-size: var(--text-sm); font-weight: 700; line-height: 1.2; text-decoration: none;
 }
+.primary { border-color: var(--now); background: var(--now); color: var(--on-now); }
+.secondary { border-color: var(--edge); background: transparent; color: var(--fg); }

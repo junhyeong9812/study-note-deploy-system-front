@@ -5,6 +5,7 @@
   background: var(--bg); color: var(--muted); font-size: var(--text-2xs); font-weight: 700; line-height: 1;
 }
 .mark { min-width: 14px; height: 14px; border-radius: 2px; }
+.cell[data-state="now"] { border: 2px solid var(--now-ring); background: var(--now); color: var(--on-now); }
 .cell[data-state="done"] { border-color: var(--done); background: var(--done); color: var(--on-done); }
 .cell[data-state="part"] { border-color: var(--done); background: linear-gradient(to top, var(--soft) 50%, var(--bg) 50%); color: var(--fg); }
 .cell[data-state="noQuiz"] { border-style: dotted; }

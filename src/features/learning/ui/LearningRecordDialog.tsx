@@ -6,8 +6,9 @@ import { withdrawAccount, type Account, type WithdrawalResult } from "@/shared/l
 import {
   HISTORY_DAYS, dayLabel, dayRecordText, forgetLearningHistory, historyBars, loadBrowserLearningPath, loadBrowserLearningPaths, type LearningHistoryData,
 } from "@/features/learning/lib/learningHistory";
-import type { LearningPathsData, LearningTopic, LearningTopicState } from "@/features/learning/lib/learningPaths";
-import NumberCell, { type NumberCellState } from "@/shared/ui/NumberCell";
+import type { LearningPathsData, LearningTopic } from "@/features/learning/lib/learningPaths";
+import { topicCell } from "@/features/learning/lib/topicCell";
+import NumberCell from "@/shared/ui/NumberCell";
 import button from "@/shared/ui/button.module.css";
 import HistoryBarChart from "./HistoryBarChart";
 import styles from "./LearningRecord.module.css";
@@ -201,20 +202,6 @@ function PathsTab() {
       ))}
     </>
   );
-}
-
-const TOPIC_CELLS: Record<LearningTopicState, { state: NumberCellState; word: string }> = {
-  completed: { state: "done", word: "끝냄" },
-  in_progress: { state: "part", word: "진행 중" },
-  not_started: { state: "left", word: "시작 전" },
-  no_quiz: { state: "noQuiz", word: "퀴즈 없음" },
-};
-
-/** 주제의 칸 — 읽을 글(kind reading)은 모양은 같고 낱말만 "읽음" · "읽기 전" */
-function topicCell(topic: LearningTopic): { state: NumberCellState; word: string } {
-  const cell = TOPIC_CELLS[topic.state] ?? TOPIC_CELLS.not_started;
-  if (topic.kind !== "reading") return cell;
-  return { state: cell.state, word: topic.state === "completed" ? "읽음" : "읽기 전" };
 }
 
 /** 경로 하나의 주제마다 칸 하나 — 아래의 범례는 이 경로에 있는 상태만 */

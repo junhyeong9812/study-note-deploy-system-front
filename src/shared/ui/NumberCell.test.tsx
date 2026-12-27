@@ -8,7 +8,7 @@ afterEach(cleanup);
 
 describe("번호 칸 — 색을 못 보아도 번호와 상태가 읽힌다", () => {
   it.each([
-    ["left", "7번 시작 전"], ["part", "7번 진행 중"], ["done", "7번 끝냄"], ["noQuiz", "7번 퀴즈 없음"],
+    ["left", "7번 시작 전"], ["now", "7번 지금"], ["part", "7번 진행 중"], ["done", "7번 끝냄"], ["noQuiz", "7번 퀴즈 없음"],
   ] as const)("%s 의 접근 이름은 '%s' 이고 번호가 보인다", (state, name) => {
     render(<NumberCell state={state} number={7} />);
     const cell = screen.getByRole("img", { name });
