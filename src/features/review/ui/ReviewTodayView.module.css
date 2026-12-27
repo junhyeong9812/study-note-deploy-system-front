@@ -1,0 +1,36 @@
+/* 오늘의 복습 — 넓은 화면은 왼쪽에 오늘의 목록 | 가운데에 문제 하나(744px 까지). 좁은 화면은 목록을 감추고 제목 옆의 칸만.
+   문제의 칸(답 · 확정 · 채점 · 결과)의 모양은 단계 학습과 같다(study/ui/StudyTopicView.module.css) */
+.page { --work-width: 744px; padding: var(--space-6) 2.5rem var(--space-8); }
+.work, .page:not([data-listed]) > * { max-width: var(--work-width); margin-inline: auto; }
+.list { display: none; }
+.progress { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); min-height: 42px; }
+.cells { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.count { font-size: var(--text-lg); font-weight: 700; line-height: 28px; white-space: nowrap; }
+.notes, .afterHead { margin-top: var(--space-3); }
+.place { margin-bottom: var(--space-1); color: var(--muted); font-size: var(--text-xs); line-height: 20px; overflow-wrap: anywhere; }
+.end { font-size: var(--text-lg); font-weight: 700; line-height: 30px; }
+
+.itemName { font-size: var(--text-sm); line-height: 20px; overflow-wrap: anywhere; }
+.itemNote { color: var(--muted); font-size: var(--text-xs); line-height: 20px; }
+.results { margin: var(--space-4) 0 var(--space-6); list-style: none; border-bottom: 1px solid var(--line); }
+.results > li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: var(--space-3); padding: var(--space-3) 0; border-top: 1px solid var(--line); }
+.results .itemName { font-weight: 700; line-height: 24px; }
+
+@media (min-width: 1200px) {
+  .page[data-listed] { display: grid; grid-template-columns: var(--tree-w) minmax(0, 1fr); min-height: calc(100vh - var(--header-h)); padding: 0; }
+  .work { width: 100%; max-width: calc(var(--work-width) + 5rem); padding: var(--space-6) 2.5rem var(--space-8); }
+  .list { display: block; min-width: 0; border-right: 1px solid var(--line); }
+  .listTitle { padding: var(--space-4) var(--space-6) var(--space-2); font-weight: 700; line-height: 24px; }
+  .list ol { list-style: none; border-bottom: 1px solid var(--line); }
+  .list li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 10px; padding: 10px var(--space-6); border-top: 1px solid var(--line); }
+  .list li[aria-current] { background: var(--band); }
+  .list li[aria-current] .itemName { font-weight: 700; }
+}
+@media (max-width: 1199px) {
+  .page { padding-inline: var(--space-6); }
+}
+@media (max-width: 719px) {
+  .page { padding: var(--space-4) var(--space-4) var(--space-8); }
+  .progress { min-height: 0; margin-top: var(--space-1); }
+  .count { font-size: var(--text-md); line-height: 24px; }
+}

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { STAGE_WORDS, reviewTodayOf, type ReviewItem, type ReviewTodayData } from "@/features/review/lib/reviewToday";
+import { keptOrder, keyOf, reviewCells, reviewItemName, type ReviewCell } from "@/features/review/lib/reviewCells";
 import { announceReviewTodayChanged } from "@/features/review/lib/reviewTodayCount";
 import {
   codePointLength, hasForbiddenCharacter, lengthWithoutSpaces, type StudyGrade, type StudyQuizQuestion, type StudySuggestion,
@@ -9,7 +10,11 @@ import {
 import {
   ConfirmForm, GRADE_WORDS, GiveUp, QuestionText, useAttemptId, type ConfirmActions, type SubmitOutcome,
 } from "@/features/study/ui/StudyRetrieval";
+import button from "@/shared/ui/button.module.css";
+import NumberCell from "@/shared/ui/NumberCell";
+import pageTitle from "@/shared/ui/pageTitle.module.css";
 import styles from "@/features/study/ui/StudyTopicView.module.css";
+import review from "./ReviewTodayView.module.css";
 
 /** 오늘의 복습 화면(`/review`) — 문제 하나씩. `initialData` 는 서버가 받은 오늘의 복습(상태로 거른 것) · 받지 못했으면 null.
  *  화면은 받은 목록으로 서고, 낸 뒤에는 응답(오늘의 복습 꼴)으로 다시 그린다(스스로 다음 상태를 짐작하지 않는다).
@@ -40,8 +45,6 @@ const NOTICE = {
   suggestionFilled: "Claude 의 제안을 채웠습니다 — 근거 구절을 살펴보고 확정해 주세요.",
   suggestionFailed: "Claude 의 제안을 받지 못했습니다 — 요소마다 직접 골라 확정해 주세요.",
 } as const;
-
-const keyOf = (item: ReviewItem) => `${item.topic}\n${item.question}`;
 
 /** 지금 문제 — 따라가는 (주제 · 질문)이 목록에 있으면 그것, 아니면 끝내지 않은 첫 항목 · 없으면 null(오늘 복습 끝) */
 function currentItemOf(data: ReviewTodayData, currentKey: string | null): ReviewItem | null {
@@ -142,6 +145,44 @@ function NextReviewLine({ item }: { item: ReviewItem }) {
   return <p className={styles.record}>다음 복습: {item.next_review_on}{stage !== undefined ? ` (${stage})` : ""}</p>;
 }
 
+/** 왼쪽의 "오늘 복습할 것"(넓은 화면에서만 — css) — 보이기만 한다: 문제는 차례대로 하나씩 푼다. 아직 풀지 않은 문제의 질문은 싣지 않는다 */
+function TodayList({ cells }: { cells: ReviewCell[] }) {
+  return (
+    <aside aria-label="오늘 복습할 것" className={review.list}>
+      <p className={review.listTitle}>오늘 복습할 것</p>
+      <ol>
+        {cells.map(({ item, current, state, word }, index) => (
+          <li key={keyOf(item)} aria-current={current ? "step" : undefined}>
+            <NumberCell state={state} number={index + 1} silent />
+            <div>
+              <p className={review.itemName}>{reviewItemName(item)}</p>
+              <p className={review.itemNote}>{word}{item.state === "DONE" && item.next_review_on ? ` · 다음 복습 ${item.next_review_on.slice(5)}` : ""}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </aside>
+  );
+}
+
+/** 오늘 끝낸 것의 결과 — 모두 끝낸 뒤 */
+function TodayResults({ cells }: { cells: ReviewCell[] }) {
+  return (
+    <ol aria-label="오늘의 결과" className={review.results}>
+      {cells.map(({ item, state, word }, index) => (
+        <li key={keyOf(item)}>
+          <NumberCell state={state} number={index + 1} silent />
+          <div>
+            <p className={review.itemName}>{word} — {reviewItemName(item)}</p>
+            <QuestionText text={item.text} topic={item.topic} file="1-question.md" />
+            <NextReviewLine item={item} />
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 /** 결과(DONE) — 채점 · 다음 복습 · 내 답 · 정답 글 · 바꾼 질문의 답 · 다음 문제 */
 function ReviewResult({ item, onNext }: { item: ReviewItem; onNext: () => void }) {
   const myAnswer = item.my_answer;
@@ -177,6 +218,7 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
   // 받은 목록도 상태로 다시 거른다(쪽이 이미 거른 것 — 같은 규칙을 그리기에서도)
   const [data, setData] = useState<ReviewTodayData | null>(() => (initialData === null ? null : reviewTodayOf(initialData)));
   const dataRef = useRef<ReviewTodayData | null>(data);
+  const [order, setOrder] = useState<string[]>(() => (data === null ? [] : keptOrder([], data)));   // 번호의 차례 — 처음 받은 목록의 것
   const [currentKey, setCurrentKey] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [submittedHere, setSubmittedHere] = useState(false);   // 이 화면에서 낸 것이 있다 — 목록이 비어도 "오늘 복습 끝"
@@ -195,6 +237,7 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
   const showData = useCallback((next: ReviewTodayData) => {
     dataRef.current = next;
     setData(next);
+    setOrder((current) => keptOrder(current, next));
   }, []);
 
   /** 409 — 지금 목록과 서버가 어긋났다. 목록을 다시 받아 끝내지 않은 첫 문제부터 */
@@ -298,9 +341,9 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
 
   if (data === null || data.progress === "unavailable") {
     return (
-      <main className={styles.page}>
-        <h1 className={styles.title}>오늘의 복습</h1>
-        <p className={styles.notice}>오늘의 복습을 불러오지 못했습니다 — 잠시 뒤 다시 와 주세요.</p>
+      <main className={`${styles.page} ${review.page}`}>
+        <div className={pageTitle.head}><h1 className={pageTitle.title}>오늘의 복습</h1></div>
+        <p className={`${styles.notice} ${review.afterHead}`}>오늘의 복습을 불러오지 못했습니다 — 잠시 뒤 다시 와 주세요.</p>
       </main>
     );
   }
@@ -308,6 +351,7 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
   const item = currentItemOf(data, currentKey);
   const total = data.items.length;
   const done = data.items.filter((candidate) => candidate.state === "DONE").length;
+  const cells = reviewCells(data, order, item === null ? null : keyOf(item));
   const actions: ConfirmActions | null = item === null ? null : {
     topic: item.topic, saving, contentChangedAttempts, requestSuggestion,
     // 내 답은 응답의 my_answer(고침 4 의 2) — 없으면 칸이 없다
@@ -335,35 +379,49 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
   };
 
   return (
-    <main ref={mainRef} className={styles.page}>
-      <div className={styles.head}>
-        <h1 className={styles.title}>오늘의 복습</h1>
-        {total > 0 && <p className={styles.hint}>오늘 {done} / {total}</p>}
-        {data.remaining > 0 && (
-          <p className={styles.hint}>하루 상한 {data.cap}개까지 — 남은 {data.remaining}개는 내일로 미뤘습니다.</p>
-        )}
-        {data.truncated && <p className={styles.hint}>기록이 많아 최근 기록만으로 계산했습니다.</p>}
-        <p role="status" tabIndex={-1} className={styles.status}>{notice}</p>
-      </div>
-      {item === null || actions === null ? (
-        <div className={styles.step}>
-          <p className={styles.notice} tabIndex={-1} data-step="END">
-            {total === 0 && !submittedHere ? "오늘 복습할 것이 없습니다."
-              : data.remaining > 0 ? `오늘 복습 끝 — 오늘 몫을 마쳤습니다. 남은 ${data.remaining}개는 내일 이어집니다.`
-                : data.truncated ? "오늘 복습 끝 — 오늘 몫을 마쳤습니다. 남은 것은 내일 이어집니다."
-                  : "오늘 복습 끝 — 오늘 할 복습을 모두 마쳤습니다."}
-          </p>
-          <p><Link href="/">처음 화면으로 가기</Link></p>
+    <main ref={mainRef} className={`${styles.page} ${review.page}`} data-listed={total > 0 ? "" : undefined}>
+      {total > 0 && <TodayList cells={cells} />}
+      <div className={review.work}>
+        <div className={pageTitle.head}>
+          <h1 className={pageTitle.title}>오늘의 복습</h1>
+          {total > 0 && (
+            <div className={review.progress}>
+              <p className={review.cells}>
+                {cells.map(({ item: listed, state, word }, index) => <NumberCell key={keyOf(listed)} state={state} number={index + 1} word={word} />)}
+              </p>
+              <p className={review.count}>오늘 {done} / {total}</p>
+            </div>
+          )}
         </div>
-      ) : (
-        <section aria-label={`복습 문제: ${item.topic}`} className={styles.section}>
-          {item.give_up_only === true && <GiveUpOnlyForm key={`${keyOf(item)}\n${item.attempt_id}`} item={item} actions={actions} />}
-          {item.state === "ANSWER" && <ReviewAnswerForm key={`${keyOf(item)}\n${item.variant}`} item={item} actions={actions} />}
-          {item.state === "CONFIRM" && item.give_up_only !== true && <ConfirmForm key={item.attempt_id} question={quizQuestionOf(item)} actions={actions} />}
-          {item.state === "GRADE" && item.give_up_only !== true && <SelfGradeForm item={item} saving={saving} onGrade={grade} />}
-          {item.state === "DONE" && <ReviewResult item={item} onNext={goNext} />}
-        </section>
-      )}
+        <div className={review.notes}>
+          {data.remaining > 0 && (
+            <p className={styles.hint}>하루 상한 {data.cap}개까지 — 남은 {data.remaining}개는 내일로 미뤘습니다.</p>
+          )}
+          {data.truncated && <p className={styles.hint}>기록이 많아 최근 기록만으로 계산했습니다.</p>}
+          <p role="status" tabIndex={-1} className={styles.status}>{notice}</p>
+        </div>
+        {item === null || actions === null ? (
+          <div className={styles.step}>
+            <p className={review.end} tabIndex={-1} data-step="END">
+              {total === 0 && !submittedHere ? "오늘 복습할 것이 없습니다."
+                : data.remaining > 0 ? `오늘 복습 끝 — 오늘 몫을 마쳤습니다. 남은 ${data.remaining}개는 내일 이어집니다.`
+                  : data.truncated ? "오늘 복습 끝 — 오늘 몫을 마쳤습니다. 남은 것은 내일 이어집니다."
+                    : "오늘 복습 끝 — 오늘 할 복습을 모두 마쳤습니다."}
+            </p>
+            {total > 0 && <TodayResults cells={cells} />}
+            <p><Link href="/" className={button.secondary}>처음 화면으로 가기</Link></p>
+          </div>
+        ) : (
+          <section aria-label={`복습 문제: ${item.topic}`} className={styles.section}>
+            <p className={review.place}>{item.topic} · {item.question}</p>
+            {item.give_up_only === true && <GiveUpOnlyForm key={`${keyOf(item)}\n${item.attempt_id}`} item={item} actions={actions} />}
+            {item.state === "ANSWER" && <ReviewAnswerForm key={`${keyOf(item)}\n${item.variant}`} item={item} actions={actions} />}
+            {item.state === "CONFIRM" && item.give_up_only !== true && <ConfirmForm key={item.attempt_id} question={quizQuestionOf(item)} actions={actions} />}
+            {item.state === "GRADE" && item.give_up_only !== true && <SelfGradeForm item={item} saving={saving} onGrade={grade} />}
+            {item.state === "DONE" && <ReviewResult item={item} onNext={goNext} />}
+          </section>
+        )}
+      </div>
     </main>
   );
 }
