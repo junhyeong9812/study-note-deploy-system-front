@@ -211,7 +211,7 @@ export default function GitRecordView() {
   };
   const save = (shown: GitRecordLink) => {
     setRepository(null);
-    void perform("저장을 시작하는 중입니다…", saveNow, (next) => {
+    void perform("저장을 시작하는 중입니다…", () => saveNow(shown.linkId), (next) => {
       setLink(next);
       if (!next.saving) setMessage(finishedMessage(shown, next));
     }, reportFailure("저장", saveRefusalText));

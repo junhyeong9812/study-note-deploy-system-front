@@ -201,7 +201,7 @@ describe("실패의 낱말", () => {
     await openPage();
     fake.record = record({ ...LINK, saving: true });
     await press(button("지금 저장"));
-    expect(sentBodies("save")).toEqual([{}]);
+    expect(sentBodies("save")).toEqual([{ link_id: LINK_ID }]);
     expect(callsTo(fake, "save")[0].headers.get("content-type")).toBe("application/json");
     expect(contentText()).toMatch(/저장(하는)? 중/);
   });

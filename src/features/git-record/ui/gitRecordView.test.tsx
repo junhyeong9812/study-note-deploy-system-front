@@ -251,7 +251,7 @@ describe("지금 저장", () => {
   it("성공 시각이 새로워졌을 때만 저장했다고 말한다", async () => {
     await open(on(LINK));
     await press("지금 저장");
-    expect(callsTo("/save").map((call) => call.body)).toEqual(["{}"]);
+    expect(callsTo("/save").map((call) => call.body)).toEqual([JSON.stringify({ link_id: LINK_ID })]);
     expect(screen.getByRole("status")).toHaveTextContent("저장하는 중");
     statusAnswer = on({ ...LINK, last_success_at: "2026-12-26T03:00:02Z" });
     await settle(3_000);
@@ -499,6 +499,19 @@ describe("화면이 본 연결과 지금의 연결이 다를 때", () => {
     expect(callsTo("")).toHaveLength(2);
     expect(panel()).toHaveTextContent("octocat/other");
     expect(screen.getByRole("alert")).toHaveTextContent("연결이 바뀌어 처리하지 않았습니다");
+  });
+
+  it("저장의 409 link_changed 는 저장하지 않았다고 알리고, 다시 읽은 연결의 이름과 공개 여부를 보인다", async () => {
+    actionAnswers.save = () => backendRejection(409, "link_changed");
+    await open(on(LINK));
+    statusAnswer = on({ ...OTHER_LINK, repository_name: "octocat/other", private: false, last_success_at: "2026-12-26T03:00:02Z" });
+    await press("지금 저장");
+    expect(callsTo("/save")).toHaveLength(1);
+    expect(callsTo("")).toHaveLength(2);
+    expect(screen.getByRole("alert")).toHaveTextContent("연결이 바뀌어 처리하지 않았습니다");
+    expect(screen.getByText("저장소", { selector: "dt" }).nextElementSibling).toHaveTextContent("octocat/other");
+    expect(screen.getByText("공개 여부").nextElementSibling).toHaveTextContent("공개(쓴 답이 누구에게나 보입니다)");
+    expect(panel()).not.toHaveTextContent(/저장했습니다|octocat\/study/);
   });
 
   it("연결의 409 link_changed 도 상태를 다시 읽고 확인한 저장소를 비운다", async () => {

@@ -93,7 +93,8 @@ const readExistingLink = (data: Record<string, unknown>) => readLink(data.link) 
 export const checkRepository = () => post("check", {}, readRepository, GITHUB_CHECK_REPLY_TIMEOUT_MS);
 export const linkRepository = (repositoryId: number, publicConfirmed: boolean) =>
   post("link", { repository_id: repositoryId, public_confirmed: publicConfirmed }, readExistingLink, GITHUB_CHECK_REPLY_TIMEOUT_MS);
-export const saveNow = () => post("save", {}, readExistingLink, REPLY_TIMEOUT_MS);
+/** `linkId` 는 화면이 본 연결 — 지금의 연결과 다르면 저장을 시작하지 않고 409 `link_changed`(화면에 보이지 않는 저장소로 답이 올라가지 않게) */
+export const saveNow = (linkId: string) => post("save", { link_id: linkId }, readExistingLink, REPLY_TIMEOUT_MS);
 /** `linkId` 는 화면이 본 연결 — 지금의 연결과 다르면 끊지 않고 409 `link_changed`. 값은 끊은 연결이 있었는가 */
 export const unlinkRepository = (linkId: string) =>
   post("unlink", { confirm: "unlink", link_id: linkId }, ({ unlinked }) => typeof unlinked === "boolean" ? unlinked : undefined, REPLY_TIMEOUT_MS);

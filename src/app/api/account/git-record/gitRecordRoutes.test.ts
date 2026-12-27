@@ -10,7 +10,7 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(
 const POSTS: [string, string, number][] = [
   ["check", "{}", 55_000],
   ["link", '{"repository_id":7,"public_confirmed":false}', 55_000],
-  ["save", "{}", 10_000],
+  ["save", '{"link_id":"11111111-1111-4111-8111-111111111111"}', 10_000],
   ["unlink", '{"confirm":"unlink"}', 10_000],
 ];
 type Handler = (request: NextRequest) => Promise<Response>;

@@ -103,7 +103,7 @@ study-note 위키의 화면(Next.js BFF). backend의 콘텐츠·검색 API를 SS
     - 중계 `/api/account/git-record`(GET)와 그 아래 `check` · `link` · `save` · `unlink`(POST)는 공용 중계다. POST 넷은 탈퇴와 같이 다른 사이트의 화면이 보낸 것을 403 으로 거절하고, GitHub 을 여러 번 부르는 `check` · `link` 만 55초를 기다린다(브라우저는 60초, 그 밖은 20초).
     - backend 가 `available: false` 라고 답하면 "아직 준비 중입니다"만 보이고 "나" 탭에는 아무것도 없다. 상태를 받지 못하면(이 경로가 없는 옛 backend 포함) "상태를 확인하지 못했습니다"와 "다시 확인"이고, "나" 탭에는 아무것도 없다.
     - `link` · `save` · `unlink` 의 답을 받지 못하면 되었는지 말하지 않고 상태를 다시 읽는다. 저장 중이면 3초마다 다시 묻고(숨은 탭에서는 멈춤), 연달아 3번 받지 못하면 멈춘다. "저장했습니다"는 `link_id`(연결할 때마다 새 번호)가 같고 `last_success_at` 이 새로워졌을 때만 말한다.
-    - `unlink` 는 화면이 본 `link_id` 를 싣는다 — 그 사이 다른 탭에서 연결이 바뀌었으면 backend 가 409 `link_changed` 로 거절하고, 화면은 상태를 다시 읽는다. 화면의 종류나 연결이 바뀌면 앞선 일의 글과 확인해 둔 저장소를 비운다.
+    - `save` · `unlink` 는 화면이 본 `link_id` 를 싣는다 — 그 사이 다른 탭에서 연결이 바뀌었으면 backend 가 409 `link_changed` 로 거절하고, 화면은 상태를 다시 읽는다. 화면의 종류나 연결이 바뀌면 앞선 일의 글과 확인해 둔 저장소를 비운다.
     - GitHub 이 돌아올 때 주소에 붙이는 질의(설치 번호 등)는 읽지 않고 주소창에서 지운다. 남겨 두면 머리띠의 로그인 링크가 돌아올 경로에 싣는다.
     - 까닭의 낱말과 문구는 `features/git-record/lib/gitRecordTexts.ts` 한 곳에 있다 — backend 에 낱말을 더하면 여기에도 더한다(모르는 낱말은 "저장하지 못했습니다" · "처리하지 못했습니다").
   - 배포 뒤 확인: `curl -s -o /dev/null -D - -H 'Sec-Fetch-Site: cross-site' <사이트의 주소>/api/account/login` 의 `location` 이 `/account/login-result?reason=invalid_request` 여야 한다. 다른 값이면 엣지가 이 머리글을 떼는 것이다.
