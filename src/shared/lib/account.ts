@@ -7,7 +7,7 @@ export type Account = { kind: "off" } | { kind: "anonymous"; applicationsOpen?: 
 
 /** 이 경로가 없는 옛 backend 의 답인가 — 옛 backend 는 없는 경로를 404 가 아니라 500 `internal` 로 답하고 `detail` 에 예외의 이름을 싣는다.
  *  다른 500 은 지금 backend 의 장애일 수 있어 꺼짐으로 보지 않는다(계정의 기록을 이 브라우저의 것이라고 말하게 된다) */
-export function isMissingRoute(status: number, body: unknown): boolean {
+function isMissingRoute(status: number, body: unknown): boolean {
   const detail = (body as { error?: { detail?: unknown } } | null)?.error?.detail;
   return status === 404 || (status === 500 && detail === "NoResourceFoundException");
 }

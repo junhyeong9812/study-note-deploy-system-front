@@ -8,8 +8,8 @@ vi.mock("@/shared/lib/logger", () => ({ log: () => Promise.resolve() }));
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 const POSTS: [string, string, number][] = [
-  ["check", "{}", 40_000],
-  ["link", '{"repository_id":7,"public_confirmed":false}', 40_000],
+  ["check", "{}", 55_000],
+  ["link", '{"repository_id":7,"public_confirmed":false}', 55_000],
   ["save", "{}", 10_000],
   ["unlink", '{"confirm":"unlink"}', 10_000],
 ];

@@ -6,7 +6,7 @@ import {
   checkRepository, linkRepository, loadGitRecord, saveNow, unlinkRepository,
   type CheckedRepository, type GitRecordLink, type GitRecordReply, type GitRecordStatus,
 } from "@/features/git-record/lib/gitRecord";
-import { RELINK_REASONS, koreanTime, refusalText, saveFailureText } from "@/features/git-record/lib/gitRecordTexts";
+import { RELINK_REASONS, STALE_SCREEN_REFUSALS, koreanTime, refusalText, saveFailureText, saveRefusalText } from "@/features/git-record/lib/gitRecordTexts";
 import { useLatestAccount } from "@/shared/lib/account";
 import { QUIZ_RECORDS_DELETED_EVENT } from "@/shared/ui/SiteFooter";
 import styles from "./GitRecordView.module.css";
@@ -104,7 +104,10 @@ export default function GitRecordView() {
       if (!active) return;
       if (thisTurn === latestTurn.current) {
         failures = next === null ? failures + 1 : 0;
-        if (next !== null) applyStatus(next);
+        if (next !== null) {
+          applyStatus(next);
+          if (next.kind !== "on" || next.link?.saving !== true) return;
+        }
         if (failures >= POLL_FAILURE_LIMIT) {
           setPollingStopped(true);
           return;
@@ -122,7 +125,7 @@ export default function GitRecordView() {
   }, [polling, applyStatus]);
 
   /** 일 하나를 보낸다. 끝났으면 `onDone`, 꺼짐 · 로그아웃이면 그 화면으로, 거절이나 모름이면 `onFailed` */
-  const perform = async <T,>(text: string, send: () => Promise<GitRecordReply<T>>, onDone: (value: T) => void, onFailed: (failure: string) => Promise<void> | void) => {
+  const perform = async <T,>(text: string, send: () => Promise<GitRecordReply<T>>, onDone: (value: T) => void, onFailed: (refusedCode: string | null) => Promise<void> | void) => {
     latestTurn.current += 1;
     panelRef.current?.focus();
     setBusyText(text);
@@ -131,27 +134,32 @@ export default function GitRecordView() {
     if (panelRef.current === null) return;   // 쪽을 떠났다
     latestTurn.current += 1;   // 일하는 동안 나간 물음의 답은 옛것이다
     if (reply.kind === "done") onDone(reply.value);
-    else if (reply.kind === "refused") await onFailed(refusalText(reply.code));
-    else if (reply.kind === "unconfirmed") await onFailed("");
+    else if (reply.kind === "refused") await onFailed(reply.code);
+    else if (reply.kind === "unconfirmed") await onFailed(null);
     else applyStatus(reply);
     setBusyText(null);
   };
 
-  /** 연결 · 저장 · 끊기가 되지 않았거나 모를 때 — 화면이 옛것일 수 있어 상태를 다시 읽고 알린다 */
-  const reportAfterReading = (action: string) => async (refusal: string) => {
+  /** 연결 · 저장 · 끊기를 거절당했거나 되었는지 모를 때 — 모르거나 화면이 옛것이면 상태를 다시 읽고 알린다 */
+  const reportFailure = (action: string, textOf = refusalText) => async (refusedCode: string | null) => {
+    const refusal: Message = refusedCode === null ? null : { role: "alert", text: textOf(refusedCode) };
+    if (refusedCode !== null && !STALE_SCREEN_REFUSALS.includes(refusedCode)) {
+      setMessage(refusal);
+      return;
+    }
     setBusyText("상태를 다시 읽는 중입니다…");
     const next = await readStatus();
     const unknown = next === null ? "지금의 상태도 읽지 못했습니다. 잠시 뒤 '다시 확인'을 눌러 주세요."
       : "상태를 다시 읽었습니다. 요청이 늦게 처리될 수 있으니 잠시 뒤 '다시 확인'을 눌러 주세요.";
-    setMessage(refusal !== "" ? { role: "alert", text: refusal } : { role: "alert", text: `${action}에 대한 답을 받지 못했습니다. ${unknown}`, recheck: true });
+    setMessage(refusal ?? { role: "alert", text: `${action}에 대한 답을 받지 못했습니다. ${unknown}`, recheck: true });
   };
 
   const setLink = (next: GitRecordLink | null) =>
     applyStatus({ kind: "on", installUrl: status?.kind === "on" ? status.installUrl : null, link: next });
 
-  const check = () => perform("GitHub 에서 저장소를 확인하는 중입니다…", checkRepository, setRepository, (refusal) => {
+  const check = () => perform("GitHub 에서 저장소를 확인하는 중입니다…", checkRepository, setRepository, (refusedCode) => {
     setRepository(null);
-    setMessage({ role: "alert", text: refusal !== "" ? refusal : "저장소를 확인하지 못했습니다. 아직 연결하지 않았습니다. 잠시 뒤 다시 시도해 주세요." });
+    setMessage({ role: "alert", text: refusedCode !== null ? refusalText(refusedCode) : "저장소를 확인하지 못했습니다. 아직 연결하지 않았습니다. 잠시 뒤 다시 시도해 주세요." });
   });
   const connect = (publicConfirmed: boolean) => {
     if (repository === null) return;
@@ -160,19 +168,19 @@ export default function GitRecordView() {
       setRepository(null);
       setLink(next);
       setMessage({ role: "status", text: next.saving ? "연결했습니다. 첫 저장을 시작했습니다." : "연결했습니다. 저장은 아직 시작하지 않았습니다." });
-    }, async (refusal) => {
+    }, async (refusedCode) => {
       setRepository(null);
-      await reportAfterReading("연결")(refusal);
+      await reportFailure("연결")(refusedCode);
     });
   };
   const save = () => perform("저장을 시작하는 중입니다…", saveNow, (next) => {
     setLink(next);
     if (!next.saving) setMessage(finishedMessage(link, next));
-  }, reportAfterReading("저장"));
+  }, reportFailure("저장", saveRefusalText));
   const unlink = () => perform("연결을 끊는 중입니다…", unlinkRepository, (existed) => {
     setLink(null);
     setMessage({ role: "status", text: existed ? "연결을 끊었습니다. 저장소에 올라간 파일은 그대로 남아 있습니다." : "이미 끊겨 있었습니다." });
-  }, reportAfterReading("연결 끊기"));
+  }, reportFailure("연결 끊기"));
   const recheck = async () => {
     panelRef.current?.focus();
     setMessage(null);
@@ -270,7 +278,7 @@ function ConnectSteps({ installUrl, repository, relinking, busy, onCheck, onConn
             </p>
             <label className={styles.publicConfirmation}>
               <input type="checkbox" checked={publicConfirmed} disabled={busy} onChange={(event) => setPublicConfirmed(event.target.checked)} />
-              쓴 답이 누구에게나 보이는 것을 알고 연결합니다
+              공개 저장소에 올라가는 것을 알고 있습니다
             </label>
           </>
         )}
@@ -355,13 +363,13 @@ function LinkedPanel({ link, savingUnknown, busy, onSave, onUnlink }: {
         </p>
       )}
       {unlinkAsked && (
-        <div role="group" aria-label="연결 끊기 확인" aria-describedby={confirmationTextId} ref={confirmationRef} tabIndex={-1} className={styles.confirmation}>
+        <div role="group" aria-label="연결을 끊기 전 확인" aria-describedby={confirmationTextId} ref={confirmationRef} tabIndex={-1} className={styles.confirmation}>
           <p id={confirmationTextId}>
             연결을 끊으면 더 저장하지 않습니다. <strong>저장소에 이미 올라간 파일은 그대로 남습니다.</strong>
             {link.saving && " 지금 하고 있는 저장은 끝까지 올라갈 수 있습니다."} 사이트의 학습 기록은 지워지지 않습니다.
           </p>
           <p className={styles.actions}>
-            <button type="button" className={styles.button} disabled={busy} onClick={() => { setUnlinkAsked(false); onUnlink(); }}>연결을 끊고 저장 멈추기</button>
+            <button type="button" className={styles.button} disabled={busy} onClick={() => { setUnlinkAsked(false); onUnlink(); }}>연결 끊기 확인</button>
             <button type="button" className={styles.button} disabled={busy} onClick={() => { setUnlinkAsked(false); unlinkButtonRef.current?.focus(); }}>그만두기</button>
           </p>
         </div>

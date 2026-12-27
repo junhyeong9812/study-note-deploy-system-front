@@ -66,8 +66,7 @@ const panel = () => screen.getByRole("region");
 describe("상태마다의 화면", () => {
   it.each<[string, Answer]>([
     ["꺼짐", () => succeeded({ available: false, install_url: null, link: null })],
-    ["이 경로가 없는 옛 backend 의 404", () => backendRejection(404, "not_found")],
-    ["옛 backend 의 500", () => backendResponse(500, { success: false, error: { code: "internal", detail: "NoResourceFoundException" } })],
+    ["꺼짐 — 로그인하지 않은 사람에게도", () => succeeded({ available: false })],
   ])("꺼져 있으면 준비 중이라고만 말하고 누를 것이 없다: %s", async (_label, answer) => {
     await open(answer);
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("아직 준비 중입니다");
@@ -86,6 +85,7 @@ describe("상태마다의 화면", () => {
 
   it.each<[string, Answer]>([
     ["503", () => backendRejection(503, "storage_unavailable")],
+    ["이 경로가 없는 옛 backend 의 404", () => backendRejection(404, "not_found")],
     ["닿지 못함", () => { throw new TypeError("fetch failed"); }],
     ["꼴이 틀린 답", on({ ...LINK, private: undefined })],
     ["모르는 상태", on({ ...LINK, state: "paused" })],
@@ -182,7 +182,7 @@ describe("연결", () => {
   it.each([
     ["account_mismatch", "다시 로그인"], ["not_installed", "고르지 않았습니다"], ["installation_suspended", "멈춰"], ["permission_missing", "권한"],
     ["all_repositories", "모든 저장소"], ["no_repository", "고른 저장소가 없습니다"], ["too_many_repositories", "둘 이상"], ["repository_archived", "보관"],
-    ["brand_new", "하지 못했습니다"],
+    ["brand_new", "처리하지 못했습니다"],
   ])("확인의 거절 %s 는 까닭과 할 일을 말한다", async (code, text) => {
     actionAnswers.check = () => backendRejection(409, code);
     await open();
@@ -204,7 +204,7 @@ describe("연결", () => {
 describe("답을 받지 못한 일 — 되었다고도 안 되었다고도 말하지 않고 상태를 다시 읽는다", () => {
   const UNREAD: [string, Answer][] = [
     ["중계의 기한 초과", () => backendRejection(503, "backend_unreachable")],
-    ["DB 오류", () => backendRejection(503, "storage_unavailable")],
+    ["까닭을 모르는 500", () => backendRejection(500, "internal")],
     ["엣지의 오류 화면", () => new Response("<html>502</html>", { status: 502 })],
     ["닿지 못함", () => { throw new TypeError("fetch failed"); }],
     ["꼴이 틀린 200", () => succeeded({})],
@@ -212,7 +212,7 @@ describe("답을 받지 못한 일 — 되었다고도 안 되었다고도 말�
   const ACTIONS: [string, string, unknown, () => Promise<void>][] = [
     ["연결", "link", null, async () => { await press("연결 확인"); await press("연결"); }],
     ["저장", "save", LINK, () => press("지금 저장")],
-    ["연결 끊기", "unlink", LINK, async () => { await press("연결 끊기"); await press("연결을 끊고 저장 멈추기"); }],
+    ["연결 끊기", "unlink", LINK, async () => { await press("연결 끊기"); await press("연결 끊기 확인"); }],
   ];
   it.each(ACTIONS.flatMap(([name, action, link, run]) => UNREAD.map(([label, answer]) => [name, label, action, link, run, answer] as const)))(
     "%s — %s", async (name, _label, action, link, run, answer) => {
@@ -274,7 +274,7 @@ describe("지금 저장", () => {
     expect(button("지금 저장")).toBeEnabled();
   });
 
-  it.each([[429, "too_soon", "5분에 한 번"], [503, "busy", "다른 저장이 많아"], [409, "saving", "이미 저장하는 중"]])(
+  it.each([[429, "too_soon", "5분에 한 번"], [409, "not_linked", "연결된 저장소가 없어"], [409, "saving", "이미 저장하는 중"]])(
     "거절 %i %s 는 까닭을 말하고 상태를 다시 읽는다", async (status, code, text) => {
       actionAnswers.save = () => backendRejection(status, code);
       await open(on(LINK));
@@ -282,6 +282,41 @@ describe("지금 저장", () => {
       expect(screen.getByRole("alert")).toHaveTextContent(text);
       expect(callsTo("")).toHaveLength(2);
     });
+});
+
+describe("하지 못한 것이 확실한 거절", () => {
+  it.each([[503, "storage_unavailable", "처리하지 못했습니다"], [503, "busy", "시작하지 못했습니다"], [400, "brand_new", "저장하지 못했습니다."]])(
+    "저장의 %i %s — 그렇게 말하고 화면은 그대로 둔다", async (status, code, text) => {
+      actionAnswers.save = () => backendRejection(status, code);
+      await open(on(LINK));
+      await press("지금 저장");
+      expect(screen.getByRole("alert")).toHaveTextContent(text);
+      expect(panel()).toHaveTextContent("octocat/study");
+      expect(button("지금 저장")).toBeEnabled();
+      expect(callsTo("")).toHaveLength(1);
+    });
+
+  it("끊기의 모르는 낱말은 처리하지 못했다고 말한다", async () => {
+    actionAnswers.unlink = () => backendRejection(400, "brand_new");
+    await open(on(LINK));
+    await press("연결 끊기");
+    await press("연결 끊기 확인");
+    expect(screen.getByRole("alert")).toHaveTextContent("처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
+  });
+
+  it("누르는 사이 기능이 꺼졌으면 준비 중으로 바뀐다", async () => {
+    actionAnswers.save = () => backendRejection(404, "git_record_unavailable");
+    await open(on(LINK));
+    await press("지금 저장");
+    expect(panel()).toHaveTextContent("아직 준비 중입니다");
+  });
+});
+
+it.each([["check", 60_000], ["save", 20_000]])("답이 영영 오지 않아도 기한에 끊는다: %s", async (action, timeoutMs) => {
+  const timeout = vi.spyOn(AbortSignal, "timeout");
+  await open(on(action === "check" ? null : LINK));
+  await press(action === "check" ? "연결 확인" : "지금 저장");
+  expect(timeout.mock.calls.slice(0, 2)).toEqual([[20_000], [timeoutMs]]);
 });
 
 describe("저장 중의 되묻기", () => {
@@ -337,13 +372,21 @@ describe("저장 중의 되묻기", () => {
     expect(callsTo("")).toHaveLength(9);
   });
 
+  it("되묻는 중에 로그아웃되면 로그인 안 함으로 바꾸고 멈춘다", async () => {
+    await open(on(SAVING));
+    statusAnswer = () => backendRejection(401, "login_required");
+    await settle(60_000);
+    expect(panel()).toHaveTextContent("로그인이 필요합니다");
+    expect(callsTo("")).toHaveLength(2);
+  });
+
   it("끊는 동안 늦게 온 되묻기의 답이 끊은 연결을 되살리지 않는다", async () => {
     await open(on(SAVING));
     let answer: (response: Response) => void = () => {};
     statusAnswer = () => new Promise((resolve) => { answer = resolve; });
     await settle(3_000);
     await press("연결 끊기");
-    await press("연결을 끊고 저장 멈추기");
+    await press("연결 끊기 확인");
     answer(await on(SAVING)());
     await settle(10_000);
     expect(screen.getByRole("status")).toHaveTextContent("연결을 끊었습니다");
@@ -355,14 +398,14 @@ describe("연결 끊기", () => {
   it("두 걸음이다 — 파일이 남음을 말하고, 그만두면 초점이 돌아온다", async () => {
     await open(on(LINK));
     await press("연결 끊기");
-    const confirmation = screen.getByRole("group", { name: "연결 끊기 확인" });
+    const confirmation = screen.getByRole("group", { name: "연결을 끊기 전 확인" });
     expect(confirmation).toHaveFocus();
     expect(confirmation).toHaveTextContent("저장소에 이미 올라간 파일은 그대로 남습니다");
     await press("그만두기");
     expect(button("연결 끊기")).toHaveFocus();
     expect(callsTo("/unlink")).toEqual([]);
     await press("연결 끊기");
-    await press("연결을 끊고 저장 멈추기");
+    await press("연결 끊기 확인");
     expect(callsTo("/unlink").map((call) => call.body)).toEqual(['{"confirm":"unlink"}']);
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("저장소 연결하기");
     expect(panel()).toHaveFocus();
@@ -372,7 +415,7 @@ describe("연결 끊기", () => {
     actionAnswers.unlink = () => succeeded({ unlinked: false });
     await open(on(LINK));
     await press("연결 끊기");
-    await press("연결을 끊고 저장 멈추기");
+    await press("연결 끊기 확인");
     expect(screen.getByRole("status")).toHaveTextContent("이미 끊겨 있었습니다.");
   });
 });

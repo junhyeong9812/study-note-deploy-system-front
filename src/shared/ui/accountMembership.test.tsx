@@ -96,7 +96,6 @@ describe("'나' 탭의 깃 저장", () => {
 
   it.each<[string, Answer, string]>([
     ["연결 없음", on(null), LINK_NAME],
-    ["확인하지 못함", () => backendRejection(503, "backend_unreachable"), LINK_NAME],
     ["저장됨", on(LINK), `${LINK_NAME} · 마지막 저장: 2026-12-26 05:00`],
     ["저장 중", on({ ...LINK, saving: true }), `${LINK_NAME} · 저장하는 중입니다.`],
     ["실패", on({ ...LINK, reason: "rate_limited", last_success_at: null }), `${LINK_NAME} · 저장하지 못했습니다. 아직 저장한 적이 없습니다.`],
@@ -115,6 +114,7 @@ describe("'나' 탭의 깃 저장", () => {
     ["꺼짐", () => backendResponse(200, { success: true, data: { available: false, install_url: null, link: null } })],
     ["옛 backend", () => backendRejection(404, "not_found")],
     ["로그아웃됨", () => backendRejection(401, "login_required")],
+    ["상태를 받지 못함", () => backendRejection(503, "backend_unreachable")],
   ])("쓸 수 없으면 아무것도 보이지 않는다: %s", async (_label, answer) => {
     gitRecordAnswer = answer;
     const { panel } = await openMeTab();

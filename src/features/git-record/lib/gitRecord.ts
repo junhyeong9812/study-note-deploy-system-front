@@ -1,6 +1,5 @@
 /** 깃 저장(내 GitHub 저장소에 학습 기록을 올리기)의 상태와 요청 — 브라우저에서만 부른다 */
 import { callQuizRoute } from "@/features/quiz/lib/browserQuizApi";
-import { isMissingRoute } from "@/shared/lib/account";
 
 /** 연결한 저장소와 마지막 저장. `private` 는 연결하거나 마지막으로 저장한 때에 본 값이다 */
 export interface GitRecordLink {
@@ -15,11 +14,11 @@ export interface CheckedRepository { id: number; name: string; private: boolean;
 export type GitRecordReply<T> =
   | { kind: "done"; value: T } | { kind: "off" } | { kind: "login_required" } | { kind: "refused"; code: string } | { kind: "unconfirmed" };
 
-/** 기다리는 시간 — 중계의 기한(확인 · 연결 40초, 그 밖 10초)보다 길어 중계의 답이 먼저 온다 */
-const REPLY_TIMEOUT_MS = 15_000;
-const GITHUB_CHECK_REPLY_TIMEOUT_MS = 45_000;
-/** 아무것도 바꾸지 않았음이 분명한 5xx. `storage_unavailable` 은 DB 에 쓰는 도중일 수 있어 넣지 않는다 */
-const UNCHANGED_SERVER_ERRORS = ["busy", "github_unavailable", "git_record_misconfigured"];
+/** 기다리는 시간 — 중계의 기한(확인 · 연결 55초, 그 밖 10초)보다 길어 중계의 답이 먼저 온다 */
+const REPLY_TIMEOUT_MS = 20_000;
+const GITHUB_CHECK_REPLY_TIMEOUT_MS = 60_000;
+/** backend 가 하지 못했다고 스스로 답한 5xx — 이 밖의 5xx 는 이미 했을 수 있다 */
+const UNCHANGED_SERVER_ERRORS = ["storage_unavailable", "busy", "github_unavailable", "git_record_misconfigured"];
 
 /** GitHub 의 주소만 링크로 그린다 — 아니면 null */
 function gitHubAddress(value: unknown): string | null {
@@ -45,11 +44,10 @@ function readLink(value: unknown): GitRecordLink | null | undefined {
 
 interface Envelope { success?: unknown; data?: Record<string, unknown> | null; error?: { code?: unknown } }
 
-/** 상태를 묻는다 — 확인하지 못하면(실패 · 꼴이 틀린 답) null(던지지 않는다). 이 경로가 없는 옛 backend 는 꺼진 것과 같다 */
+/** 상태를 묻는다 — 확인하지 못하면(실패 · 꼴이 틀린 답) null(던지지 않는다). 이 경로가 없는 옛 backend 도 null 이다 */
 export async function loadGitRecord(): Promise<GitRecordStatus | null> {
   try {
     const { status, body } = await callQuizRoute("/api/account/git-record", { signal: AbortSignal.timeout(REPLY_TIMEOUT_MS) });
-    if (isMissingRoute(status, body)) return { kind: "off" };
     if (status === 401) return { kind: "login_required" };
     const envelope = body as Envelope | null;
     if (status !== 200 || envelope?.success !== true || typeof envelope.data?.available !== "boolean") return null;
@@ -72,9 +70,9 @@ async function post<T>(action: string, body: unknown, read: (data: Record<string
       const value = envelope?.success === true && envelope.data ? read(envelope.data) : undefined;
       return value === undefined ? { kind: "unconfirmed" } : { kind: "done", value };
     }
-    if (isMissingRoute(status, answer)) return { kind: "off" };
     if (status === 401) return { kind: "login_required" };
     const code = envelope?.error?.code;
+    if (code === "git_record_unavailable") return { kind: "off" };
     // 봉투가 없는 거절과 중계의 기한 초과는 backend 가 이미 했을 수 있다
     if (typeof code === "string" && (status < 500 || UNCHANGED_SERVER_ERRORS.includes(code))) return { kind: "refused", code };
     return { kind: "unconfirmed" };

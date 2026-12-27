@@ -99,6 +99,12 @@ study-note 위키의 화면(Next.js BFF). backend의 콘텐츠·검색 API를 SS
   - 가입 신청: `/api/account/me` 의 `applications_open` 이 참일 때만 "나" 탭의 단추가 "GitHub 로 로그인 · 가입 신청"이 되고 승인 뒤에 쓸 수 있다는 글과 안내 쪽 링크가 붙는다. 칸이 없으면(옛 backend) 받지 않는 것으로 본다. 결과 쪽의 낱말 `pending`(신청을 받음 — "돌아가기"가 앞) · `closed`(신청을 받지 않음)가 고정 문구를 보인다.
   - 탈퇴("나" 탭): 두 걸음 확인 뒤 로그인 상태를 다시 물어 확인에 보인 계정과 같을 때만 `{"confirm":"withdraw","login":<확인에 보인 이름 또는 null>}` 를 보낸다(그 사이 계정이 바뀌었으면 backend 가 409 `account_changed`). 끝나면 로그아웃처럼 쥔 기록을 버리고 새로 읽는다. 중계의 기한 초과 · 엣지의 5xx 는 이미 지워졌을 수 있어 "확인하지 못했습니다"로 알리고, 이때와 401(이미 탈퇴 · 로그아웃)에서도 쥔 기록을 버린다. 보내는 동안은 모달의 닫기 · 다른 탭 · 링크를 막고, 물음마다 15초에 끊어(`WITHDRAWAL_STEP_TIMEOUT_MS`) 갇히지 않는다. 보내기 시작한 뒤 모달을 닫을 때까지는 로그인 상태가 바뀌어도 그때의 계정으로 그린다(결과의 글이 사라지지 않게). `AbortSignal.timeout` 이 없는 옛 브라우저에서는 보내지 않고 실패를 알린다. 알려진 한계: 두 계정의 GitHub 이름이 모두 null 이면 계정이 바뀐 것을 가르지 못한다 — front 와 backend 모두 이름으로 견준다.
   - 안내 쪽 `/account/data-notice` 의 글은 backend 의 동작을 적은 것이다 — 저장하는 칸 · 답을 보내는 모델 · 지우는 범위가 바뀌면 함께 고친다.
+  - 깃 저장 `/account/git-record`(색인하지 않음 — `features/git-record`): 로그인한 사람이 GitHub 저장소 하나를 확인해 연결하고, "지금 저장"과 "연결 끊기"를 한다. 판정 · 비밀값 · 올리기는 backend 가 한다.
+    - 중계 `/api/account/git-record`(GET)와 그 아래 `check` · `link` · `save` · `unlink`(POST)는 공용 중계다. POST 넷은 탈퇴와 같이 다른 사이트의 화면이 보낸 것을 403 으로 거절하고, GitHub 을 여러 번 부르는 `check` · `link` 만 55초를 기다린다(브라우저는 60초, 그 밖은 20초).
+    - backend 가 `available: false` 라고 답하면 "아직 준비 중입니다"만 보이고 "나" 탭에는 아무것도 없다. 상태를 받지 못하면(이 경로가 없는 옛 backend 포함) "상태를 확인하지 못했습니다"와 "다시 확인"이고, "나" 탭에는 아무것도 없다.
+    - `link` · `save` · `unlink` 의 답을 받지 못하면 되었는지 말하지 않고 상태를 다시 읽는다. 저장 중이면 3초마다 다시 묻고(숨은 탭에서는 멈춤), 연달아 3번 받지 못하면 멈춘다. "저장했습니다"는 `last_success_at` 이 새로워졌을 때만 말한다.
+    - GitHub 이 돌아올 때 주소에 붙이는 질의(설치 번호 등)는 읽지 않고 주소창에서 지운다. 남겨 두면 머리띠의 로그인 링크가 돌아올 경로에 싣는다.
+    - 까닭의 낱말과 문구는 `features/git-record/lib/gitRecordTexts.ts` 한 곳에 있다 — backend 에 낱말을 더하면 여기에도 더한다(모르는 낱말은 "저장하지 못했습니다" · "처리하지 못했습니다").
   - 배포 뒤 확인: `curl -s -o /dev/null -D - -H 'Sec-Fetch-Site: cross-site' <사이트의 주소>/api/account/login` 의 `location` 이 `/account/login-result?reason=invalid_request` 여야 한다. 다른 값이면 엣지가 이 머리글을 떼는 것이다.
   - 알려진 한계: `Sec-Fetch-Site` 가 없는 요청은 받는다(옛 브라우저). 그래서 엣지 nginx 가 이 머리글을 떼면 로그인의 시작과 로그아웃의 front 방어가 조용히 꺼진다. 시작 라우트에는 이 검사뿐이다(로그아웃은 backend 가 JSON 만 받는 방어가 더 있다).
   - 알려진 한계: "내 기록 지우기"를 누를 때 `/api/account/me` 가 5xx 이거나 시간 초과면 로그인 기능이 꺼져 있어도 지우기를 내밀지 않는다(계정 전부가 지워질 수 있는데 모르는 채 묻지 않는다).

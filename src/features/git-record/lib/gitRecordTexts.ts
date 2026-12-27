@@ -31,7 +31,7 @@ export const RELINK_REASONS = ["became_public", "installation_gone", "repository
 
 const CHECK_AGAIN = "'연결 확인'을 다시 눌러 주세요.";
 const TOO_MANY_REPOSITORIES = `저장소를 하나만 고르도록 GitHub 에서 바꾼 뒤 ${CHECK_AGAIN}`;
-/** 확인 · 연결 · 저장을 하지 않은 까닭 */
+/** 확인 · 연결 · 저장 · 끊기를 하지 않은 까닭 */
 const REFUSAL_TEXTS = new Map<string, string>([
   ["account_mismatch", "로그인한 GitHub 계정의 저장소인지 확인하지 못했습니다. GitHub 이름을 바꿨다면 로그아웃한 뒤 다시 로그인해 주세요. 조직이나 다른 사람의 저장소는 연결할 수 없습니다."],
   ["not_installed", `아직 GitHub 에서 저장소를 고르지 않았습니다. 'GitHub 에서 저장소 고르기'를 마친 뒤 ${CHECK_AGAIN}`],
@@ -44,6 +44,7 @@ const REFUSAL_TEXTS = new Map<string, string>([
   ["repository_changed", `그 사이 GitHub 에서 고른 저장소가 바뀌어 연결하지 않았습니다. ${CHECK_AGAIN}`],
   ["repository_public", `그 사이 저장소가 공개로 바뀌어 연결하지 않았습니다. ${CHECK_AGAIN}`],
   ["link_changed", "그 사이 다른 창에서 연결이 바뀌어 연결하지 않았습니다. 지금의 상태를 확인해 주세요."],
+  ["storage_unavailable", "사이트의 데이터베이스에 문제가 있어 처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요."],
   ["github_unavailable", "GitHub 에서 답을 받지 못했습니다. 잠시 뒤 다시 시도해 주세요."],
   ["git_record_misconfigured", "사이트 쪽의 GitHub 설정이 잘못되어 지금은 연결할 수 없습니다."],
   ["too_many_requests", "너무 자주 눌렀습니다. 1분쯤 뒤 다시 시도해 주세요."],
@@ -52,7 +53,11 @@ const REFUSAL_TEXTS = new Map<string, string>([
   ["too_soon", "저장은 5분에 한 번 할 수 있습니다. 잠시 뒤 다시 눌러 주세요."],
   ["busy", "지금 다른 저장이 많아 시작하지 못했습니다. 잠시 뒤 다시 눌러 주세요."],
 ]);
-export const refusalText = (code: string) => REFUSAL_TEXTS.get(code) ?? "하지 못했습니다. 잠시 뒤 다시 시도해 주세요.";
+export const refusalText = (code: string) => REFUSAL_TEXTS.get(code) ?? "처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.";
+export const saveRefusalText = (code: string) => REFUSAL_TEXTS.get(code) ?? "저장하지 못했습니다.";
+
+/** 화면이 옛것이라는 뜻의 거절 — 상태를 다시 읽는다 */
+export const STALE_SCREEN_REFUSALS = ["not_linked", "saving", "too_soon", "link_changed"];
 
 const KOREAN_TIME = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul", dateStyle: "short", timeStyle: "short" });
 /** "2026-12-26 05:00" — 저장소의 파일과 같은 한국 시간 */

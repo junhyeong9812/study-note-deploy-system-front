@@ -26,7 +26,10 @@
 | 가입 신청의 문구 — `applications_open` 이 참일 때만, 아니면(칸이 없음 포함) 전과 같은 글 | `src/shared/ui/accountMembership.test.tsx` "로그인 전의 '나' 탭" |
 | 탈퇴 — 두 걸음 · 한 번만 보냄 · 확인에 보인 이름을 실음 · 계정이 바뀌었으면(409 포함) 지우지 않음 · 지웠는지 모르면 못 지웠다고 하지 않고 쥔 기록을 버림 · 보내는 동안 떠날 수 없음 · 기한 | `accountMembership.test.tsx` · `signupScreens.test.tsx` 의 "탈퇴" |
 | 탈퇴의 중계 — `cross-site` · `same-site` 는 403 · 몸과 쿠키의 만료를 그대로 | `src/app/api/account/withdraw/withdrawRoute.test.ts` |
-| 저장하는 정보의 안내 — 저장하는 것 · 답이 가는 곳 · 지우는 법 · 청할 길 | `src/app/account/data-notice/dataNoticePage.test.tsx` |
+| 저장하는 정보의 안내 — 저장하는 것 · 답이 가는 곳 · 지우는 법 · 청할 길 | `src/app/account/data-notice/dataNoticePage.test.tsx` · `dataNoticeFacts.test.tsx` |
+| 깃 저장의 중계 — POST 넷의 `cross-site` · `same-site` 는 403 · 몸과 쿠키를 그대로 · 기한 | `src/app/api/account/git-record/gitRecordRoutes.test.ts` |
+| 깃 저장의 쪽 — 상태마다의 글 · 공개 저장소의 확인 · 답을 받지 못한 일 · 저장 중의 되묻기 · 주소의 질의와 GitHub 이 아닌 주소를 쓰지 않음 | `src/features/git-record/ui/gitRecordView.test.tsx` |
+| "나" 탭의 깃 저장 — 켜졌을 때의 링크와 한 줄 · 로그인하지 않았으면 묻지 않음 | `accountMembership.test.tsx` "'나' 탭의 깃 저장" |
 
 - 경로의 표는 `src/shared/lib/returnPath.testing.ts` 한 곳에 있다 — 새 꼴은 여기에 더하면 함수와 라우트가 함께 본다.
 - `beforeLoginDom.testing.ts` 는 로그인이 없던 main(`6464ab6`)을 같은 가짜 답으로 그려 받은 글이다. 로그인과 상관없이 그 화면을 고치면 함께 고친다. 꺼진 화면의 "나" 탭에는 전부터 있던 "로그인은 준비 중입니다"가 그대로 있다.
