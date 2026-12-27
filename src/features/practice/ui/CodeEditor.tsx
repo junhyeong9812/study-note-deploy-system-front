@@ -63,9 +63,9 @@ export default function CodeEditor({ label, value, onChange, readOnly, language 
   }
   return (
     <div className={styles.frame}>
+      <div ref={hostRef} className={styles.editor} />
       {/* Tab 은 편집기 안의 들여쓰기라 키보드로 나가는 법을 알린다 — 읽기 전용은 Tab 을 잡지 않아 없다 */}
       {!readOnly && <p id={keyboardHintId} className={styles.keyboardHint}>Tab 은 들여쓰기입니다 — Esc 를 누른 뒤 Tab 으로 편집기에서 나갑니다.</p>}
-      <div ref={hostRef} className={styles.editor} />
     </div>
   );
 }

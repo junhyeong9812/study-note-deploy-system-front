@@ -1,6 +1,7 @@
 /** CodeMirror 6 를 부르는 한 곳 — 모듈은 모두 여기서 동적 import 한다. 그래서 CodeMirror 는 작업 화면이 편집기를 그릴 때만
  *  받는 따로 된 덩이에 들고, 주제 화면 · 다른 화면의 묶음에는 들지 않는다. 돌려주는 꼴(`PracticeEditorKit`)은 `CodeEditor` 만 쓴다. */
 import type { StreamParser, StringStream } from "@codemirror/language";
+import type { EditorState as EditorStateValue, StateEffect } from "@codemirror/state";
 
 export interface PracticeEditorOptions {
   value: string;
@@ -15,7 +16,8 @@ export interface PracticeEditorOptions {
 }
 
 export interface PracticeEditor {
-  /** 받은 값에 맞춘다 — 이름(연 파일)이 바뀌면 되돌리기 이력도 새로, 같은 파일이면 글만 바꾼다 */
+  /** 받은 값에 맞춘다 — 같은 파일이면 글만 바꾸고, 이름(연 파일)이 바뀌면 그 파일을 떠날 때의 커서 · 선택 · 이력 · 스크롤로 연다.
+   *  처음 여는 파일이거나 떠난 사이 글이 밖에서 바뀌었으면 새로(이력 없이 맨 위부터) */
   update(options: Omit<PracticeEditorOptions, "onChange" | "describedBy">): void;
   destroy(): void;
 }
@@ -95,12 +97,12 @@ async function buildKit(): Promise<PracticeEditorKit> {
   const theme = EditorView.theme({
     "&": { height: "100%", color: "var(--fg)", backgroundColor: "var(--bg)", fontSize: "var(--text-sm)" },
     "&.cm-focused": { outline: "3px solid var(--now-ring)", outlineOffset: "-3px" },
-    ".cm-scroller": { fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace", lineHeight: "1.55" },
+    ".cm-scroller": { fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace", lineHeight: "22px" },
     ".cm-content": { caretColor: "var(--fg)" },
     ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--fg)" },
     "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection":
       { backgroundColor: "color-mix(in srgb, var(--edge) 35%, transparent)" },
-    ".cm-gutters": { backgroundColor: "var(--code-bg)", color: "var(--muted)", borderRight: "1px solid var(--line)" },
+    ".cm-gutters": { backgroundColor: "var(--bg)", color: "var(--muted)", border: "none" },
     ".cm-activeLine": { backgroundColor: "color-mix(in srgb, var(--band) 70%, transparent)" },
     ".cm-activeLineGutter": { backgroundColor: "var(--band)", color: "var(--fg)" },
     ".cm-matchingBracket": { backgroundColor: "var(--band)", outline: "1px solid var(--fg)" },
@@ -171,13 +173,23 @@ async function buildKit(): Promise<PracticeEditorKit> {
         ],
       });
 
+      /** 떠난 파일마다 두고 온 것 — 이 편집기가 사는 동안만 */
+      const left = new Map<string, { state: EditorStateValue; language: string; scroll: StateEffect<unknown> }>();
+
       const view = new EditorView({ parent, state: stateOf(options.value, options.readOnly, options.label, options.language) });
       return {
         update({ value, readOnly, label, language }) {
           if (label !== current.label || language !== current.language) {
+            left.set(current.label, { state: view.state, language: current.language, scroll: view.scrollSnapshot() });
+            const kept = left.get(label);
             current = { label, language, readOnly };
+            if (kept !== undefined && kept.language === language && kept.state.doc.toString() === value) {
+              view.setState(kept.state);
+              view.dispatch({ effects: [readOnlyCompartment.reconfigure(readOnlyOf(readOnly)), kept.scroll] });
+              return;
+            }
             view.setState(stateOf(value, readOnly, label, language));
-            // 다른 파일은 맨 위 · 맨 왼쪽부터 — setState 는 앞 파일의 스크롤 자리를 그대로 둔다
+            // 처음 여는 파일은 맨 위 · 맨 왼쪽부터 — setState 는 앞 파일의 스크롤 자리를 그대로 둔다
             view.scrollDOM.scrollTo({ top: 0, left: 0 });
             return;
           }

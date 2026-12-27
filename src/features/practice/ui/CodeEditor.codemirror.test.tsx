@@ -116,6 +116,51 @@ describe("편집기(실제 CodeMirror) — 밖에서 준 값은 되돌리기 이
   });
 });
 
+describe("편집기(실제 CodeMirror) — 파일을 바꿨다 돌아오면 두고 온 그대로다", () => {
+  const OTHER = { label: "pkg/util.py", value: "HELPER = 1\n" };
+
+  it("같은 편집기에서 커서 · 선택 · 되돌리기 이력이 남는다 — 돌아온 것은 사람의 편집으로 알리지 않는다", async () => {
+    const onChange = vi.fn();
+    const { container, rerender } = renderEditor({ label: "solution.py", value: STARTER_TEXT, readOnly: false, onChange });
+    const editorView = await editorViewOf(container);
+    typeAtEnd(editorView, "# 쓰던 줄\n");
+    const written = textOf(editorView);
+    rerender({ value: written });
+    editorView.dispatch({ selection: { anchor: 4, head: 9 } });
+    onChange.mockClear();
+
+    rerender(OTHER);
+    rerender({ label: "solution.py", value: written });
+    expect(await editorViewOf(container), "편집기를 다시 만들었다").toBe(editorView);
+    expect(textOf(editorView)).toBe(written);
+    expect(editorView.state.selection.main).toMatchObject({ anchor: 4, head: 9 });
+    expect(onChange).not.toHaveBeenCalled();
+    undo(editorView);
+    expect(textOf(editorView), "돌아온 파일의 되돌리기가 사라졌다").toBe(STARTER_TEXT);
+    expect(onChange).toHaveBeenLastCalledWith(STARTER_TEXT);
+  });
+
+  it("떠난 사이 글이 밖에서 바뀌었으면(시작 코드로 되돌리기 등) 받은 글로 새로 연다 — 앞의 편집은 되돌리기로 돌아오지 않는다", async () => {
+    const onChange = vi.fn();
+    const { container, rerender } = renderEditor({ label: "solution.py", value: STARTER_TEXT, readOnly: false, onChange });
+    const editorView = await editorViewOf(container);
+    typeAtEnd(editorView, "# 버린 줄\n");
+    rerender(OTHER);
+    rerender({ label: "solution.py", value: STARTER_TEXT });
+    expect(textOf(editorView)).toBe(STARTER_TEXT);
+    undo(editorView);
+    expect(textOf(editorView)).toBe(STARTER_TEXT);
+  });
+
+  it("떠난 사이 읽기 전용이 되었으면 돌아와도 읽기 전용이다", async () => {
+    const { container, rerender } = renderEditor({ label: "solution.py", value: STARTER_TEXT, readOnly: false, onChange: vi.fn() });
+    const editorView = await editorViewOf(container);
+    rerender(OTHER);
+    rerender({ label: "solution.py", value: STARTER_TEXT, readOnly: true });
+    expect(editorView.state.readOnly).toBe(true);
+  });
+});
+
 describe("편집기(실제 CodeMirror) — 키보드로 나가는 법", () => {
   it("주인의 편집 가능한 편집기는 그 글이 aria-describedby 로 이어져 있고 화면에도 보인다", async () => {
     const { container } = renderEditor({ label: "solution.py", value: STARTER_TEXT, readOnly: false, onChange: () => {} });
