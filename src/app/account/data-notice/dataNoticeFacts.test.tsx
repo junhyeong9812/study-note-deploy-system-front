@@ -67,8 +67,16 @@ describe("저장하는 정보의 안내", () => {
     expect(textOf(notice)).toMatch(/이슈.{0,60}누구나|누구나.{0,60}이슈/);
   });
 
-  it("아직 없는 깃 저장은 말하지 않는다", async () => {
-    expect(textOf(await openNotice())).not.toMatch(/깃|커밋|study-record/);
+  it("깃 저장 — 켜지 않은 때에도 맞는 말로, 공개될 수 있는 것과 지워지지 않는 것을 말한다", async () => {
+    const notice = await openNotice();
+    const text = textOf(notice);
+    expect(text).toMatch(/연결했을 때만 해당합니다/);
+    expect(text).toMatch(/연결했을 때: 그 저장소의 이름/);
+    expect(text).toMatch(/공개 저장소[^.]{0,20}누구나/);
+    expect(text).toMatch(/비공개 저장소를 공개로 바꾸면[^.]{0,30}이력도 함께 공개/);
+    expect(text).toMatch(/탈퇴해도 이미 올라간 파일과 이력은 저장소에 남습니다/);
+    expect(text).toMatch(/Contents[^.]{0,60}Metadata/);
+    expect(notice.querySelectorAll('a[href="https://github.com/settings/installations"]')).toHaveLength(1);
   });
 
   it("로그인 상태를 묻지 않고 그려진다 — 신청이 거절된 사람과 익명 방문자도 같은 글을 읽는다", async () => {

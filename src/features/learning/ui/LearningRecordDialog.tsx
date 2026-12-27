@@ -2,6 +2,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
 import Link from "next/link";
 import { callQuizRoute } from "@/features/quiz/lib/browserQuizApi";
+import GitRecordEntry from "@/features/git-record/ui/GitRecordEntry";
 import { withdrawAccount, type Account, type WithdrawalResult } from "@/shared/lib/account";
 import {
   HISTORY_DAYS, dayLabel, dayRecordText, forgetLearningHistory, historyBars, loadBrowserLearningPath, loadBrowserLearningPaths, type LearningHistoryData,
@@ -415,6 +416,7 @@ function MemberTab({ login, onFollowLink, onWithdrawingChange }: { login: string
       <p className={styles.quiet}>
         퀴즈 · 학습 기록은 계정에 남습니다(다른 기기에서도). 대화 이력은 이 브라우저에만 7일 남습니다.
       </p>
+      <GitRecordEntry className={styles.quiet} onFollowLink={onFollowLink} />
       <p className={styles.quiet}><DataNoticeLink onFollowLink={onFollowLink} /></p>
       <div className={styles.accountActions}>
         <button type="button" className={styles.closeButton} disabled={step !== "idle"} onClick={logout}>로그아웃</button>
@@ -429,6 +431,10 @@ function MemberTab({ login, onFollowLink, onWithdrawingChange }: { login: string
             {`${login === null ? "이 GitHub 계정" : `GitHub ${login} 계정`}과 모든 기기의 학습 기록(퀴즈 · 쓴 답 · 채점 · 읽음 표시)을 지우고 모든 기기에서 로그아웃합니다. `}
             <strong>되돌릴 수 없습니다.</strong>
             {" 다시 쓰려면 새로 가입을 신청해야 할 수 있고, 가입 신청을 받지 않는 때에는 다시 쓸 수 없습니다. 대화 이력은 탈퇴로 지워지지 않고 마지막 대화부터 7일 뒤에 지워집니다. 바로 지우려면 탈퇴한 뒤 화면 아래의 '내 기록 지우기'를 누르세요."}
+            {" GitHub 저장소에 저장한 적이 있으면 연결만 지워지고, 올라간 파일은 그 저장소에 그대로 남습니다. GitHub 에 설치한 이 사이트의 App 은 "}
+            <a href="https://github.com/settings/installations" target="_blank" rel="noopener noreferrer"
+               onClick={(event) => { if (step === "withdrawing") event.preventDefault(); }}>GitHub 설정</a>
+            에서 지울 수 있습니다.
           </p>
           <div className={styles.accountActions}>
             {/* 보내는 동안 막는다 — 두 번 눌러도 탈퇴는 한 번 */}

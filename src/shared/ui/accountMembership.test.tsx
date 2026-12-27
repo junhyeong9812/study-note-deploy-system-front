@@ -27,17 +27,20 @@ type Answer = () => Response | Promise<Response>;
 let accountAnswer: Answer;
 let withdrawAnswer: Answer;
 let historyAnswer: Answer;
+let gitRecordAnswer: Answer;
 let calls: BackendCall[];
 
 beforeEach(() => {
   historyAnswer = () => backendResponse(200, { success: true, data: HISTORY });
   withdrawAnswer = () => backendResponse(200, { success: true, data: { withdrawn: true } });
+  gitRecordAnswer = () => backendResponse(200, { success: true, data: { available: false, install_url: null, link: null } });
   vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
   window.localStorage.clear();
   ({ calls } = fakeFrontRoutes((call) => {
     switch (call.url.pathname) {
       case "/api/account/me": return accountAnswer();
       case "/api/account/withdraw": return withdrawAnswer();
+      case "/api/account/git-record": return gitRecordAnswer();
       case "/api/learning/history": return historyAnswer();
       default: return backendRejection(404, "not_found");
     }
@@ -81,6 +84,54 @@ describe("로그인 전의 '나' 탭", () => {
     });
 });
 
+describe("'나' 탭의 깃 저장", () => {
+  const LINK_NAME = "GitHub 저장소에 기록 저장";
+  const LINK = {
+    repository_name: "octocat/study", private: true, state: "linked", reason: null, saving: false,
+    last_success_at: "2026-12-25T20:00:00Z", last_attempt_at: null, next_manual_save_at: null, settings_url: null,
+  };
+  const on = (link: unknown): Answer => () => backendResponse(200, { success: true, data: { available: true, install_url: null, link } });
+  const asked = () => calls.filter((call) => call.url.pathname === "/api/account/git-record");
+  beforeEach(() => { accountAnswer = () => accountReply(MEMBER); });
+
+  it.each<[string, Answer, string]>([
+    ["연결 없음", on(null), LINK_NAME],
+    ["확인하지 못함", () => backendRejection(503, "backend_unreachable"), LINK_NAME],
+    ["저장됨", on(LINK), `${LINK_NAME} · 마지막 저장: 2026-12-26 05:00`],
+    ["저장 중", on({ ...LINK, saving: true }), `${LINK_NAME} · 저장하는 중입니다.`],
+    ["실패", on({ ...LINK, reason: "rate_limited", last_success_at: null }), `${LINK_NAME} · 저장하지 못했습니다. 아직 저장한 적이 없습니다.`],
+    ["멈춤", on({ ...LINK, state: "stopped", reason: "became_public" }), `${LINK_NAME} · 저장이 멈췄습니다. 마지막 저장: 2026-12-26 05:00`],
+  ])("켜져 있으면 링크와 마지막 저장의 상태 한 줄: %s", async (_label, answer, text) => {
+    gitRecordAnswer = answer;
+    const { panel } = await openMeTab();
+    await settle();
+    const link = within(panel).getByRole("link", { name: LINK_NAME });
+    expect(link).toHaveAttribute("href", "/account/git-record");
+    expect(link.parentElement?.textContent).toBe(text);
+    expect(asked()).toHaveLength(1);
+  });
+
+  it.each<[string, Answer]>([
+    ["꺼짐", () => backendResponse(200, { success: true, data: { available: false, install_url: null, link: null } })],
+    ["옛 backend", () => backendRejection(404, "not_found")],
+    ["로그아웃됨", () => backendRejection(401, "login_required")],
+  ])("쓸 수 없으면 아무것도 보이지 않는다: %s", async (_label, answer) => {
+    gitRecordAnswer = answer;
+    const { panel } = await openMeTab();
+    await settle();
+    expect(asked()).toHaveLength(1);
+    expect(panel).not.toHaveTextContent(LINK_NAME);
+  });
+
+  it("로그인하지 않은 방문자에게는 묻지 않는다", async () => {
+    accountAnswer = () => accountReply(ANONYMOUS);
+    const { panel } = await openMeTab();
+    await settle();
+    expect(asked()).toEqual([]);
+    expect(panel).not.toHaveTextContent(LINK_NAME);
+  });
+});
+
 describe("탈퇴", () => {
   let reload: ReturnType<typeof vi.fn<() => void>>;
   beforeEach(() => { accountAnswer = () => accountReply(MEMBER); });
@@ -100,6 +151,8 @@ describe("탈퇴", () => {
     expect(confirmation).toHaveTextContent("GitHub octocat 계정과 모든 기기의 학습 기록(퀴즈 · 쓴 답 · 채점 · 읽음 표시)을 지우고");
     expect(confirmation).toHaveTextContent("되돌릴 수 없습니다.");
     expect(confirmation).toHaveTextContent("가입 신청을 받지 않는 때에는 다시 쓸 수 없습니다.");
+    expect(confirmation).toHaveTextContent("올라간 파일은 그 저장소에 그대로 남습니다.");
+    expect(within(confirmation).getByRole("link", { name: "GitHub 설정" })).toHaveAttribute("href", "https://github.com/settings/installations");
     expect(within(panel).getByRole("link", { name: "저장하는 정보와 지우는 법" })).toHaveAttribute("href", "/account/data-notice");
     await user.click(within(confirmation).getByRole("button", { name: "그만두기" }));
     expect(screen.queryByRole("group", { name: CONFIRMATION })).toBeNull();

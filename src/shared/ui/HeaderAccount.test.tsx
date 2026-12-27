@@ -204,6 +204,7 @@ describe("내 기록 지우기의 확인", () => {
     const confirmation = await screen.findByRole("group", { name: "내 기록 지우기 확인" });
     expect(confirmation).toHaveTextContent(
       "이 계정의 퀴즈 · 학습 기록(모든 기기)과 이 브라우저의 대화 이력을 지웁니다. 지우면 모든 기기에서 로그아웃됩니다.");
+    expect(confirmation).toHaveTextContent("그 연결은 남고, 이미 올라간 파일도 지워지지 않습니다.");
     expect(confirmation).toHaveTextContent("퀴즈 기록 3개, 읽음 기록 2개, 문서 질문 대화 이력");
   });
 
