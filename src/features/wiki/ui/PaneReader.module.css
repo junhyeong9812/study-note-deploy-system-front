@@ -2,7 +2,8 @@
 .reader { display: flex; min-height: calc(100vh - var(--header-h)); }
 .pane { flex: 1; min-width: 0; padding: var(--space-6) var(--space-8); overflow-y: auto; }
 .pane + .pane { border-left: 1px solid var(--line); }
-.body { max-width: var(--reading-width); }
+.body { max-width: var(--reading-width); display: flow-root; }   /* flow-root: 첫 제목의 위 여백이 머리 줄의 여백과 겹치지 않게 — 안에서 스크롤하는 오른쪽 창과 제목의 높이가 같다 */
+.pane > nav a { min-height: 24px; }                             /* 경로 줄의 링크(누르는 자리) */
 
 /* 분할 중 맨 위(오른쪽) 창 — 머리띠 아래 화면 높이에 붙는 세로 두 단: 위 글(안에서 스크롤) · 아래 질문 · 채팅 탭(창의 약 45%).
    왼쪽 창은 지금처럼 쪽 스크롤 */

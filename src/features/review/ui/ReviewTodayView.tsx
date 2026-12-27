@@ -10,7 +10,6 @@ import {
   ConfirmForm, GRADE_WORDS, GiveUp, QuestionText, useAttemptId, type ConfirmActions, type SubmitOutcome,
 } from "@/features/study/ui/StudyRetrieval";
 import styles from "@/features/study/ui/StudyTopicView.module.css";
-import reviewStyles from "./ReviewTodayView.module.css";
 
 /** 오늘의 복습 화면(`/review`) — 문제 하나씩. `initialData` 는 서버가 받은 오늘의 복습(상태로 거른 것) · 받지 못했으면 null.
  *  화면은 받은 목록으로 서고, 낸 뒤에는 응답(오늘의 복습 꼴)으로 다시 그린다(스스로 다음 상태를 짐작하지 않는다).
@@ -349,7 +348,7 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
           <p className={styles.hint}>하루 상한 {data.cap}개까지 — 남은 {data.remaining}개는 내일로 미뤘습니다.</p>
         )}
         {data.truncated && <p className={styles.hint}>기록이 많아 최근 기록만으로 계산했습니다.</p>}
-        <p role="status" tabIndex={-1} className={`${styles.status} ${reviewStyles.status}`}>{notice}</p>
+        <p role="status" tabIndex={-1} className={styles.status}>{notice}</p>
       </div>
       {item === null || actions === null ? (
         <div className={styles.step}>

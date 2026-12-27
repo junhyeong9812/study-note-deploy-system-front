@@ -1,19 +1,34 @@
 /* 단계 학습 화면 — 큰 화면은 절들 | 오른쪽 질문 칸(머리띠 아래에 붙는다), 좁은 화면은 세로 한 줄. 색은 기존 토큰만(다크 모드는 토큰이 바꾼다). */
-.page { max-width: 1400px; margin: 0 auto; padding: var(--space-6); }
+/* 긴 코드 · 식별자는 칸 안에서 꺾는다 — 정답 · 예측 · 제목 · 요소 글 · 목차가 모두 물려받는다 */
+.page { max-width: 1400px; margin: 0 auto; padding: var(--space-6); overflow-wrap: break-word; }
+@media (max-width: 719px) {
+  .page { padding: var(--space-4); }
+}
 .head { margin-bottom: var(--space-4); }
 .title { font-size: var(--text-xl); margin-bottom: var(--space-1); }
 .back { font-size: var(--text-sm); }
 .status { min-height: 1.5em; margin-top: var(--space-2); color: var(--accent); font-size: var(--text-sm); }
+.status:empty { min-height: 0; margin-top: 0; }   /* 알림 글이 없을 때는 자리를 차지하지 않는다 — 읽어 주기(role=status)는 그대로 */
 .notice { color: var(--muted); margin-bottom: var(--space-2); }
 
-.columns { display: grid; grid-template-columns: minmax(0, 1fr) 22rem; gap: var(--space-6); align-items: start; }
+.columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); align-items: start; }
 .chat {
-  position: sticky; top: calc(var(--header-h) + var(--space-4)); height: 70vh;
+  height: 70vh;
   border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden;
 }
-@media (max-width: 900px) {
-  .columns { grid-template-columns: minmax(0, 1fr); }
-  .chat { position: static; }
+/* 넓은 화면의 질문 칸은 머리와 같은 줄에서 시작해 두 줄에 걸친다 — 쪽 맨 위에서도 붙은 뒤와 같은 자리라 아래가 화면 밖으로 밀리지 않는다 */
+@media (min-width: 901px) {
+  .page:has(> .columns) {
+    display: grid; grid-template-columns: minmax(0, 1fr) 22rem; grid-template-rows: auto 1fr;
+    column-gap: var(--space-6); align-items: start;
+  }
+  .columns { display: contents; }
+  .study { min-width: 0; }
+  .chat {
+    grid-column: 2; grid-row: 1 / span 2;
+    position: sticky; top: calc(var(--header-h) + var(--space-6));
+    height: min(70vh, 100vh - var(--header-h) - var(--space-6) - var(--space-4));
+  }
 }
 
 .contents {
@@ -21,6 +36,9 @@
   padding: var(--space-2) var(--space-3); margin-bottom: var(--space-4); font-size: var(--text-sm);
 }
 .contents ul { margin: 0; padding-left: var(--space-4); line-height: 1.7; }
+.contents a { display: block; width: fit-content; max-width: 100%; min-height: 24px; }   /* 누르는 자리 — block 이라 여러 줄이어도 점은 첫 줄에 선다 */
+/* 한 줄에 홀로 선 이동 링크(주제 화면 · 오늘의 복습 · 처음 화면)의 누르는 자리 */
+.back a, .page > p > a, .step > p > a { display: inline-block; min-height: 24px; }
 
 .section {
   scroll-margin-top: calc(var(--header-h) + var(--space-4));
@@ -49,7 +67,7 @@
 .question :global(.markdown > :first-child) { margin-top: 0; }
 .question :global(.markdown > :last-child) { margin-bottom: 0; }
 .hints { margin-bottom: var(--space-3); font-size: var(--text-sm); color: var(--muted); }
-.hints summary { cursor: pointer; }
+.hints summary { cursor: pointer; min-height: 24px; }
 .label { display: block; font-size: var(--text-sm); font-weight: 600; margin-bottom: var(--space-1); }
 .textarea, .input {
   width: 100%; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-sm);
@@ -80,7 +98,7 @@
 .actions .submit { margin-top: 0; }
 .element { margin-bottom: var(--space-3); }
 .elementText { margin-bottom: var(--space-1); }
-.choice { margin-right: var(--space-4); font-size: var(--text-sm); cursor: pointer; }
+.choice { display: inline-block; min-height: 24px; margin-right: var(--space-4); font-size: var(--text-sm); cursor: pointer; }
 .quote { font-size: var(--text-xs); color: var(--muted); margin-top: var(--space-1); }
 .stages { margin-top: var(--space-2); }
 .stageList { display: flex; flex-wrap: wrap; gap: var(--space-3); list-style: none; padding: 0; margin: 0; font-size: var(--text-sm); color: var(--muted); }
