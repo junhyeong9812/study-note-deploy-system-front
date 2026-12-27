@@ -103,6 +103,7 @@ body:has(.page) { --page-width: calc(100% - 2rem); }   /* 푸터가 본문과 �
   .page { padding: var(--space-4) var(--space-4) var(--space-8); }
   .title { font-size: var(--text-xl); line-height: 35px; }
   .tasks { padding: var(--space-4) var(--space-4) 0; }
+  .tasks:is(:last-child, :has(+ .side[hidden])) > :is(.notice, .quiet):last-child { margin-bottom: var(--space-4); }   /* 옆 칸이 없으면 안내가 띠의 아래 선에 붙지 않게 */
   .side { padding: var(--space-3) var(--space-4); }
   .pathRow { grid-template-columns: minmax(0, 1fr) auto; padding-block: var(--space-2); }
   .pathRow > [role="progressbar"] { grid-column: 1 / -1; grid-row: 2; margin: 3px 0; }
