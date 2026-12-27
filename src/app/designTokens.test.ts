@@ -1,6 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { NO_CHANGES, questionCells, type RecordChanges } from "@/features/quiz/lib/questionCells";
+import { startQuiz, type QuizState } from "@/features/quiz/lib/quizFlow";
 
 // 시험에는 스타일이 실리지 않는다 — 규칙의 글을 본다
 const withoutComments = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -80,15 +82,28 @@ describe("맞음 · 틀림의 색은 결과를 아는 자리에만", () => {
   /** css 의 규칙마다 [선택자, 선언들] */
   const rulesOf = (css: string) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((match) => [match[1].trim(), match[2]]);
 
-  it("퀴즈 · 복습 · 단계 학습 · 채팅은 질문마다의 채점을 받지 않는다 — 맞음 · 부분 · 틀림의 색을 쓰지 않는다", () => {
+  it("퀴즈 · 복습 · 단계 학습 · 채팅은 맞음 · 부분 · 틀림의 색을 스타일로 직접 칠하지 않는다", () => {
     const places = styleSources.filter(({ path }) => /^features\/(quiz|review|study|chat)\/ui\//.test(path));
     expect(places.length).toBeGreaterThan(10);
     expect(places.filter(({ text }) => GRADE_COLOR.test(text)).map(({ path }) => path)).toEqual([]);
   });
 
-  it("그 화면들은 번호 칸으로도 맞음 · 부분 · 틀림을 그리지 않는다 — 채점을 모르는 상태는 써도 된다", () => {
+  it("번호 칸의 맞음 · 부분 · 틀림은 채점의 표(questionCells 의 GRADE_CELLS)에만 있다 — 표의 줄마다 채점이 있다", () => {
     const places = styleSources.filter(({ path, text }) => /^features\/(quiz|review|study|chat)\//.test(path) && text.includes("NumberCell"));
-    expect(places.filter(({ text }) => /["'](done|part|bad)["']/.test(text)).map(({ path }) => path)).toEqual([]);
+    const GRADED_STATE = /["'](done|part|bad)["']/g;
+    expect(places.filter(({ text }) => text.match(GRADED_STATE)).map(({ path }) => path)).toEqual(["features/quiz/lib/questionCells.ts"]);
+    const { text } = places.find(({ path }) => path === "features/quiz/lib/questionCells.ts")!;
+    expect(text.match(GRADED_STATE)).toHaveLength(3);
+    expect(text.match(/\{ grade: "[A-Z]+", state: "(done|part|bad)", word: "[^"]+" \}/g)).toHaveLength(3);
+  });
+
+  it("답만 하고 채점을 모르면 맞음 · 부분 · 틀림의 칸이 켜지지 않는다 — 채점 없음 · 기다리는 중 · 모르는 낱말", () => {
+    const answered = { answered: true, awaiting_grade: false, stage: "day_1", next_review_on: null, due: true, has_outdated_attempts: false };
+    const statuses = [answered, { ...answered, last_grade: null }, { ...answered, last_grade: "EXCELLENT" }, { ...answered, awaiting_grade: true, last_grade: "CORRECT" }, { ...answered, answered: false, last_grade: "WRONG" }];
+    const state = { ...startQuiz("cs/os/process").state, turn: [1], questions: statuses.map((status, index) => ({ number: index + 1, group: null, text: "", hash: "", status })) } as QuizState;
+    const states = (changes: RecordChanges) => questionCells(state, changes).map((cell) => cell.state);
+    expect(states(NO_CHANGES)).toEqual(["answered", "answered", "answered", "awaiting", "left"]);
+    expect(states({ saved: { 2: null }, statusForgotten: true })).toEqual(["left", "awaiting", "left", "left", "left"]);
   });
 
   it("실습은 통과로 채점된 것(data-passed · data-latest)에만 통과의 색을 쓴다", () => {

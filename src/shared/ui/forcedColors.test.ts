@@ -12,7 +12,9 @@ describe("강제 색 모드", () => {
     expect(rules).toMatch(/\[data-state="done"\] \{[^}]*background: CanvasText;/);
     expect(rules).toMatch(/\.cell\[data-state="part"\] \{[^}]*linear-gradient\(to top, CanvasText 25%, Canvas 25%\)/);
     expect(rules).toMatch(/\[data-state="answered"\] \{[^}]*linear-gradient\(to top, CanvasText 4px, Canvas 4px\)/);
-    expect(rules).toMatch(/\[data-now\], \.cell\[data-state="now"\] \{[^}]*background: Highlight;/);
+    expect(rules).toMatch(/\.cell\[data-now\]:not\([^)]*\), \.cell\[data-state="now"\] \{[^}]*background: Highlight;/);
+    expect(rules).toMatch(/\.cell\[data-now\]:is\([^)]*\) \{ outline-color: Highlight; \}/);
+    expect(rules).toMatch(/\[data-state="bad"\]::after \{ background: CanvasText; \}/);
     expect(rules).toMatch(/\[data-due\]::before \{[^}]*background: Highlight;/);
     expect(rules).toMatch(/\[data-state="now"\] \{[^}]*background: Highlight;/);
   });

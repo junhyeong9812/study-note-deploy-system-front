@@ -4,8 +4,9 @@ import Markdown from "@/features/wiki/ui/Markdown";
 import { browserQuizApi } from "@/features/quiz/lib/browserQuizApi";
 import {
   currentQuestion, quizTransition, runQuizEffect, startQuiz,
-  type Grade, type NotSavedReason, type QuizEffect, type QuizEvent, type QuizFlowDeps, type QuizNotice, type QuizState,
+  type NotSavedReason, type QuizEffect, type QuizEvent, type QuizFlowDeps, type QuizNotice, type QuizState,
 } from "@/features/quiz/lib/quizFlow";
+import { GRADE_CELLS, NO_CHANGES, questionCells, type QuestionCell, type RecordChanges } from "@/features/quiz/lib/questionCells";
 import QuizOpinion from "./QuizOpinion";
 import { useQuizRecordReport } from "./QuizRecordContext";
 import { QUIZ_RECORDS_DELETED_EVENT } from "@/shared/ui/SiteFooter";
@@ -20,41 +21,23 @@ export interface QuizPanelProps {
 
 const deps: QuizFlowDeps = { newAttemptId: () => crypto.randomUUID() };
 
-const GRADE_CHOICES: ReadonlyArray<{ grade: Grade; label: string }> = [
-  { grade: "CORRECT", label: "맞음" }, { grade: "PARTIAL", label: "부분" }, { grade: "WRONG", label: "틀림" },
-];
-
 const NOT_SAVED_REASON_TEXT: Record<NotSavedReason, string> = {
   storage_unavailable: "기록 저장소에 장애가 있습니다.",
   new_visitor_rate_limited: "지금 처음 오는 사람이 몰려 새 기록을 만들지 못했습니다.",
   daily_limit_reached: "하루에 낼 수 있는 답의 수에 닿았습니다.",
 };
 
-/** 질문 목록을 받은 뒤에 이 화면에서 바뀐 것 — 저장된 답(번호 → 채점까지 했는가)과, 기록을 지워 목록의 상태를 더 믿지 않는가 */
-interface RecordChanges { saved: Record<number, boolean>; statusForgotten: boolean }
-const NO_CHANGES: RecordChanges = { saved: {}, statusForgotten: false };
-
-interface QuestionCell { number: number; state: NumberCellState; now: boolean; answered: boolean; due: boolean }
-
-/** 질문마다의 칸 — 상태는 하나이고 그 위에 "지금"과 "오늘 복습"이 겹친다. 맞음 · 틀림은 목록에 없어 답했는지까지만 그린다 */
-function questionCells(state: QuizState, changes: RecordChanges): QuestionCell[] {
-  const current = state.turn[0];
-  return [...state.questions].sort((left, right) => left.number - right.number).map(({ number, status: loaded }) => {
-    const status = changes.statusForgotten ? null : loaded;
-    const savedHere = changes.saved[number];
-    const answered = savedHere !== undefined || status?.answered === true;
-    const awaiting = savedHere !== undefined ? !savedHere : status?.awaiting_grade === true;
-    const state: NumberCellState = !answered ? "left" : awaiting ? "awaiting" : "answered";
-    return { number, state, now: number === current, answered, due: savedHere === undefined && status?.due === true };
-  });
-}
+/** 칸의 상태마다의 낱말 — 범례의 차례 */
+const CELL_WORDS: ReadonlyArray<{ state: NumberCellState; word: string }> = [
+  ...GRADE_CELLS, { state: "answered", word: "답함" }, { state: "awaiting", word: "채점 안 함" }, { state: "left", word: "아직" },
+];
 
 /** 퀴즈의 진행 — 제목 · 답한 수 · 질문마다의 칸 · 칸의 뜻. 기록을 읽지 못했으면 답한 수와 "아직"을 말하지 않는다 */
 function QuizProgress({ cells, known }: { cells: QuestionCell[]; known: boolean }) {
   const countOf = (state: NumberCellState) => cells.filter((cell) => cell.state === state).length;
-  const leftWord = known ? "아직" : "기록 모름";
-  const legend = ([["answered", "답함"], ["awaiting", "채점 안 함"], ["left", leftWord]] as const)
-    .map(([state, word]) => ({ state, word, count: countOf(state) })).filter(({ count }) => count > 0);
+  const words = CELL_WORDS.map(({ state, word }) => ({ state, word: state === "left" && !known ? "기록 모름" : word }));
+  const legend = words.map(({ state, word }) => ({ state, word, count: countOf(state) })).filter(({ count }) => count > 0);
+  const nowCell = cells.find((cell) => cell.now);
   const dueCount = cells.filter((cell) => cell.due).length;
   return (
     <div data-quiz-progress="" className={styles.progress}>
@@ -68,12 +51,12 @@ function QuizProgress({ cells, known }: { cells: QuestionCell[]; known: boolean 
         <>
           <ol aria-label="질문마다의 상태" className={styles.cells}>
             {cells.map(({ number, state, now, due }) => (
-              <li key={number}><NumberCell state={state} number={number} now={now} due={due} word={state === "left" ? leftWord : undefined} /></li>
+              <li key={number}><NumberCell state={state} number={number} now={now} due={due} word={words.find((entry) => entry.state === state)?.word} /></li>
             ))}
           </ol>
           <p className={styles.legend}>
             {legend.map(({ state, word, count }) => <span key={state}><NumberCell state={state} />{`${word} ${count}`}</span>)}
-            {cells.some((cell) => cell.now) && <span><NumberCell state="left" now />지금</span>}
+            {nowCell && <span><NumberCell state={nowCell.state} now />지금</span>}
             {dueCount > 0 && <span><NumberCell state="left" due />{`주황 표 = 오늘 복습할 질문 ${dueCount}`}</span>}
           </p>
         </>
@@ -148,8 +131,8 @@ export default function QuizPanel({ topic }: QuizPanelProps) {
     // 칸에 이번에 낸 답을 겹친다 — 목록을 다시 받으면 그 상태가 최신이라 비운다
     const number = before.turn[0];
     if (step.state.questions !== before.questions) setChanges(NO_CHANGES);
-    else if (before.answerResult === null && step.state.answerResult?.saved) setChanges((previous) => ({ ...previous, saved: { ...previous.saved, [number]: false } }));
-    else if (before.phase === "grading" && step.state.phase === "graded") setChanges((previous) => ({ ...previous, saved: { ...previous.saved, [number]: true } }));
+    else if (before.answerResult === null && step.state.answerResult?.saved) setChanges((previous) => ({ ...previous, saved: { ...previous.saved, [number]: null } }));
+    else if (before.phase === "grading" && step.state.phase === "graded") setChanges((previous) => ({ ...previous, saved: { ...previous.saved, [number]: step.state.grade } }));
     runEffects(flow, step.effects);
   }
 
@@ -305,13 +288,13 @@ export default function QuizPanel({ topic }: QuizPanelProps) {
           <div className={styles.actions}>
             {state.answerResult?.saved && (
               <div role="group" aria-label="스스로 채점" className={styles.grades}>
-                {GRADE_CHOICES.map(({ grade, label }) => {
+                {GRADE_CELLS.map(({ grade, state: gradeState, word }) => {
                   const chosen = state.grade === grade;
                   return (
                     <button key={grade} type="button" className={`${button.secondary} ${styles.gradeButton}`} aria-pressed={chosen}
                             disabled={(phase === "graded" && !chosen) || notice?.kind === "records_not_continuable"}
                             onClick={() => dispatch({ type: "grade_requested", grade })}>
-                      {label}{chosen && <span aria-hidden="true">✓</span>}
+                      <NumberCell state={gradeState} />{word}{chosen && <span aria-hidden="true">✓</span>}
                     </button>
                   );
                 })}

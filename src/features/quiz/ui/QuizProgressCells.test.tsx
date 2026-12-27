@@ -10,7 +10,7 @@ import { QUIZ_RECORDS_DELETED_EVENT } from "@/shared/ui/SiteFooter";
 import QuizPanel from "./QuizPanel";
 import { QuizRecordContext } from "./QuizRecordContext";
 
-/* 퀴즈 머리의 칸 — 질문마다 상태 하나와 낱말, "지금"과 "오늘 복습"이 그 위에 겹친다. 맞음 · 틀림은 받지 않으므로 답했는지까지만 말한다 */
+/* 퀴즈 머리의 칸 — 질문마다 상태 하나와 낱말, "지금"과 "오늘 복습"이 그 위에 겹친다. 채점(last_grade)이 오면 맞음 · 부분 · 틀림, 없으면 답했는지까지만 말한다 */
 
 const TOPIC = "cs/os/process";
 const FRESH: QuestionStatus = { answered: false, awaiting_grade: false, stage: null, next_review_on: null, due: false, has_outdated_attempts: false };
@@ -37,7 +37,7 @@ function renderQuiz(statuses: (QuestionStatus | null)[], options: { progress?: P
   });
   const report = vi.fn();
   render(<QuizRecordContext.Provider value={report}><QuizPanel topic={TOPIC} />{options.beside}</QuizRecordContext.Provider>);
-  return report;
+  return { report, loadQuestions };
 }
 
 const cellNames = async () => within(await screen.findByRole("list", { name: "질문마다의 상태" })).getAllByRole("img").map((cell) => cell.getAttribute("aria-label"));
@@ -59,14 +59,38 @@ describe("퀴즈의 칸", () => {
     expect(screen.queryByText(/주황 표/)).toBeNull();
   });
 
+  it("마지막 채점이 오면 맞음 · 부분 · 틀림 — 채점을 기다리면 '채점 안 함'이 앞서고, 모르는 낱말은 '답함'", async () => {
+    renderQuiz([
+      { ...ANSWERED, last_grade: "CORRECT", due: true }, { ...ANSWERED, last_grade: "PARTIAL" }, { ...ANSWERED, last_grade: "WRONG" },
+      { ...ANSWERED, last_grade: "CORRECT", awaiting_grade: true }, { ...ANSWERED, last_grade: "EXCELLENT" as "CORRECT" }, { ...ANSWERED, last_grade: null }, FRESH,
+    ]);
+    expect(await cellNames()).toEqual(["1번 맞음, 지금, 오늘 복습", "2번 부분", "3번 틀림", "4번 채점 안 함", "5번 답함", "6번 답함", "7번 아직"]);
+    for (const word of ["맞음 1", "부분 1", "틀림 1", "답함 2", "채점 안 함 1", "아직 1"]) expect(screen.getByText(word)).toBeVisible();
+  });
+
+  it("다시 푼 답은 채점할 때까지 '채점 안 함', 채점하면 새 채점이 전의 것을 대신한다", async () => {
+    renderQuiz([{ ...ANSWERED, last_grade: "CORRECT", due: true }]);
+    await answerCurrent();
+    expect(await cellNames()).toEqual(["1번 채점 안 함, 지금"]);
+    await userEvent.click(screen.getByRole("button", { name: "부분" }));
+    await vi.waitFor(async () => expect(await cellNames()).toEqual(["1번 부분, 지금"]));
+  });
+
+  it("채점 단추에는 저마다의 칸이 곁에 있고 이름은 낱말 그대로다", async () => {
+    renderQuiz([FRESH]);
+    await answerCurrent();
+    const marks = within(screen.getByRole("group", { name: "스스로 채점" })).getAllByRole("button").map((choice) => [choice.textContent, choice.querySelector("[data-state]")?.getAttribute("data-state")]);
+    expect(marks).toEqual([["맞음", "done"], ["부분", "part"], ["틀림", "bad"]]);
+  });
+
   it("오늘 복습할 질문은 상태에 겹친다 — 지금 푸는 질문도 표와 수에 든다", async () => {
     renderQuiz([ANSWERED, { ...ANSWERED, due: true }, { ...ANSWERED, due: true }]);
     expect(await cellNames()).toEqual(["1번 답함", "2번 답함, 지금, 오늘 복습", "3번 답함, 오늘 복습"]);
     expect(screen.getByText("주황 표 = 오늘 복습할 질문 2")).toBeVisible();
   });
 
-  it("낸 답은 바로 세고, 채점하지 않고 넘어가면 '채점 안 함', 채점하면 '답함' — 맞음 · 틀림은 적지 않는다", async () => {
-    const report = renderQuiz([FRESH, FRESH, FRESH]);
+  it("낸 답은 바로 세고, 채점하지 않고 넘어가면 '채점 안 함', 채점하면 그 채점 — 목록을 다시 묻지 않는다", async () => {
+    const { report, loadQuestions } = renderQuiz([FRESH, FRESH, FRESH]);
     await answerCurrent();
     expect(screen.getByText("3개 가운데 1개 답함")).toBeVisible();
     expect(await cellNames()).toEqual(["1번 채점 안 함, 지금", "2번 아직", "3번 아직"]);
@@ -76,8 +100,9 @@ describe("퀴즈의 칸", () => {
     await userEvent.click(screen.getByRole("button", { name: "틀림" }));
     await vi.waitFor(() => expect(screen.getByRole("button", { name: "맞음" })).toBeDisabled());
     await next();
-    expect(await cellNames()).toEqual(["1번 채점 안 함", "2번 답함", "3번 아직, 지금"]);
+    expect(await cellNames()).toEqual(["1번 채점 안 함", "2번 틀림", "3번 아직, 지금"]);
     expect(report).toHaveBeenLastCalledWith(expect.any(Boolean), { answered: 2, total: 3 });
+    expect(loadQuestions).toHaveBeenCalledTimes(1);
   });
 
   it("채점이 저장되지 않으면 '채점 안 함' 그대로", async () => {
@@ -97,14 +122,14 @@ describe("퀴즈의 칸", () => {
   });
 
   it("기록을 읽지 못했으면 답한 수도 '아직'도 말하지 않는다", async () => {
-    const report = renderQuiz([null, null], { progress: "unavailable" });
+    const { report } = renderQuiz([null, null], { progress: "unavailable" });
     expect(await cellNames()).toEqual(["1번 기록 모름, 지금", "2번 기록 모름"]);
     expect(screen.queryByText(/개 답함/)).toBeNull();
     expect(report).toHaveBeenLastCalledWith(false, null);
   });
 
   it("기록을 지우면 칸도 '아직'으로 돌아가고, 지운 뒤에 낸 답부터 다시 센다", async () => {
-    const report = renderQuiz([ANSWERED, FRESH, FRESH, FRESH]);
+    const { report } = renderQuiz([{ ...ANSWERED, last_grade: "CORRECT" }, FRESH, FRESH, FRESH]);
     await answerCurrent();
     await next();
     act(() => { window.dispatchEvent(new Event(QUIZ_RECORDS_DELETED_EVENT)); });
