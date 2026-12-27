@@ -37,6 +37,28 @@ describe("학습 화면의 배치 규칙", () => {
     expect(hiding).toHaveLength(4);
     for (const selectors of hiding) for (const selector of selectors.split(/,\s*(?=\.topic)/)) expect(selector).toMatch(/^\.topic\[data-docked\]/);
   });
+  it("고른 것 하나만 — 퀴즈를 고르면 실습을, 실습을 고르면 퀴즈를 감춘다", () => {
+    const narrow = topic.split("@media (max-width: 1199px) {")[1].split("@media")[0];
+    expect(narrow).toMatch(/\.topic\[data-docked\]:not\(\[data-view="practice"\]\) \.side > \[aria-label="실습"\],\s*\.topic\[data-docked\]\[data-view="practice"\] \.quiz \{ display: none; \}/);
+  });
+  it("막대의 높이는 막대가 있을 때만 — B 창의 채점 줄이 그만큼 떠 있지 않게", () => {
+    const givers = [...topic.matchAll(/([^{}]+)\{[^{}]*--dock-height:\s*\d+px/g)].map((match) => match[1].trim());
+    expect(givers).toEqual([".topic[data-docked]:not([data-pane])"]);
+  });
+  it("트리와 목차는 겹치지 않는 두 칸이고 저마다 스크롤한다 — 낮은 창에서도 트리에 16rem 을 먼저 준다", () => {
+    const wide = stylesOf("layout/ui/LayoutShell.module.css").split("@media (min-width: 1200px) {")[1].split("@media")[0];
+    expect(ruleOf(wide, ".tree:has(> .treeFoot):not([hidden])")).toMatch(/position: sticky;[^}]*[^-]height: calc\(100vh - var\(--header-h\)\);[^}]*flex-direction: column;/);
+    expect(ruleOf(wide, ".tree:has(> .treeFoot) > nav")).toMatch(/position: static; flex: 1 1 0; min-height: 0;/);
+    const foot = ruleOf(wide, ".treeFoot");
+    expect(foot).not.toContain("sticky");
+    expect(foot).toMatch(/max-height: max\(6rem, min\(55%, 100% - 16rem\)\); overflow-y: auto;/);
+  });
+  it("노트북의 낮은 화면에서는 답 칸과 '답 내기'가 보이게 퀴즈와 실습을 함께 줄인다 — 두 파일의 경계가 같다", () => {
+    const low = "@media (min-width: 1200px) and (min-height: 641px) and (max-height: 800px) {";
+    expect(ruleOf(topic.split(low)[1], '[aria-label="실습"]')).toContain("min-height: 4.5rem;");
+    expect(ruleOf(stylesOf("quiz/ui/QuizPanel.module.css").split(low)[1], ".answerBox")).toContain("height: 62px; min-height: 0;");
+    expect(topic.indexOf(low)).toBeGreaterThan(topic.indexOf("min-height: 8rem;"));   // 뒤에 있어야 이긴다
+  });
   it("긴 코드를 칸 안에서 꺾는다 — 주제 화면과 단계 학습 · 복습의 맨 바깥 칸에서 물려받는다", () => {
     expect(ruleOf(topic, "\n.topic")).toContain("overflow-wrap: break-word");
     expect(ruleOf(study, "\n.page")).toContain("overflow-wrap: break-word");

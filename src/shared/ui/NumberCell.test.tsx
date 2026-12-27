@@ -41,6 +41,11 @@ describe("번호 칸 — 색을 못 보아도 번호와 상태가 읽힌다", ()
     expect(screen.getByRole("img", { name: "3번 답함" })).not.toHaveAttribute("data-due");
   });
 
+  it("지금은 상태에 겹쳐 읽힌다", () => {
+    render(<NumberCell state="answered" number={2} now due />);
+    expect(screen.getByRole("img", { name: "2번 답함, 지금, 오늘 복습" })).toHaveAttribute("data-now");
+  });
+
   it("번호가 없으면 곁의 낱말을 되풀이하지 않게 읽지 않는다", () => {
     const { container } = render(<p><NumberCell state="done" />끝냄</p>);
     expect(screen.queryByRole("img")).toBeNull();

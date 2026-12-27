@@ -9,6 +9,7 @@ export type LayoutApi = {
   compact?: boolean;               // 좁은 화면(<1200)인가 — 서버 · 첫 하이드레이션은 아니다(마운트 뒤 맞춘다)
   /** 큰 화면의 트리 칸 아래에 그릴 것(주제 화면의 목차) — 치우려면 null. 좁은 화면에서는 그리지 않는다 */
   showInTreeFoot?: (content: ReactNode) => void;
+  treeFootShown?: boolean;         // 그 자리에 무엇이 서 있나 — 트리의 칸이 그만큼 낮다
   toggleTree: () => void;
   toggleChat: () => void;
   /** 분할 리더가 오른쪽(top) pane 문서와 분할 여부를 보고 — 챗이 그 문서를 따라간다 */

@@ -5,7 +5,7 @@ import type { QuizAnsweredCount } from "./QuizRecordContext";
 import { useCurrentSection } from "./useCurrentSection";
 import styles from "./TopicDock.module.css";
 
-/** 좁은 화면에서 보고 있는 것 — 글 · 퀴즈(와 실습) · 퀴즈 화면의 실습 자리 */
+/** 좁은 화면에서 보고 있는 것 — 글 · 퀴즈 · 실습 가운데 하나 */
 export type TopicView = "article" | "quiz" | "practice";
 export type TopicSheet = "contents" | "chat";
 

@@ -5,12 +5,13 @@
   background: var(--bg); color: var(--muted); font-size: var(--text-2xs); font-weight: 700; line-height: 1;
 }
 .mark { min-width: 14px; height: 14px; border-radius: 2px; }
-.cell[data-state="now"] { border: 2px solid var(--now-ring); background: var(--now); color: var(--on-now); }
 .cell[data-state="done"] { border-color: var(--done); background: var(--done); color: var(--on-done); }
 .cell[data-state="part"] { border-color: var(--done); background: linear-gradient(to top, var(--soft) 50%, var(--bg) 50%); color: var(--fg); }
 .cell[data-state="noQuiz"] { border-style: dotted; }
 .cell[data-state="answered"] { border-color: var(--done); background: linear-gradient(to top, var(--done) 4px, var(--bg) 4px); color: var(--fg); }
 .cell[data-state="awaiting"] { border-color: var(--done); border-style: dashed; color: var(--fg); }
+/* 지금 — 상태의 채움을 덮는다 */
+.cell[data-now], .cell[data-state="now"] { border: 2px solid var(--now-ring); background: var(--now); color: var(--on-now); }
 /* 오늘 복습 — 상태에 겹치는 왼쪽 위의 표 */
 .cell[data-due]::before {
   content: ""; position: absolute; top: -4px; left: -4px; width: 10px; height: 10px;
@@ -20,11 +21,11 @@
 /* 강제 색 모드는 바탕색을 지운다 — 채움이 뜻이므로 시스템 색으로 다시 칠한다(반 채움은 번호를 가리지 않게 아래의 4분의 1) */
 @media (forced-colors: active) {
   .cell { forced-color-adjust: none; border-color: CanvasText; background: Canvas; color: CanvasText; }
-  .cell[data-state="now"] { border-color: CanvasText; background: Highlight; color: HighlightText; }
   .cell[data-state="done"] { border-color: CanvasText; background: CanvasText; color: Canvas; }
   .cell[data-state="part"] { border-color: CanvasText; background: linear-gradient(to top, CanvasText 25%, Canvas 25%); color: CanvasText; }
   .cell[data-state="answered"] { border-color: CanvasText; background: linear-gradient(to top, CanvasText 4px, Canvas 4px); }
   .cell[data-state="awaiting"] { border-color: CanvasText; }
+  .cell[data-now], .cell[data-state="now"] { border-color: CanvasText; background: Highlight; color: HighlightText; }
   .cell[data-due]::before { border-color: CanvasText; background: Highlight; }
   .mark[data-state="part"] { background: linear-gradient(to top, CanvasText 50%, Canvas 50%); }
 }

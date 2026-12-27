@@ -1,7 +1,8 @@
 "use client";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { SummarySection } from "@/features/quiz/lib/summarySections";
 import { contentsEntries, entryIndexOf } from "@/features/quiz/lib/summaryContents";
+import { revealInScroller } from "@/shared/lib/revealInScroller";
 import { useSheet } from "@/shared/ui/useSheet";
 import { useCurrentSection } from "./useCurrentSection";
 import styles from "./TopicContents.module.css";
@@ -38,8 +39,13 @@ function TrackedList({ sections }: { sections: SummarySection[] }) {
   const currentId = useCurrentSection(sections);
   const entries = contentsEntries(sections);
   const currentIndex = entryIndexOf(entries, currentId);
+  const listRef = useRef<HTMLUListElement>(null);
+  useEffect(() => {   // 긴 목차는 칸 안에서 스크롤한다 — 지금 절이 그 밖에 있지 않게
+    const row = listRef.current?.querySelector<HTMLElement>("[data-current] > a");
+    if (row) revealInScroller(row);
+  }, [currentId]);
   return (
-    <ul className={styles.tracked}>
+    <ul ref={listRef} className={styles.tracked}>
       {entries.map(({ section, children }, index) => {
         const inChild = children.some((child) => child.id === currentId);
         return (

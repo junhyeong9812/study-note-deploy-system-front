@@ -7,7 +7,7 @@
 .list ul { margin: 0; padding-left: var(--space-4); font-size: var(--text-xs); }   /* ### 는 들여 쓴다 */
 
 .title { font-size: var(--text-md); line-height: 24px; }
-.aside { max-height: 60vh; overflow-y: auto; padding: var(--space-4) var(--space-6); border-top: 1px solid var(--line); }
+.aside { padding: var(--space-4) var(--space-6); }
 
 /* 지금 읽는 절을 보이는 목록 — 절마다 작은 칸이 세로선으로 이어지고, 지금 절의 칸이 찬다 */
 .tracked, .tracked ul { list-style: none; margin: 0; padding: 0; }
