@@ -49,8 +49,8 @@ img { max-width: 100%; height: auto; }
 /* 마크다운 표 — 분할선이 보이도록 (이슈: 표 구조는 잡히나 경계선 없음) */
 .markdown table { border-collapse: collapse; margin: var(--space-4) 0; display: block; overflow-x: auto; }
 .markdown th, .markdown td { border: 1px solid var(--line); padding: 0.45rem 0.8rem; font-size: 0.92rem;
-  min-width: 5rem; word-break: keep-all; }   /* 좁은 열이 한두 글자씩 접히지 않게(낱말 사이에서만 줄을 바꾼다) — 모자라면 표가 가로로 스크롤된다 */
-.markdown th { background: var(--code-bg); font-weight: 700; }
+  min-width: 5rem; }   /* 좁은 열이 한두 글자씩 접히지 않게 — 모자라면 표가 가로로 스크롤된다 */
+.markdown th { background: var(--code-bg); font-weight: 700; word-break: keep-all; }
 .markdown tr:nth-child(even) td { background: color-mix(in srgb, var(--code-bg) 40%, transparent); }
 .markdown blockquote { border-left: 3px solid var(--line); padding-left: var(--space-4); color: var(--muted); margin: 0.8rem 0; }
 .markdown h1, .markdown h2, .markdown h3 { margin: 1.4rem 0 0.6rem; }

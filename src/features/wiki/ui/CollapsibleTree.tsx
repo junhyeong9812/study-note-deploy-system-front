@@ -21,7 +21,7 @@ function Row({ node, depth }: { node: TreeNode; depth: number }) {
           <span style={{ width: 24, flex: "none" }} />
         )}
         <Link href={`/wiki/${node.path}`}
-          style={{ color: "var(--fg)", fontSize: "0.95rem", minWidth: 0,
+          style={{ color: "var(--fg)", fontSize: "0.95rem", minWidth: 24,
                    fontWeight: node.is_subject ? 400 : 600 }}>
           {node.name}
         </Link>
