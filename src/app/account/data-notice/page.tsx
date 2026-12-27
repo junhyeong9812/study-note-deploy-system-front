@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Header from "@/shared/ui/Header";
 import narrowPage from "@/shared/ui/narrowPage.module.css";
+import pageTitle from "@/shared/ui/pageTitle.module.css";
 import styles from "./dataNotice.module.css";
 
 // 뿌리 레이아웃의 푸터가 방문 기록의 고지를 뜬 서버의 환경 변수로 정한다 — 빌드 때 그려 두면 그 고지가 이 쪽에서만 빠진다
@@ -18,7 +19,7 @@ export default function DataNoticePage() {
     <div>
       <Header />
       <main className={`${narrowPage.page} ${styles.page}`}>
-        <h1>저장하는 정보와 지우는 법</h1>
+        <div className={pageTitle.head}><h1 className={pageTitle.title}>저장하는 정보와 지우는 법</h1></div>
         <p>GitHub 으로 가입을 신청하거나 로그인할 때 이 사이트가 저장하는 것, 쓴 답이 보내지는 곳, 지우는 법입니다.</p>
 
         <h2>저장하는 것</h2>

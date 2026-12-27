@@ -7,7 +7,7 @@ const view = readFileSync("src/features/git-record/ui/GitRecordView.tsx", "utf8"
 
 describe("깃 저장의 쪽의 배치", () => {
   it("폭과 바깥 여백은 가운데 정렬한 글의 쪽의 것을 쓰고 따로 정하지 않는다", () => {
-    expect(view).toContain("<main className={`${narrowPage.page} ${styles.page}`}>");
+    expect(view).toContain("<main className={narrowPage.page}>");
     expect(styles).not.toMatch(/\.page\s*\{/);
   });
 
@@ -22,5 +22,11 @@ describe("깃 저장의 쪽의 배치", () => {
 
   it("긴 저장소 이름은 어디서든 줄을 바꾼다", () => {
     expect(styles).toMatch(/\.repositoryName \{ overflow-wrap: anywhere; \}/);
+  });
+
+  it("공개 저장소의 경고는 네 변의 테두리로 다른 알림과 갈리고, 확인하는 칸에도 테두리가 있다", () => {
+    expect(view).toContain("<p id={warningId} className={styles.publicWarning}>");
+    expect(styles).toMatch(/\.publicWarning \{[^}]*(?<![\w-])border: 2px solid var\(--fail\);/);
+    expect(styles).toMatch(/\.publicConfirmation \{[^}]*(?<![\w-])border: 1\.5px solid var\(--edge\);/);
   });
 });

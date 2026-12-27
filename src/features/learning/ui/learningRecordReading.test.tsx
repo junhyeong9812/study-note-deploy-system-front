@@ -8,7 +8,7 @@ import HistoryBarChart from "./HistoryBarChart";
 import Header from "@/shared/ui/Header";
 
 /*
- * ⑩ S4 조각 2(T4) 리뷰의 반영 — 막대의 title 에 읽음의 수 · 모달 "경로" 탭의 단계 점에 읽을 글의 글자("읽음" · "읽기 전").
+ * ⑩ S4 조각 2(T4) 의견의 반영 — 막대의 title 에 읽음의 수 · 모달 "경로" 탭의 칸에 읽을 글의 낱말("읽음" · "읽기 전").
  */
 
 vi.mock("@/shared/lib/logger", () => ({ log: vi.fn() }));
@@ -62,8 +62,8 @@ describe("막대의 title — 그날의 읽음의 수", () => {
   });
 });
 
-describe("모달 '경로' 탭 — 읽을 글의 단계 점", () => {
-  it("kind reading 의 주제는 '<이름>: 읽음' · '<이름>: 읽기 전'(점은 ● ○)", async () => {
+describe("모달 '경로' 탭 — 읽을 글의 칸", () => {
+  it("kind reading 의 주제는 '<이름>: 읽음' · '<이름>: 읽기 전'(칸은 끝냄 · 시작 전과 같은 모양)", async () => {
     const user = userEvent.setup();
     render(<Header />);
     await user.click(await screen.findByRole("button", { name: "공부 기록 열기" }));
@@ -71,8 +71,9 @@ describe("모달 '경로' 탭 — 읽을 글의 단계 점", () => {
     await user.click(within(dialog).getByRole("tab", { name: "경로" }));
     const panel = within(dialog).getByRole("tabpanel");
     await user.click(await within(panel).findByRole("button", { name: "단계 보기" }));
-    const dots = await within(panel).findAllByRole("listitem", { name: /^java-\d+: / });
-    expect(dots.map((dot) => dot.getAttribute("aria-label"))).toEqual(["java-8: 읽음", "java-9: 읽기 전"]);
-    expect(dots.map((dot) => dot.textContent?.trim())).toEqual(["●", "○"]);
+    const topics = await within(panel).findAllByRole("listitem", { name: /^java-\d+: / });
+    expect(topics.map((topic) => topic.getAttribute("aria-label"))).toEqual(["java-8: 읽음", "java-9: 읽기 전"]);
+    expect(topics.map((topic) => within(topic).getByRole("img").getAttribute("aria-label"))).toEqual(["1번 읽음", "2번 읽기 전"]);
+    expect(topics.map((topic) => within(topic).getByRole("img").dataset.state)).toEqual(["done", "left"]);
   });
 });

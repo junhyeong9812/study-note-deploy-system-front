@@ -23,11 +23,11 @@
 .pathLine { grid-column: 1; margin-top: calc(-1 * var(--space-2)); }   /* 제목 바로 아래의 학습 경로 줄 */
 .pathLine a { display: inline-block; min-height: 24px; }
 .foldButton {
-  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  border: 1.5px solid var(--edge); border-radius: var(--radius-sm);
   background: var(--bg); color: var(--fg); cursor: pointer;
   padding: var(--space-1) var(--space-3); font-size: var(--text-sm); line-height: 1.4; white-space: nowrap;
 }
-.foldButton[aria-expanded="false"] { background: var(--accent-bg); border-color: var(--accent); }
+.foldButton[aria-expanded="false"] { background: var(--band); border-color: var(--fg); }
 .foldButton:disabled { cursor: not-allowed; opacity: 0.5; }   /* B 창이 열린 동안 */
 
 .summary { grid-column: 1; min-width: 0; max-width: var(--reading-width); }

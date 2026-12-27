@@ -13,7 +13,7 @@
   border-right: 1px solid var(--line); background: var(--bg);
   min-height: calc(100vh - var(--header-h));
 }
-.main { grid-column: 2; grid-row: 1; min-width: 0; padding: var(--space-8) 2.5rem; }
+.main { grid-column: 2; grid-row: 1; min-width: 0; padding: var(--space-6) 2.5rem var(--space-8); }
 .mainWide { grid-column: 2; grid-row: 1; min-width: 0; }
 .reading { max-width: var(--reading-width); }
 /* 챗의 높이는 이 칸(열 · 드로어 · 시트)이 정하고 안의 패널은 가득 채운다 — 어느 폭에서도 입력 줄이 칸 안에 있게 */
@@ -24,7 +24,7 @@
 }
 
 .tree:focus, .chat:focus { outline: none; }   /* 드로어 포커스 이동용 tabIndex=-1 — 테두리 표시 안 함 */
-.backdrop { display: none; }
+.backdrop, .referenceLink { display: none; }
 
 /* ── 좁은 화면(태블릿·모바일 <1200): 트리·챗 = 겹치는 드로어 (한 번에 하나) ─────────────
    주의: .tree/.chat에 display를 지정하지 않는다 — hidden 속성(UA display:none)이 열림/닫힘을 담당.
@@ -35,7 +35,7 @@
   .main { padding: var(--space-6) var(--space-6); }
   .tree, .chat {
     position: fixed; top: var(--header-h); bottom: 0; z-index: var(--z-drawer);
-    overflow-y: auto; box-shadow: 0 4px 24px rgb(0 0 0 / 0.18);
+    overflow-y: auto;
   }
   .tree { left: 0; width: min(var(--tree-w), 85vw); }
   .chat { height: auto; align-self: auto; right: 0; width: min(var(--chat-w), 92vw); }
@@ -43,7 +43,7 @@
   .shell:not([data-drawer="chat"]) .chat { visibility: hidden; pointer-events: none; }
   .backdrop {
     display: block; position: fixed; inset: var(--header-h) 0 0 0;
-    z-index: var(--z-overlay); background: rgb(0 0 0 / 0.35);
+    z-index: var(--z-overlay); background: rgb(10 18 15 / 0.55);
   }
 }
 
@@ -51,6 +51,10 @@
 @media (max-width: 719px) {
   .main { padding: var(--space-4) var(--space-4); }
   .tree { width: 100vw; border-right: none; }
+  .referenceLink {
+    display: flex; align-items: center; min-height: 44px; margin: 0 var(--space-4) var(--space-4); border-top: 1px solid var(--line);
+    font-size: var(--text-sm); text-decoration: none;
+  }
   .chat {
     top: auto; left: 0; right: 0; width: auto; height: 70vh; height: 70dvh;   /* dvh: iOS 툴바·키보드 반영, vh는 폴백 */
     max-height: calc(100% - var(--header-h));   /* 낮은 화면(가로로 든 폰)에서도 머리띠 아래에 */

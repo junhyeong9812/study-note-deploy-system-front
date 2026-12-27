@@ -1,4 +1,5 @@
 "use client";
+import { forgetAbsentLearningHistory } from "@/features/learning/lib/learningHistoryCache";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -319,6 +320,7 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
       }
       const envelope = await response.json().catch(() => null);
       if (response.ok && envelope?.success === true) {
+        forgetAbsentLearningHistory();   // 첫 예측만으로도 기록이 있는 방문자가 된다
         const next = studyTopicOf(envelope.data);
         if (next === null) {   // 저장은 되었을 수 있다 — 지금 상태를 다시 받는다
           await reload();

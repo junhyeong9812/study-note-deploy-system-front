@@ -6,6 +6,7 @@ import {
   CHAT_KEY, COMPACT_MAX, INITIAL_CHAT, TREE_KEY, isChatOpen, nextDrawer, parseStoredOpen,
   shortcutAction, toggleChatState, withSplit, shouldPersistChat, type ChatState, type Drawer,
 } from "@/features/layout/lib/layoutState";
+import { REFERENCE_HUB_URL } from "@/shared/lib/referenceHub";
 import styles from "./LayoutShell.module.css";
 
 function readOpen(key: string, fallback: boolean): boolean {
@@ -136,6 +137,8 @@ export default function LayoutShell({ header, sidebar, chatDocPath, wide, childr
                    if (compact && (event.target as HTMLElement).closest("a")) closeDrawer();
                  }}>
             {sidebar}
+            {/* 폰의 머리띠에는 이 링크의 자리가 없다 — 메뉴의 끝에(폰 폭에서만 보인다) */}
+            {compact && <a href={REFERENCE_HUB_URL} target="_blank" rel="noopener noreferrer" className={styles.referenceLink}>스터디 레퍼런스</a>}
           </aside>
           <main className={wide ? styles.mainWide : styles.main}>
             {wide ? children : <div className={styles.reading}>{children}</div>}

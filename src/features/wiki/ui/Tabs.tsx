@@ -10,10 +10,10 @@ export default function Tabs({ labels, panels }: { labels: string[]; panels: Rea
           <button key={label} onClick={() => setActive(index)}
             style={{
               padding: "0.5rem 1rem", border: "none", cursor: "pointer", fontSize: "0.95rem",
-              background: index === active ? "var(--accent-bg)" : "transparent",
-              color: index === active ? "var(--accent)" : "var(--muted)",
-              borderBottom: index === active ? "2px solid var(--accent)" : "2px solid transparent",
-              borderRadius: "6px 6px 0 0", fontWeight: index === active ? 600 : 400,
+              background: "transparent",
+              color: index === active ? "var(--fg)" : "var(--muted)",
+              borderBottom: index === active ? "3px solid var(--fg)" : "3px solid transparent",
+              fontWeight: index === active ? 700 : 400,
             }}>
             {label}
           </button>

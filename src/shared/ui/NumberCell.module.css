@@ -1,0 +1,20 @@
+/* 번호 칸 — 시작 전이 바탕이고 상태마다 채움이나 테두리의 모양이 다르다(색을 빼도 갈린다) */
+.cell {
+  display: inline-flex; flex: none; align-items: center; justify-content: center;
+  min-width: 24px; height: 24px; border: 1.5px solid var(--edge); border-radius: var(--radius-sm);
+  background: var(--bg); color: var(--muted); font-size: var(--text-2xs); font-weight: 700; line-height: 1;
+}
+.mark { min-width: 14px; height: 14px; border-radius: 2px; }
+.cell[data-state="now"] { border: 2px solid var(--now-ring); background: var(--now); color: var(--on-now); }
+.cell[data-state="done"] { border-color: var(--done); background: var(--done); color: var(--on-done); }
+.cell[data-state="part"] { border-color: var(--done); background: linear-gradient(to top, var(--soft) 50%, var(--bg) 50%); color: var(--fg); }
+.cell[data-state="noQuiz"] { border-style: dotted; }
+
+/* 강제 색 모드는 바탕색을 지운다 — 채움이 뜻이므로 시스템 색으로 다시 칠한다(반 채움은 번호를 가리지 않게 아래의 4분의 1) */
+@media (forced-colors: active) {
+  .cell { forced-color-adjust: none; border-color: CanvasText; background: Canvas; color: CanvasText; }
+  .cell[data-state="now"] { border-color: CanvasText; background: Highlight; color: HighlightText; }
+  .cell[data-state="done"] { border-color: CanvasText; background: CanvasText; color: Canvas; }
+  .cell[data-state="part"] { border-color: CanvasText; background: linear-gradient(to top, CanvasText 25%, Canvas 25%); color: CanvasText; }
+  .mark[data-state="part"] { background: linear-gradient(to top, CanvasText 50%, Canvas 50%); }
+}

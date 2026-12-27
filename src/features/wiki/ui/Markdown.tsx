@@ -2,7 +2,6 @@ import { useId } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
-import "highlight.js/styles/github-dark.css";
 import { resolveHref } from "@/features/wiki/lib/links";
 
 /** 서버에서도 그리는 Markdown. `linksInNewTab` = 링크를 새 탭에서 연다(답을 쓰는 화면의 질문 글 — 쓰던 답이 남게).

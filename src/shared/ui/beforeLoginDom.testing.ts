@@ -1,12 +1,13 @@
 /** 테스트 전용 — GitHub 로그인이 없던 때의 화면(main `6464ab6` 를 같은 가짜 답으로 그려 받은 것).
  * 로그인 기능이 꺼진 배포의 화면이 이것과 같아야 한다(설계 I2 · T-I2c). `domLines` 로 다듬은 뒤의 줄들이다.
- * 머리띠는 12-27 에 두 줄로 나눈 꼴이다. 푸터의 안내 쪽 링크는 뒤에 더한 것이다(로그인 상태와 무관하게 늘 있다).
+ * 머리띠는 12-27 에 두 줄로 나누고 그림 단추와 경로의 칸 막대를 둔 꼴이다. 푸터의 안내 쪽 링크는 뒤에 더한 것이다(로그인 상태와 무관하게 늘 있다).
  * 로그인과 상관없이 머리띠 · 모달 · 푸터를 고쳤으면 여기도 함께 고친다. */
 
-/** 요소를 줄마다 하나씩 — 빌드마다 다른 것(클래스의 해시 · useId · 인라인 스타일)과 날마다의 막대는 뺀다 */
+/** 요소를 줄마다 하나씩 — 빌드마다 다른 것(클래스의 해시 · useId · 인라인 스타일)과 날마다의 막대 · 경로의 칸 막대의 칸은 뺀다 */
 export function domLines(element: Element): string[] {
   return element.outerHTML
     .replace(/<span data-date="[^>]*><\/span>/g, "")
+    .replace(/<span data-state="[^>]*><\/span>/g, "")
     .replace(/ style="[^"]*"/g, "")
     .replace(/ (id|aria-labelledby|aria-describedby|aria-controls)="[^"]*"/g, "")
     .replace(/\b_([A-Za-z][A-Za-z0-9]*)_[A-Za-z0-9-]+/g, "$1")
@@ -23,15 +24,27 @@ export const HEADER_BEFORE_LOGIN = [
   "<form>",
   "<div>",
   "<input placeholder=\"노트 검색\" aria-label=\"노트 검색\" value=\"\">",
-  "<button type=\"button\" aria-label=\"검색\">🔍</button>",
+  "<button type=\"button\" aria-label=\"검색\">",
+  "<svg width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" aria-hidden=\"true\">",
+  "<circle cx=\"7\" cy=\"7\" r=\"4.6\">",
+  "</circle>",
+  "<path d=\"m10.5 10.5 4 4\">",
+  "</path>",
+  "</svg>",
+  "</button>",
   "</div>",
   "</form>",
   "</div>",
   "<a class=\"navLink shortLabel\" aria-label=\"최근 바뀐 글\" data-short-label=\"최근\" href=\"/recent\">최근 바뀐 글</a>",
   "<a href=\"https://junhyeong9812.github.io/design-reference-hub/\" target=\"_blank\" rel=\"noopener noreferrer\" class=\"navLink referenceLink\">스터디 레퍼런스</a>",
   "<button class=\"toggle\" aria-label=\"테마 자동, 눌러서 변경\" title=\"테마 변경 (자동 → 라이트 → 다크)\">",
-  "<span aria-hidden=\"true\">🖥</span>",
-  "<span class=\"label\"> 자동</span>",
+  "<svg width=\"16\" height=\"16\" aria-hidden=\"true\">",
+  "<circle cx=\"8\" cy=\"8\" r=\"6.2\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\">",
+  "</circle>",
+  "<path d=\"M8 1.8a6.2 6.2 0 0 1 0 12.4z\" fill=\"currentColor\">",
+  "</path>",
+  "</svg>",
+  "<span class=\"label\">자동</span>",
   "</button>",
   "</div>",
   "<nav class=\"learningRow\" aria-label=\"학습 메뉴\">",
@@ -39,7 +52,9 @@ export const HEADER_BEFORE_LOGIN = [
   "<span role=\"img\" aria-label=\"최근 30일의 공부량\" class=\"chart headerChart\">",
   "</span>",
   "<span>",
-  "<span class=\"pathName\">os </span>9/38</span>",
+  "<span class=\"pathName\">os </span>9/38<span class=\"meter\" aria-hidden=\"true\">",
+  "</span>",
+  "</span>",
   "</button>",
   "<a class=\"navLink\" href=\"/review\">복습</a>",
   "<a class=\"navLink\" href=\"/learn\">로드맵 보기</a>",

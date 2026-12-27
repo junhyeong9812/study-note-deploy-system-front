@@ -1,7 +1,7 @@
-/* 저장하는 정보의 안내 — 글뿐인 쪽(폭과 바깥 여백은 narrowPage.module.css) */
-.page h1 { margin-bottom: var(--space-4); font-size: 1.3rem; }
+/* 저장하는 정보의 안내 — 글뿐인 쪽(폭과 바깥 여백은 narrowPage.module.css, 큰 제목은 pageTitle.module.css) */
 .page h2 { margin: var(--space-6) 0 var(--space-2); font-size: 1.05rem; }
 .page p { margin: var(--space-2) 0; }
+.page > div + p { margin-top: var(--space-4); }   /* 큰 제목 다음의 첫 글 */
 .page ul { padding-left: 1.4rem; }
 .page li { margin: var(--space-2) 0; }
 .page a { padding: 4px 0; }   /* 줄의 높이는 그대로 두고 누르는 자리만 24px 넘게 */

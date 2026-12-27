@@ -1,5 +1,6 @@
 /** 머리띠의 "복습 N" — 오늘 끝나지 않은(state 가 DONE 이 아닌) 복습 항목의 수. 복습 화면 · 홈과 같은 front `GET /api/review/today` 에서 센다.
  *  브라우저에서 부른다(front 의 중계) — 서버 쪽 모듈(`loadReviewToday.ts`)을 끌어오지 않는다. 수만 쥔다(질문 글 · 내 답 · 정답은 쥐지 않는다). */
+import { useSyncExternalStore } from "react";
 import { callQuizRoute } from "@/features/quiz/lib/browserQuizApi";
 import { reviewTodayOf, type ReviewTodayData } from "@/features/review/lib/reviewToday";
 
@@ -38,6 +39,25 @@ export function keepReviewTodayCount(count: number | null): void {
 
 export function forgetReviewTodayCount(): void {
   keptCount = null;
+}
+
+/** 머리띠가 보이는 수 — 홈의 할 일이 다시 부르지 않고 나눠 쓴다(머리띠와 홈이 다른 수를 말하지 않게). 받기 전은 undefined · 받지 못했으면 null */
+export type SharedReviewCount = number | null | undefined;
+let sharedCount: SharedReviewCount;
+const countListeners = new Set<() => void>();
+
+export function shareReviewTodayCount(count: SharedReviewCount): void {
+  sharedCount = count;
+  for (const listener of countListeners) listener();
+}
+
+function subscribeToCount(listener: () => void): () => void {
+  countListeners.add(listener);
+  return () => { countListeners.delete(listener); };
+}
+
+export function useSharedReviewTodayCount(): SharedReviewCount {
+  return useSyncExternalStore(subscribeToCount, () => sharedCount, () => undefined);
 }
 
 /** 복습 화면이 새 목록을 받았을 때(POST 성공 · 409 뒤 다시 받기) window 에 내는 사건 — `detail` 은 그 목록의 끝나지 않은 항목 수.

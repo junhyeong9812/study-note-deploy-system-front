@@ -5,7 +5,7 @@
   display: flex; justify-content: space-between; gap: var(--space-4); width: 100%; padding: var(--space-3) var(--space-4);
   border: 0; border-radius: var(--radius-md); background: none; color: var(--fg); font: inherit; font-weight: 600; text-align: left; cursor: pointer;
 }
-.toggle span:last-child { color: var(--accent); font-size: var(--text-sm); white-space: nowrap; }
+.toggle span:last-child { font-size: var(--text-sm); white-space: nowrap; text-decoration: underline 1px var(--edge); text-underline-offset: 4px; }
 .body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); padding: 0 var(--space-4) var(--space-4); }
 .body[hidden] { display: none; }
 .quiet { color: var(--muted); font-size: var(--text-sm); overflow-wrap: anywhere; }
@@ -33,15 +33,15 @@
 .tooLong { font-size: var(--text-sm); font-weight: 600; }
 .examples { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .button {
-  border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg); color: var(--fg);
+  border: 1.5px solid var(--edge); border-radius: var(--radius-sm); background: var(--bg); color: var(--fg);
   padding: var(--space-1) var(--space-3); font: inherit; font-size: var(--text-sm); white-space: nowrap; cursor: pointer;
 }
-.button:hover:not(:disabled) { border-color: var(--accent); }
+.button:hover:not(:disabled) { border-color: var(--fg); }
 .button:disabled { cursor: default; color: var(--muted); }
 .form { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); }
 .form label { flex-shrink: 0; }
 /* 글자 16px — 그보다 작으면 iOS 가 누를 때 화면을 키운다 */
 .input {
-  flex: 1; min-width: 0; padding: var(--space-1) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm);
+  flex: 1; min-width: 0; padding: var(--space-1) var(--space-3); border: 1px solid var(--edge); border-radius: var(--radius-sm);
   background: var(--bg); color: var(--fg); font: inherit; font-size: var(--text-md);
 }

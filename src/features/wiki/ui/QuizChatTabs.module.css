@@ -6,11 +6,11 @@
 /* 탭 — 글 보기의 탭(Tabs.tsx)과 같은 모양 */
 .tabList { display: flex; gap: var(--space-1); padding: 0 var(--space-2); border-bottom: 1px solid var(--line); }
 .tab {
-  padding: var(--space-2) var(--space-4); border: none; border-bottom: 2px solid transparent;
+  padding: var(--space-2) var(--space-4); border: none; border-bottom: 3px solid transparent;
   border-radius: var(--radius-sm) var(--radius-sm) 0 0;
   background: transparent; color: var(--muted); cursor: pointer; font-size: var(--text-sm);
 }
-.tab[aria-selected="true"] { background: var(--accent-bg); color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.tab[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--fg); font-weight: 700; }
 .quizPanel {
   flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-4);
   display: flex; flex-direction: column; gap: var(--space-3);
@@ -19,8 +19,8 @@
 .quizPanel[hidden], .chatPanel[hidden] { display: none; }   /* 고르지 않은 탭 — 위의 display 가 hidden 을 덮지 않게 */
 .quizChoices { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .quizChoice {
-  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  border: 1.5px solid var(--edge); border-radius: var(--radius-sm);
   background: var(--bg); color: var(--fg); cursor: pointer;
   padding: var(--space-1) var(--space-3); font-size: var(--text-sm); line-height: 1.4;
 }
-.quizChoice[aria-pressed="true"] { background: var(--accent-bg); border-color: var(--accent); }
+.quizChoice[aria-pressed="true"] { border: 2px solid var(--fg); font-weight: 700; }

@@ -13,7 +13,7 @@
   - h1 = 경로 이름 · "N 가운데 M" · progressbar("<이름> 진행").
   - `ol` 의 줄(`li`)마다 주제 이름의 링크(→ `/wiki/<topic>` — **상태와 무관하게 늘 링크**) · 상태 글자: 끝냄 · "진행 중 (<questions_total> 가운데 <questions_correct> 맞음)" · 시작 전 · 퀴즈 없음.
   - `next_topic` 의 줄(`li`)에만 `aria-current="step"`(모두 끝났으면 없음).
-- **홈**(`src/app/page.tsx`): 링크 "이어서 공부: <주제 이름>" · "학습 경로 전체 보기"(→ `/learn`)가 README 보다 앞. 경로를 가져오지 못하면(503 · 닿지 못함) 둘 다 없고 README · 사이드바는 그대로.
+- **홈**(`src/app/page.tsx`): 링크 "이어서 공부: <주제 이름>" · "학습 경로 전체 보기"(→ `/learn`)가 README 보다 앞. 경로를 가져오지 못하면(503 · 닿지 못함) 둘 다 없고 README · 사이드바는 그대로. 상태마다의 홈(복습 없음 · 모두 끝냄 · 처음 온 사람 · 일부만 받음)과 지도는 `src/app/homeToday.test.tsx`.
 - **머리띠**(`src/shared/ui/Header.tsx`): `/learn` 으로 가는 "로드맵 보기" 링크 하나(둘째 줄).
 - **cs 주제 화면**(`/wiki/<cs 주제>`): 경로에 속한 주제면 제목(h1) 뒤에 `nav`(이름 "학습 경로") — "<경로 이름> 경로의 N 번째 (전체 M)"(N = 그 경로의 `topics` 에서의 차례 · M = 그 수) · 링크 "다음 주제: <이름>"(차례의 바로 다음 — 진행과 무관 · 마지막이면 없음) · 링크 "경로 보기"(→ `/learn/<경로 id>`). 옛 컬렉션 · playground · 경로의 목록에 없는 주제 · 경로 조회 실패(503 · 닿지 못함)면 nav 가 없고 정리 · 퀴즈는 그대로.
 
@@ -23,7 +23,7 @@
 | `src/app/api/learning/learningRoutes.test.ts` | 중계 둘의 경로 · 머리글 · 봉투 · no-store · 503 · GET 하나 | 빨강(route 없음) |
 | `src/app/learn/learnPage.test.tsx` | `/learn` 의 호출(쿠키 · 추적의 ID) · 묶음 · 카드 · 이어서 공부 · 안내 | 빨강(쪽 없음 — 파일 전체) |
 | `src/app/learn/[...path]/learnPathPage.test.tsx` | 경로 쪽의 호출 · 404 · 진행 · 차례 목록 · 잠그지 않음 · `aria-current` | 빨강(쪽 없음 — 파일 전체) |
-| `src/app/homeLearningPath.test.tsx` | 홈의 카드 | 빨강 1 · 초록 2(실패 때 카드 없음 — 지금 동작의 잠금) |
+| `src/app/homeLearningPath.test.tsx` | 홈의 이어서 공부 | 빨강 1 · 초록 2(실패 때 카드 없음 — 지금 동작의 잠금) |
 | `src/shared/ui/HeaderLearningPath.test.tsx` | 머리띠의 링크 | 빨강 |
 | `src/app/wiki/[...slug]/learningPathLine.test.tsx` | cs 주제 화면의 경로 줄 | 빨강 3 · 초록 5(줄이 없는 때 — 지금 동작의 잠금) |
 
@@ -45,7 +45,7 @@
 - **모달**: 진행 단추 → `role="dialog"`(`aria-modal="true"` · 이름 "공부 기록") — "기록" 탭으로. 사용자 표시 → 같은 모달의 "나" 탭으로.
   - `role="tablist"`(이름 "공부 기록의 보기") — 탭 "기록" · "경로" · "나"(`aria-selected`) · 보이는 `tabpanel` 은 고른 탭 하나.
   - 기록 탭: 막대 `role="img"`(이름 "최근 12주의 공부량" · 84개 · 같은 꼴) + 탭의 첫 목록 `ol` — 줄(`li`)마다 "MM-DD (요일)" · "<낸 수>문제 · <맞은 수> 맞음" · 주제 링크(이름 = 주제 이름 → `/wiki/<topic>`)와 "<낸 수> 가운데 <맞은 수> 맞음" · 끝낸 주제가 있으면 "끝냄: <이름>, <이름>". `days` 가 비면 "아직 기록이 없습니다."
-  - 경로 탭: 처음 고를 때 `/api/learning/paths` 를 한 번(그 전에도 · 다시 골라도 부르지 않는다). Part 묶음의 제목 · 경로마다 이름 · "<전체> 가운데 <끝낸 수>" · `role="progressbar"`(`aria-valuenow` · `aria-valuemax`) · "단계 보기"(`aria-expanded`) — 차례는 backend 의 차례. "단계 보기" → `/api/learning/path?id=<경로 id>` → 주제마다 `li`(`aria-label` "<주제 이름>: 끝냄 | 진행 중 | 시작 전 | 퀴즈 없음" · 글자 ● ◐ ○ –). 실패면 그 자리에 "불러오지 못했습니다."
+  - 경로 탭: 처음 고를 때 `/api/learning/paths` 를 한 번(그 전에도 · 다시 골라도 부르지 않는다). Part 묶음의 제목 · 경로마다 이름 · "<전체> 가운데 <끝낸 수>" · `role="progressbar"`(`aria-valuenow` · `aria-valuemax`) · "단계 보기"(`aria-expanded`) — 차례는 backend 의 차례. "단계 보기" → `/api/learning/path?id=<경로 id>` → 주제마다 `li`(`aria-label` "<주제 이름>: 끝냄 | 진행 중 | 시작 전 | 퀴즈 없음" · 안의 번호 칸 `role="img"` 의 이름 "N번 끝냄" 등 · 모양은 `data-state`). 실패면 그 자리에 "불러오지 못했습니다."
   - 나 탭: "세션 <visitor_label>" · "이 브라우저에만 남는 기록입니다. 로그인은 준비 중입니다." · 링크 없음.
   - 모달 아래 링크 "전체 보기"(→ `/learn`).
   - 닫기: 단추 "닫기" · Esc(포커스된 요소에서 낸 keydown — 한글 조합 중 `isComposing` 이면 닫지 않음) · 배경(= **dialog 를 감싼 부모 요소**)을 누름 — 모달 안을 누르면 닫히지 않는다. 닫으면 DOM 에서 사라지고 포커스는 모달을 연 단추로. 열리면 포커스가 모달 안으로. 열린 동안 `document.body.style.overflow` 가 `hidden`, 닫으면 원래 값.

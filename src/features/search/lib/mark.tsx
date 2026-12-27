@@ -6,8 +6,7 @@ export function renderMarked(text: string): ReactNode[] {
     if (index === 0) return [piece];
     const [marked, ...rest] = piece.split("⟦/m⟧");
     return [
-      <mark key={index} style={{ background: "var(--accent-bg)", color: "var(--accent)",
-                                 padding: 0, fontWeight: 700 }}>{marked}</mark>,
+      <mark key={index} style={{ background: "var(--now-band)", color: "inherit", fontWeight: 700 }}>{marked}</mark>,
       rest.join("⟦/m⟧"),
     ];
   });

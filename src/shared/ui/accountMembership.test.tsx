@@ -152,7 +152,7 @@ describe("탈퇴", () => {
     expect(confirmation).toHaveTextContent("되돌릴 수 없습니다.");
     expect(confirmation).toHaveTextContent("가입 신청을 받지 않는 때에는 다시 쓸 수 없습니다.");
     expect(confirmation).toHaveTextContent("올라간 파일은 그 저장소에 그대로 남습니다.");
-    expect(within(confirmation).getByRole("link", { name: "GitHub 설정" })).toHaveAttribute("href", "https://github.com/settings/installations");
+    expect(within(confirmation).getByRole("link", { name: "GitHub 설정 (새 탭)" })).toHaveAttribute("href", "https://github.com/settings/installations");
     expect(within(panel).getByRole("link", { name: "저장하는 정보와 지우는 법" })).toHaveAttribute("href", "/account/data-notice");
     await user.click(within(confirmation).getByRole("button", { name: "그만두기" }));
     expect(screen.queryByRole("group", { name: CONFIRMATION })).toBeNull();

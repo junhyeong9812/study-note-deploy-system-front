@@ -1,19 +1,19 @@
 import Link from "next/link";
 import Header from "@/shared/ui/Header";
 import narrowPage from "@/shared/ui/narrowPage.module.css";
+import pageTitle from "@/shared/ui/pageTitle.module.css";
 import type { SearchData } from "@/shared/api/backend";
 import { KIND_LABEL } from "@/features/wiki/lib/tree";
+import PathText from "@/features/wiki/ui/PathText";
+import styles from "./SearchResults.module.css";
 
-function Badge({ on, labelOn, labelOff }: { on: boolean; labelOn: string; labelOff: string }) {
-  return (
-    <span style={{
-      fontSize: "0.75rem", padding: "0.15rem 0.5rem", borderRadius: 99,
-      background: on ? "var(--accent-bg)" : "var(--code-bg)",
-      color: on ? "var(--accent)" : "var(--muted)", marginRight: "0.5rem",
-    }}>
-      {on ? labelOn : labelOff}
-    </span>
-  );
+/** 결과의 수와 이번 검색이 쓴 것 */
+function searchNote(data: SearchData): string {
+  return [
+    `${data.results.length}건`,
+    data.rewrite_used ? "질의 확장 사용" : "질의 확장 생략(폴백)",
+    data.dense_used ? "의미 검색 사용" : "의미 검색 생략(폴백)",
+  ].join(" · ");
 }
 
 export default function SearchResultsView({ query, data, failed }: {
@@ -23,36 +23,23 @@ export default function SearchResultsView({ query, data, failed }: {
     <div>
       <Header />
       <main className={narrowPage.page}>
-        <h1 style={{ marginBottom: "1.5rem", fontSize: "1.3rem" }}>
-          {query ? <>검색: <em>{query}</em></> : "검색"}
-        </h1>
-        {!query && <p style={{ color: "var(--muted)" }}>검색어를 입력하세요.</p>}
-        {failed && <p style={{ color: "var(--muted)" }}>검색 서버에 연결할 수 없습니다. 잠시 후 다시 시도해주세요.</p>}
+        <div className={pageTitle.head}>
+          <h1 className={pageTitle.title}>{query ? `검색: ${query}` : "검색"}</h1>
+          {data && <p className={pageTitle.note}>{searchNote(data)}</p>}
+        </div>
+        {!query && <p className={styles.quiet}>검색어를 입력하세요.</p>}
+        {failed && <p className={styles.quiet}>검색 서버에 연결할 수 없습니다. 잠시 후 다시 시도해주세요.</p>}
         {data && (
-          <div>
-            <p style={{ marginBottom: "1.25rem", color: "var(--muted)", fontSize: "0.85rem" }}>
-              <Badge on={data.rewrite_used} labelOn="질의 확장 사용" labelOff="질의 확장 생략(폴백)" />
-              <Badge on={data.dense_used} labelOn="의미 검색 사용" labelOff="의미 검색 생략(폴백)" />
-              {data.results.length}건
-            </p>
-            <ul style={{ listStyle: "none", display: "grid", gap: "1rem" }}>
-              {data.results.map((result) => (
-                <li key={`${result.path}#${result.chunk_no}`}
-                    style={{ border: "1px solid var(--line)", borderRadius: 10, padding: "1rem 1.25rem" }}>
-                  <Link href={`/wiki/${result.path.split("/").slice(0, -1).join("/")}`}
-                        style={{ fontWeight: 600, padding: "4px 0" }}>
-                    {result.heading || result.path}
-                  </Link>
-                  <span style={{ marginLeft: "0.6rem", fontSize: "0.75rem", color: "var(--muted)" }}>
-                    {KIND_LABEL[result.doc_kind] ?? result.doc_kind} · {result.path}
-                  </span>
-                  <p style={{ marginTop: "0.4rem", fontSize: "0.9rem", color: "var(--muted)" }}>
-                    {result.snippet}…
-                  </p>
-                </li>
-              ))}
-            </ul>
-          </div>
+          <ol className={styles.results}>
+            {data.results.map((result) => (
+              <li key={`${result.path}#${result.chunk_no}`} className={styles.result}>
+                {/* 결과가 한꺼번에 화면에 든다 — 미리 받으면 요청이 몰려 앞단의 제한에 걸린다 */}
+                <Link href={`/wiki/${result.path.split("/").slice(0, -1).join("/")}`} prefetch={false}>{result.heading || result.path}</Link>
+                <p className={styles.place}>{KIND_LABEL[result.doc_kind] ?? result.doc_kind} · <PathText path={result.path} /></p>
+                <p className={styles.snippet}>{result.snippet}…</p>
+              </li>
+            ))}
+          </ol>
         )}
       </main>
     </div>

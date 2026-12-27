@@ -2,7 +2,6 @@
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
-import "highlight.js/styles/github-dark.css";
 import { resolveHref } from "@/features/wiki/lib/links";
 
 /** 클라이언트 Markdown — 내부 문서 링크(/wiki/…)는 onOpenDoc로 인터셉트(pane 열기),

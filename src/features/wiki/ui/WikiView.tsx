@@ -14,8 +14,8 @@ function FolderView({ node }: { node: TreeNode }) {
       <ul style={{ listStyle: "none", display: "grid", gap: "0.5rem" }}>
         {node.children.map((child) => (
           <li key={child.path}
-              style={{ border: "1px solid var(--line)", borderRadius: 8 }}>
-            <Link href={`/wiki/${child.path}`} style={{ display: "block", padding: "0.7rem 1rem", fontWeight: 600 }}>
+              style={{ border: "1px solid var(--line)", borderRadius: "var(--radius-md)" }}>
+            <Link href={`/wiki/${child.path}`} style={{ display: "block", padding: "0.7rem 1rem", fontWeight: 600, textDecoration: "none" }}>
               {child.is_subject ? "📄 " : "📁 "}{child.name}
             </Link>
           </li>
@@ -53,8 +53,8 @@ export function SubjectView({ node, docsByKind, extras }: {
           <ul style={{ listStyle: "none", display: "grid", gap: "0.5rem", marginTop: "1rem" }}>
             {contentDocs.map((doc) => (
               <li key={doc.path}
-                  style={{ border: "1px solid var(--line)", borderRadius: 8 }}>
-                <Link href={`/wiki/${doc.path.replace(/\.md$/, "")}`} style={{ display: "block", padding: "0.6rem 1rem" }}>
+                  style={{ border: "1px solid var(--line)", borderRadius: "var(--radius-md)" }}>
+                <Link href={`/wiki/${doc.path.replace(/\.md$/, "")}`} style={{ display: "block", padding: "0.6rem 1rem", textDecoration: "none" }}>
                   {doc.path.split("/").pop()?.replace(/\.md$/, "")}
                 </Link>
               </li>

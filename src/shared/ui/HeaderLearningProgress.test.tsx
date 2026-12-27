@@ -371,7 +371,7 @@ describe("공부 기록의 모달 — 경로 탭", () => {
     expect(bars[3]).toHaveAttribute("aria-valuemax", "5");
   });
 
-  it("'단계 보기'를 누르면 /api/learning/path?id=<경로 id> 를 불러 주제마다 점 하나(● ◐ ○ –)를 차례대로", async () => {
+  it("'단계 보기'를 누르면 /api/learning/path?id=<경로 id> 를 불러 주제마다 번호 칸 하나를 차례대로", async () => {
     const { user, dialog } = await openModal();
     await user.click(within(dialog).getByRole("tab", { name: "경로" }));
     const panel = within(dialog).getByRole("tabpanel");
@@ -379,14 +379,19 @@ describe("공부 기록의 모달 — 경로 탭", () => {
     expect(callsTo(calls, "/api/learning/path")).toHaveLength(0);
     await user.click(networkButton);
     expect(networkButton).toHaveAttribute("aria-expanded", "true");
-    const dots = await within(panel).findAllByRole("listitem", { name: /: (끝냄|진행 중|시작 전|퀴즈 없음)$/ });
+    const topics = await within(panel).findAllByRole("listitem", { name: /: (끝냄|진행 중|시작 전|퀴즈 없음)$/ });
     const pathCalls = callsTo(calls, "/api/learning/path");
     expect(pathCalls).toHaveLength(1);
     expect(pathCalls[0].url.searchParams.get("id")).toBe("cs/network");
-    expect(dots.map((dot) => dot.getAttribute("aria-label"))).toEqual([
+    expect(topics.map((topic) => topic.getAttribute("aria-label"))).toEqual([
       "01-osi: 끝냄", "02-ip: 끝냄", "03-tcp: 진행 중", "04-udp: 시작 전", "05-dns: 퀴즈 없음",
     ]);
-    expect(dots.map((dot) => dot.textContent?.trim())).toEqual(["●", "●", "◐", "○", "–"]);
+    expect(topics.map((topic) => within(topic).getByRole("img").getAttribute("aria-label"))).toEqual([
+      "1번 끝냄", "2번 끝냄", "3번 진행 중", "4번 시작 전", "5번 퀴즈 없음",
+    ]);
+    expect(topics.map((topic) => within(topic).getByRole("img").dataset.state)).toEqual(["done", "done", "part", "left", "noQuiz"]);
+    // 칸 아래의 범례 — 이 경로에 있는 상태의 낱말
+    for (const word of ["끝냄", "진행 중", "시작 전", "퀴즈 없음"]) expect(within(panel).getByText(word)).toBeVisible();
   });
 
   it("경로 하나의 조회가 실패하면 그 자리에 '불러오지 못했습니다.'", async () => {

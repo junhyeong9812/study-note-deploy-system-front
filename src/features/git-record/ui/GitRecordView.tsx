@@ -9,7 +9,9 @@ import {
 import { OTHER_SAVE_FINISHED_TEXT, RELINK_REASONS, STALE_SCREEN_REFUSALS, koreanTime, refusalText, saveFailureText, saveRefusalText } from "@/features/git-record/lib/gitRecordTexts";
 import { useLatestAccount } from "@/shared/lib/account";
 import { QUIZ_RECORDS_DELETED_EVENT } from "@/shared/ui/SiteFooter";
+import button from "@/shared/ui/button.module.css";
 import narrowPage from "@/shared/ui/narrowPage.module.css";
+import pageTitle from "@/shared/ui/pageTitle.module.css";
 import styles from "./GitRecordView.module.css";
 
 /** 저장 중일 때 상태를 다시 묻는 사이 */
@@ -27,8 +29,8 @@ const INSTALLATIONS_URL = "https://github.com/settings/installations";
 /** `recheck` — 되었는지 모르는 때라 "다시 확인" 단추를 함께 보인다 */
 type Message = { role: "status" | "alert"; text: string; recheck?: boolean } | null;
 
-function GitHubLink({ href, children }: { href: string; children: string }) {
-  return <a href={href} target="_blank" rel="noopener noreferrer">{children}<span className={styles.newTab}> (새 탭)</span></a>;
+function GitHubLink({ href, className, children }: { href: string; className?: string; children: string }) {
+  return <a href={href} className={className} target="_blank" rel="noopener noreferrer">{children}<span className={styles.newTab}> (새 탭)</span></a>;
 }
 
 /** 저장이 끝난 것을 알리는 글 — 실패의 까닭은 화면이 따로 보인다. 성공 시각이 그대로면 저장했다고 말하지 않고, 다른 연결이 되었으면 견줄 수 없어 아무 말도 하지 않는다 */
@@ -244,14 +246,14 @@ export default function GitRecordView() {
   );
 
   return (
-    <main className={`${narrowPage.page} ${styles.page}`}>
-      <h1>GitHub 저장소에 기록 저장</h1>
+    <main className={narrowPage.page}>
+      <div className={pageTitle.head}><h1 className={pageTitle.title}>GitHub 저장소에 기록 저장</h1></div>
       <section ref={panelRef} tabIndex={-1} aria-labelledby={headingId} className={styles.panel}>
         <h2 id={headingId}>{panelHeading(status)}</h2>
         <p role="status" className={styles.status}>{statusText}</p>
         {alertText !== "" && !busy && <p role="alert" className={styles.alert}>{alertText}</p>}
         {!busy && (status === null || savingUnknown || message?.recheck === true) && (
-          <p><button type="button" className={styles.button} onClick={recheck}>다시 확인</button></p>
+          <p><button type="button" className={button.secondary} onClick={recheck}>다시 확인</button></p>
         )}
         {status?.kind === "off" && <p>GitHub 저장소에 저장하는 기능은 아직 준비 중입니다.</p>}
         {status?.kind === "login_required" && <LoginPanel />}
@@ -274,7 +276,7 @@ export default function GitRecordView() {
           </>
         )}
       </section>
-      <p><Link href="/account/data-notice">저장하는 정보와 지우는 법</Link></p>
+      <p className={styles.notice}><Link href="/account/data-notice">저장하는 정보와 지우는 법</Link></p>
     </main>
   );
 }
@@ -294,7 +296,7 @@ function LoginPanel() {
   return (
     <>
       <p>로그인한 뒤에 저장소를 연결할 수 있습니다.</p>
-      <p><LoginLink applicationsOpen={applicationsOpen}>{applicationsOpen ? "GitHub 로 로그인 · 가입 신청" : "GitHub 로 로그인"}</LoginLink></p>
+      <p><LoginLink className={button.primary} applicationsOpen={applicationsOpen}>{applicationsOpen ? "GitHub 로 로그인 · 가입 신청" : "GitHub 로 로그인"}</LoginLink></p>
     </>
   );
 }
@@ -314,10 +316,10 @@ function ConnectSteps({ installUrl, repository, relinking, busy, onCheck, onConn
     return (
       <div role="group" aria-label="연결할 저장소 확인" aria-describedby={repository.private ? nameId : `${nameId} ${warningId}`} ref={confirmationRef} tabIndex={-1} className={styles.confirmation}>
         <p>이 저장소를 연결할까요?</p>
-        <p id={nameId}><strong className={styles.repositoryName}>{repository.name}</strong> ({repository.private ? "비공개" : "공개"})</p>
+        <p id={nameId} className={styles.candidate}><strong className={styles.repositoryName}>{repository.name}</strong> ({repository.private ? "비공개" : "공개"})</p>
         {!repository.private && (
           <>
-            <p id={warningId} className={styles.alert}>
+            <p id={warningId} className={styles.publicWarning}>
               <strong>공개 저장소입니다. 쓴 답이 누구에게나 보입니다.</strong> 비공개로 저장하려면 GitHub 에서 저장소를 비공개로 바꾼 뒤 다시 확인해 주세요.
             </p>
             <label className={styles.publicConfirmation}>
@@ -328,10 +330,10 @@ function ConnectSteps({ installUrl, repository, relinking, busy, onCheck, onConn
         )}
         {repository.fork && <p>포크한 저장소라 저장한 커밋이 GitHub 의 기여 그래프에 나타나지 않습니다.</p>}
         <p className={styles.actions}>
-          <button type="button" className={styles.button} disabled={busy || (!repository.private && !publicConfirmed)}
+          <button type="button" className={button.primary} disabled={busy || (!repository.private && !publicConfirmed)}
                   aria-describedby={repository.private ? undefined : warningId}
                   onClick={() => onConnect(!repository.private && publicConfirmed)}>연결</button>
-          <button type="button" className={styles.button} disabled={busy} onClick={onCancel}>그만두기</button>
+          <button type="button" className={button.secondary} disabled={busy} onClick={onCancel}>그만두기</button>
         </p>
       </div>
     );
@@ -339,20 +341,20 @@ function ConnectSteps({ installUrl, repository, relinking, busy, onCheck, onConn
   return (
     <ol className={styles.steps}>
       {!relinking && (
-        <li>
+        <li><div>
           <strong>비공개 저장소를 하나 만듭니다.</strong> 공개 저장소에 저장하면 쓴 답을 누구나 볼 수 있습니다. 이미 있는 저장소를 써도 됩니다.
-          <br /><GitHubLink href={NEW_REPOSITORY_URL}>GitHub 에서 새 저장소 만들기</GitHubLink>
-        </li>
+          <br /><GitHubLink href={NEW_REPOSITORY_URL} className={button.secondary}>GitHub 에서 새 저장소 만들기</GitHubLink>
+        </div></li>
       )}
-      <li>
+      <li><div>
         <strong>{relinking ? "GitHub 에서 저장소가 하나만 골라져 있는지 봅니다." : "GitHub 에서 그 저장소 하나만 고릅니다."}</strong> &quot;Only select repositories&quot;를 고르고 저장소를 하나만 넣어 주세요.
         <br />
-        {installUrl !== null ? <GitHubLink href={installUrl}>GitHub 에서 저장소 고르기</GitHubLink> : "저장소를 고르는 주소를 받지 못했습니다. 잠시 뒤 쪽을 새로 열어 주세요."}
-      </li>
-      <li>
+        {installUrl !== null ? <GitHubLink href={installUrl} className={button.secondary}>GitHub 에서 저장소 고르기</GitHubLink> : "저장소를 고르는 주소를 받지 못했습니다. 잠시 뒤 쪽을 새로 열어 주세요."}
+      </div></li>
+      <li><div>
         <strong>돌아와서 연결을 확인합니다.</strong> 고른 저장소를 보여 드리고, 연결할지 한 번 더 묻습니다.
-        <br /><button type="button" className={styles.button} disabled={busy} onClick={onCheck}>연결 확인</button>
-      </li>
+        <br /><button type="button" className={button.primary} disabled={busy} onClick={onCheck}>연결 확인</button>
+      </div></li>
     </ol>
   );
 }
@@ -384,12 +386,12 @@ function LinkedPanel({ link, savingUnknown, busy, onSave, onUnlink }: {
   const becamePublic = link.reason === "became_public";
   return (
     <>
-      {link.reason !== null && !link.saving && <p role="alert" className={styles.alert}>{saveFailureText(link.reason)}</p>}
+      {link.reason !== null && !link.saving && <p role="alert" className={becamePublic ? styles.publicWarning : styles.alert}>{saveFailureText(link.reason)}</p>}
       <dl className={styles.facts}>
         <div><dt>저장소</dt><dd className={styles.repositoryName}>{link.repositoryName}</dd></div>
         <div>
           <dt>공개 여부</dt>
-          <dd>{becamePublic ? "공개로 바뀜" : link.private ? "비공개" : "공개(쓴 답이 누구에게나 보입니다)"} · 마지막으로 확인한 때 기준</dd>
+          <dd className={becamePublic || !link.private ? styles.public : undefined}>{becamePublic ? "공개로 바뀜" : link.private ? "비공개" : "공개(쓴 답이 누구에게나 보입니다)"} · 마지막으로 확인한 때 기준</dd>
         </div>
         <div><dt>마지막 저장</dt><dd>{link.lastSuccessAt === null ? "아직 없습니다" : `${koreanTime(link.lastSuccessAt)} (한국 시간)`}</dd></div>
         {link.reason !== null && link.lastAttemptAt !== null && !link.saving && (
@@ -397,9 +399,9 @@ function LinkedPanel({ link, savingUnknown, busy, onSave, onUnlink }: {
         )}
       </dl>
       <p className={styles.actions}>
-        <button type="button" className={styles.button} disabled={busy || waiting || (link.saving && !savingUnknown)}
+        <button type="button" className={button.secondary} disabled={busy || waiting || (link.saving && !savingUnknown)}
                 aria-describedby={waiting ? waitingTextId : undefined} onClick={() => onSave(link)}>지금 저장</button>
-        <button type="button" ref={unlinkButtonRef} className={styles.button} disabled={busy} onClick={() => setUnlinkAsked(true)}>연결 끊기</button>
+        <button type="button" ref={unlinkButtonRef} className={button.secondary} disabled={busy} onClick={() => setUnlinkAsked(true)}>연결 끊기</button>
       </p>
       {waiting && !link.saving && link.nextManualSaveAt !== null && (
         <p id={waitingTextId} className={styles.quiet}>
@@ -413,8 +415,8 @@ function LinkedPanel({ link, savingUnknown, busy, onSave, onUnlink }: {
             {link.saving && " 지금 하고 있는 저장은 끝까지 올라갈 수 있습니다."} 사이트의 학습 기록은 지워지지 않습니다.
           </p>
           <p className={styles.actions}>
-            <button type="button" className={styles.button} disabled={busy} onClick={() => { setUnlinkAsked(false); onUnlink(link); }}>연결 끊기 확인</button>
-            <button type="button" className={styles.button} disabled={busy} onClick={() => { setUnlinkAsked(false); unlinkButtonRef.current?.focus(); }}>그만두기</button>
+            <button type="button" className={button.secondary} disabled={busy} onClick={() => { setUnlinkAsked(false); onUnlink(link); }}>연결 끊기 확인</button>
+            <button type="button" className={button.secondary} disabled={busy} onClick={() => { setUnlinkAsked(false); unlinkButtonRef.current?.focus(); }}>그만두기</button>
           </p>
         </div>
       )}

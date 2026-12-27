@@ -1,10 +1,11 @@
-/* 1단계 신규 컴포넌트 — CSS Module + 토큰 (가정①: SSR 적용 실증) */
 .toggle {
-  margin-left: auto; white-space: nowrap; cursor: pointer;
-  border: 1px solid var(--line); border-radius: var(--radius-pill);
-  padding: var(--space-1) var(--space-3);
-  background: var(--bg); color: var(--fg); font-size: var(--text-sm);
+  display: inline-flex; align-items: center; justify-content: center; flex: none; gap: 6px; min-height: 32px; margin-left: auto; white-space: nowrap; cursor: pointer;
+  border: none; border-radius: var(--radius-sm); background: none; color: var(--fg); font-size: var(--text-sm);
 }
+.toggle:hover .label { text-decoration: underline; }
 
 /* 모바일: 아이콘만 (이름은 aria-label이 전달) */
-@media (max-width: 719px) { .label { display: none; } }
+@media (max-width: 719px) {
+  .label { display: none; }
+  .toggle { width: 28px; min-height: 44px; }
+}

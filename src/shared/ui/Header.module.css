@@ -1,7 +1,7 @@
 /* 헤더 — 두 줄을 합친 높이 고정(--header-h): 좁은 화면 드로어와 붙는 칸이 이 높이 아래에서 시작하므로 정렬 기준.
    3단계(모바일 햄버거)에 필요한 최소 이전 — 헤더 컨테이너만. (design.md §8, log 기록) */
 .header {
-  display: grid; grid-template: minmax(0, 1fr) 40px / minmax(0, 1fr);   /* 기록 · 로그인 상태를 기다리는 동안에도 둘째 줄의 높이는 같다 */
+  display: grid; grid-template: 52px 44px / minmax(0, 1fr);   /* 기록 · 로그인 상태를 기다리는 동안에도 둘째 줄의 높이는 같다 */
   height: var(--header-h);
   position: sticky; top: 0; z-index: var(--z-header);
   background: var(--bg);
@@ -11,10 +11,19 @@
   padding: 0 var(--space-6);
   border-bottom: 1px solid var(--line);
 }
-.brand { font-weight: 700; color: var(--fg); white-space: nowrap; }
+.learningRow { background: var(--band); }
+.siteRow a, .learningRow a { display: inline-flex; align-items: center; min-height: 32px; text-decoration: none; }   /* 띠에 늘어선 길 — 밑줄은 글 속의 링크에만 */
+.siteRow a:hover, .learningRow a:hover { text-decoration: underline; }
+/* 검색 칸은 입력이 아니라 입력과 단추를 감싼 상자가 테두리를 갖는다 — 초점도 그 상자에 */
+.header form > div:has(input:focus-visible) { outline: 3px solid var(--now-ring); outline-offset: 2px; }
+.siteRow > button + .brand { margin-left: -12px; }   /* 트리 단추가 있는 화면에서만 단추에 다가선다 */
+.brand { font-size: 17px; font-weight: 700; color: var(--fg); white-space: nowrap; }
 .navLink { color: var(--fg); font-size: var(--text-sm); white-space: nowrap; }
+/* 오늘 복습할 것이 있음 — 주황 칸과 굵은 글자 */
+.learningRow a[data-due] { gap: var(--space-2); font-weight: 700; }
+.learningRow a[data-due]::before { content: ""; width: 10px; height: 10px; border-radius: 2px; background: var(--now); outline: 1.5px solid var(--now-ring); }
 /* 둘째 줄의 오른쪽 끝 — 자리가 모자라면 GitHub 이름이 줄어든다 */
-.account { display: flex; align-items: center; gap: var(--space-3); min-width: 0; margin-left: auto; }
+.account { display: flex; align-items: center; gap: var(--space-4); min-width: 0; margin-left: auto; }
 /* 검색 칸의 입력이 제 기본 폭(약 215px)을 고집하지 않고 남은 자리만큼 줄게 — 어느 폭에서도 머리의 다른 것 위로 겹치거나 화면 밖으로 넘치지 않는다 */
 .header input { min-width: 0; }
 /* 공부 기록의 모달은 머리띠 안에서 화면에 고정된다 — 열린 동안 머리띠의 쌓임을 드로어(좁은 화면의 트리) 위로 올린다 */
@@ -29,13 +38,23 @@
 }
 
 @media (max-width: 719px) {
-  .siteRow { gap: var(--space-2); padding: 0 var(--space-3); }
-  .learningRow { gap: var(--space-3); padding: 0 var(--space-3); }
-  /* 좁은 화면의 머리는 자리가 없다 — 밖으로 나가는 링크는 넓은 화면에서만 */
-  .referenceLink { display: none; }
+  .siteRow { gap: var(--space-2); }
+  .learningRow { gap: var(--space-3); }
+  .siteRow a, .learningRow a { min-height: 43px; }
+  .learningRow a[data-due] { gap: 6px; }
+  .siteRow > button + .brand { margin-left: 0; }
+  .brand { font-size: var(--text-md); }
+  .account { gap: var(--space-2); }
+  /* 좁은 화면의 머리는 자리가 없다 — 밖으로 나가는 링크는 메뉴(트리 드로어)의 끝에 있다(LayoutShell) */
+  .siteRow .referenceLink { display: none; }
 }
 
 @media (max-width: 359px) {
   .siteRow { gap: var(--space-1); }   /* 트리 · 챗 단추까지 서면 검색 단추가 옆의 링크를 덮는다 — 틈을 줄여 자리를 만든다 */
   .learningRow { gap: var(--space-2); }
+}
+
+/* 강제 색 모드 — 복습의 칸 */
+@media (forced-colors: active) {
+  .learningRow a[data-due]::before { forced-color-adjust: none; background: Highlight; outline-color: CanvasText; }
 }

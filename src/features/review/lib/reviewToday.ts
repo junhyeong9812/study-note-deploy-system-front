@@ -8,6 +8,11 @@ export type ReviewMode = "elements" | "self";
 /** ANSWER = 아직 답하지 않음 · CONFIRM = 요소 확정 대기(elements) · GRADE = 스스로 채점 대기(self) · DONE = 오늘 끝냄 */
 export type ReviewItemState = "ANSWER" | "CONFIRM" | "GRADE" | "DONE";
 
+/** 단계의 이름(고침 4 의 1) — 응답의 `stage`. 차례와 날 수는 backend `ReviewSchedule` 의 단계(맞힐 때마다 다음 것 · 아니면 처음) */
+export const STAGE_WORDS: Record<string, string> = {
+  ONE_DAY: "1일", THREE_DAYS: "3일", SEVEN_DAYS: "7일", TWENTY_ONE_DAYS: "21일", SIXTY_DAYS: "60일", ONE_HUNDRED_EIGHTY_DAYS: "180일",
+};
+
 /** 오늘의 복습 항목 하나 — 상태마다 칸이 더해진다(고침 1 의 2):
  *  attempt_id(CONFIRM · GRADE · DONE) · elements(CONFIRM 이후) · suggestion(CONFIRM) · answer_text(GRADE 이후 — elements 모드는 DONE 에서만) ·
  *  variant_answer(DONE 에서만) · grade(DONE) */

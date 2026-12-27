@@ -1,7 +1,7 @@
 import Link from "next/link";
 import Header from "@/shared/ui/Header";
 import {
-  startingLink, type LearningGroup, type LearningPathSummary, type LearningPathsData, type LearningProgress,
+  SECTION_TITLES, startingLink, type LearningGroup, type LearningPathSummary, type LearningPathsData, type LearningProgress,
 } from "@/features/learning/lib/learningPaths";
 import RoadmapAgentPanel, { type RoadmapProgressSummary } from "./RoadmapAgentPanel";
 import styles from "./LearningPath.module.css";
@@ -43,9 +43,6 @@ function PathCard({ path, headingLevel }: { path: LearningPathSummary; headingLe
     </li>
   );
 }
-
-/** 갈래의 제목 — 모르는 갈래는 그 이름 그대로 */
-const SECTION_TITLES: Record<string, string> = { cs: "CS 커리큘럼", history: "변천사", playground: "Playground", languages: "언어" };
 
 /** 묶음의 몸 — 도구 트랙의 문구(cs 갈래의 병행 묶음 — Part 0 — 에만)와 경로 카드 */
 function GroupBody({ group, section, cardHeadingLevel }: { group: LearningGroup; section: string; cardHeadingLevel: 3 | 4 }) {

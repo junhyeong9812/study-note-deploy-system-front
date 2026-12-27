@@ -8,7 +8,7 @@ body:has(.page) { --page-width: 1400px; }   /* 푸터가 본문과 같은 자리
 .head { margin-bottom: var(--space-4); }
 .title { font-size: var(--text-xl); margin-bottom: var(--space-1); }
 .back { font-size: var(--text-sm); }
-.status { min-height: 1.5em; margin-top: var(--space-2); color: var(--accent); font-size: var(--text-sm); }
+.status { min-height: 1.5em; margin-top: var(--space-2); font-size: var(--text-sm); }
 .status:empty { min-height: 0; margin-top: 0; }   /* 알림 글이 없을 때는 자리를 차지하지 않는다 — 읽어 주기(role=status)는 그대로 */
 .notice { color: var(--muted); margin-bottom: var(--space-2); }
 
@@ -48,10 +48,10 @@ body:has(.page) { --page-width: 1400px; }   /* 푸터가 본문과 같은 자리
 .number { font-weight: 700; color: var(--muted); }
 .askButton {
   float: right; margin: 0.2em 0 var(--space-2) var(--space-3);
-  border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg); color: var(--muted); cursor: pointer;
+  border: 1.5px solid var(--edge); border-radius: var(--radius-sm); background: var(--bg); color: var(--muted); cursor: pointer;
   min-height: 24px; padding: 0 var(--space-2); font-size: var(--text-xs); line-height: 1.6; white-space: nowrap;
 }
-.section:hover .askButton, .section:focus-within .askButton { color: var(--accent); border-color: var(--accent); }
+.section:hover .askButton, .section:focus-within .askButton { color: var(--fg); border-color: var(--fg); }
 
 .step {
   clear: both; margin-top: var(--space-3); padding: var(--space-3) var(--space-4);
@@ -71,19 +71,19 @@ body:has(.page) { --page-width: 1400px; }   /* 푸터가 본문과 같은 자리
 .hints summary { cursor: pointer; min-height: 24px; }
 .label { display: block; font-size: var(--text-sm); font-weight: 600; margin-bottom: var(--space-1); }
 .textarea, .input {
-  width: 100%; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-sm);
+  width: 100%; padding: var(--space-2); border: 1px solid var(--edge); border-radius: var(--radius-sm);
   background: var(--bg); color: var(--fg); font: inherit;
 }
 .hint { font-size: var(--text-xs); color: var(--muted); margin: var(--space-1) 0 var(--space-2); }
-.prediction { margin: 0 0 var(--space-3); padding-left: var(--space-3); border-left: 3px solid var(--accent); white-space: pre-wrap; }
+.prediction { margin: 0 0 var(--space-3); padding-left: var(--space-3); border-left: 2px solid var(--edge); white-space: pre-wrap; }
 .verdicts { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-3); }
 .verdict, .submit {
-  min-height: 32px; padding: 0 var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm);
+  min-height: 32px; padding: 0 var(--space-3); border: 1.5px solid var(--edge); border-radius: var(--radius-sm);
   background: var(--bg); color: var(--fg); cursor: pointer;
 }
-.verdict[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-bg); font-weight: 700; }
-.submit { margin-top: var(--space-2); border-color: var(--accent); color: var(--accent); font-weight: 700; }
-.submit:disabled { cursor: default; opacity: 0.6; }
+.verdict[aria-pressed="true"] { border: 2px solid var(--fg); font-weight: 700; }
+.submit { margin-top: var(--space-2); border-color: var(--now); background: var(--now); color: var(--on-now); font-weight: 700; }
+.submit:disabled { cursor: default; border-color: var(--line); background: var(--band); color: var(--muted); }
 .record { font-size: var(--text-sm); }
 /* 주의: 목차의 ul 에 display 를 지정하지 않는다 — hidden 속성(UA display:none)이 접힘을 담당한다 */
 .contentsToggle {
@@ -103,4 +103,4 @@ body:has(.page) { --page-width: 1400px; }   /* 푸터가 본문과 같은 자리
 .quote { font-size: var(--text-xs); color: var(--muted); margin-top: var(--space-1); }
 .stages { margin-top: var(--space-2); }
 .stageList { display: flex; flex-wrap: wrap; gap: var(--space-3); list-style: none; padding: 0; margin: 0; font-size: var(--text-sm); color: var(--muted); }
-.stage[aria-current="step"] { color: var(--accent); font-weight: 700; }
+.stage[aria-current="step"] { color: var(--fg); font-weight: 700; border-bottom: 3px solid var(--now); }

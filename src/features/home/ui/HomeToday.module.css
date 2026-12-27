@@ -1,0 +1,44 @@
+/* 홈의 맨 위 — 구역은 상자가 아니라 바탕색과 선으로 나눈다 */
+.today { display: flex; border-bottom: 1px solid var(--line); background: var(--band); }
+.tasks { flex: 1; min-width: 0; padding: var(--space-6) var(--space-8) var(--space-6) 2.5rem; }
+.headline { margin-bottom: var(--space-4); font-size: var(--text-2xl); line-height: 42px; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.clause { display: inline-block; }
+
+/* 오른쪽 — 공부량, 처음 온 사람에게는 공부의 차례 */
+.side { flex: 0 0 380px; padding: var(--space-6) 2.5rem var(--space-4) var(--space-6); border-left: 1px solid var(--line); }
+.sideTitle { font-size: var(--text-md); line-height: 24px; }
+.quiet { color: var(--muted); font-size: var(--text-xs); line-height: 20px; }
+.amount { min-height: 164px; }   /* 기록을 받기 전에도 같은 자리 — 받은 뒤 아래가 밀리지 않게 */
+.plot { position: relative; margin: var(--space-4) 0 6px 22px; }
+.bars { gap: 2px; border-bottom: 1px solid var(--edge); box-sizing: content-box; }
+.today[hidden] { display: none; }
+.bars > [data-date] { position: relative; flex: 1 1 0; min-width: 0; border-radius: 2px 2px 0 0; border-bottom: none; }
+.bars > [data-date]:last-child:not([data-empty]) { background: var(--now); outline: 1.5px solid var(--now-ring); }
+.gridLine { position: absolute; right: 0; left: 0; height: 1px; background: var(--line); }
+.gridLine > span { position: absolute; top: -8px; right: calc(100% + 6px); color: var(--muted); font-size: var(--text-2xs); line-height: 16px; }
+.axis { display: flex; justify-content: space-between; margin-left: 22px; color: var(--muted); font-size: var(--text-2xs); line-height: 16px; }
+
+.steps { margin-top: var(--space-2); list-style: none; }
+.steps li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 0 var(--space-3); padding: 7px 0; font-size: var(--text-sm); line-height: 22px; }
+.steps strong, .steps .quiet { display: block; }
+
+@media (max-width: 1399px) {
+  .side { flex-basis: 340px; }
+}
+@media (max-width: 1199px) {
+  .today { display: block; }
+  .tasks { padding: var(--space-6); }
+  .side { padding: var(--space-4) var(--space-6); border-top: 1px solid var(--line); border-left: none; }
+}
+@media (max-width: 719px) {
+  .tasks { padding: var(--space-4) var(--space-4) 0; }
+  .headline { margin-bottom: var(--space-3); font-size: var(--text-xl); line-height: 35px; }
+  .side { padding: var(--space-4); }
+  .side:has(.amount) { display: none; }   /* 폰은 머리띠의 막대와 공부 기록으로 — 할 일과 지도가 먼저 */
+}
+
+/* 강제 색 모드 — 오늘의 막대와 눈금 */
+@media (forced-colors: active) {
+  .bars > [data-date]:last-child:not([data-empty]) { background: Highlight; outline-color: CanvasText; }
+  .gridLine { height: 0; border-top: 1px solid GrayText; }
+}
