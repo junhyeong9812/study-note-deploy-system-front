@@ -13,7 +13,7 @@
   - h1 = 경로 이름 · "N 가운데 M" · progressbar("<이름> 진행").
   - `ol` 의 줄(`li`)마다 주제 이름의 링크(→ `/wiki/<topic>` — **상태와 무관하게 늘 링크**) · 상태 글자: 끝냄 · "진행 중 (<questions_total> 가운데 <questions_correct> 맞음)" · 시작 전 · 퀴즈 없음.
   - `next_topic` 의 줄(`li`)에만 `aria-current="step"`(모두 끝났으면 없음).
-- **홈**(`src/app/page.tsx`): 링크 "이어서 공부: <주제 이름>" · "학습 경로 전체 보기"(→ `/learn`)가 README 보다 앞. 경로를 가져오지 못하면(503 · 닿지 못함) 둘 다 없고 README · 사이드바는 그대로.
+- **홈**(`src/app/page.tsx`): 링크 "이어서 공부: <주제 이름>" · "학습 경로 전체 보기"(→ `/learn`)가 README 보다 앞. 경로를 가져오지 못하면(503 · 닿지 못함) 둘 다 없고 README · 사이드바는 그대로. 상태마다의 홈(복습 없음 · 모두 끝냄 · 처음 온 사람 · 일부만 받음)과 지도는 `src/app/homeToday.test.tsx`.
 - **머리띠**(`src/shared/ui/Header.tsx`): `/learn` 으로 가는 "로드맵 보기" 링크 하나(둘째 줄).
 - **cs 주제 화면**(`/wiki/<cs 주제>`): 경로에 속한 주제면 제목(h1) 뒤에 `nav`(이름 "학습 경로") — "<경로 이름> 경로의 N 번째 (전체 M)"(N = 그 경로의 `topics` 에서의 차례 · M = 그 수) · 링크 "다음 주제: <이름>"(차례의 바로 다음 — 진행과 무관 · 마지막이면 없음) · 링크 "경로 보기"(→ `/learn/<경로 id>`). 옛 컬렉션 · playground · 경로의 목록에 없는 주제 · 경로 조회 실패(503 · 닿지 못함)면 nav 가 없고 정리 · 퀴즈는 그대로.
 
@@ -23,7 +23,7 @@
 | `src/app/api/learning/learningRoutes.test.ts` | 중계 둘의 경로 · 머리글 · 봉투 · no-store · 503 · GET 하나 | 빨강(route 없음) |
 | `src/app/learn/learnPage.test.tsx` | `/learn` 의 호출(쿠키 · 추적의 ID) · 묶음 · 카드 · 이어서 공부 · 안내 | 빨강(쪽 없음 — 파일 전체) |
 | `src/app/learn/[...path]/learnPathPage.test.tsx` | 경로 쪽의 호출 · 404 · 진행 · 차례 목록 · 잠그지 않음 · `aria-current` | 빨강(쪽 없음 — 파일 전체) |
-| `src/app/homeLearningPath.test.tsx` | 홈의 카드 | 빨강 1 · 초록 2(실패 때 카드 없음 — 지금 동작의 잠금) |
+| `src/app/homeLearningPath.test.tsx` | 홈의 이어서 공부 | 빨강 1 · 초록 2(실패 때 카드 없음 — 지금 동작의 잠금) |
 | `src/shared/ui/HeaderLearningPath.test.tsx` | 머리띠의 링크 | 빨강 |
 | `src/app/wiki/[...slug]/learningPathLine.test.tsx` | cs 주제 화면의 경로 줄 | 빨강 3 · 초록 5(줄이 없는 때 — 지금 동작의 잠금) |
 
