@@ -1,8 +1,12 @@
 "use client";
-/** 작업 화면 — 문제 글 · 파일 트리 · 편집기 · 제출과 결과 · 제출 기록 · 모범 답안(명세 ⑭ §24 "자리"). 계약: `TESTING-practice.md` "작업 화면".
+/** 작업 화면 — 문제 글 | 파일 탭과 편집기 | 결과(채점 · 의견 · 지난 제출 · 모범 답안)와 제출 기록(명세 ⑭ §24 "자리"). 계약: `TESTING-practice.md` "작업 화면".
+ *  배치는 css 가 정한다: 칸은 언제나 같은 자리에 하나씩 있고, 폭 · 결과가 있음(`data-results`) · 좁은 화면에서 보는 것(`data-view`)은 css 의 격자만 바꾼다 —
+ *  편집기를 다시 만들지 않으므로 쓰던 코드 · 커서 · 되돌리기 이력 · 스크롤이 남는다.
  *  방문자는 읽기만 하고, `/api/owner` 가 참일 때만 편집 · 파일 조작 · 임시 저장 · 제출 · 기록 · 모범 답안이 선다(방문자는 그 길을 부르지도 않는다). */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import Chevron from "@/shared/ui/Chevron";
+import buttons from "@/shared/ui/button.module.css";
 import Markdown from "@/features/wiki/ui/Markdown";
 import { browserPracticeApi } from "@/features/practice/lib/browserPracticeApi";
 import { bundleRejectionText, createFile, deletePath, renamePath, writeFile, type BundleChange } from "@/features/practice/lib/fileBundle";
@@ -17,6 +21,7 @@ import {
   type PracticeApiResponse, type PracticeFile, type ProblemData, type SubmissionDetailData, type SubmissionResultData, type SubmissionSummary,
 } from "@/features/practice/lib/practiceContract";
 import CodeEditor from "./CodeEditor";
+import PracticeDock, { resultNoteOf, type PracticeView } from "./PracticeDock";
 import SubmissionReview from "./SubmissionReview";
 import {
   PastSubmission, SideBySide, SolutionView, SubmissionHistory, SubmissionResult, type HistoryLoad, type PastLoad, type SolutionLoad,
@@ -46,6 +51,7 @@ const DRAFT_NOTICE_TEXT: Record<DraftNotice, string> = {
 };
 const SAVE_FAILED_TEXT = "임시 저장에 실패했습니다 — 쓰던 것은 이 화면에 남아 있지만 브라우저에 저장되지 않았습니다.";
 const SUBMITTING_TEXT = "채점 중…(길면 1분 반)";
+const OWNER_ONLY_TEXT = "제출은 이 사이트의 주인만 할 수 있습니다";
 const OWNER_REVOKED_TEXT = "주인으로 확인되지 않아 읽기 전용으로 바꿨습니다.";
 
 /** 새 파일 물음의 예 — 문제의 언어를 따른다. JS · TS 의 예는 러너의 Node 거절 규칙(`*.test.*` · `test.*` · 폴더 `test` 등)에,
@@ -110,27 +116,30 @@ function foldersOf(files: readonly PracticeFile[]): string[] {
     const segments = file.path.split("/");
     for (let depth = 1; depth < segments.length; depth++) folders.add(segments.slice(0, depth).join("/"));
   }
-  return [...folders];
+  return [...folders].sort();
 }
 
-/** 트리의 줄 — 폴더와 파일을 경로 순으로 섞어 들여쓰기로 보인다 */
-function treeEntriesOf(files: readonly PracticeFile[]): { kind: "file" | "folder"; path: string; depth: number; name: string }[] {
-  const entries = [
-    ...foldersOf(files).map((path) => ({ kind: "folder" as const, path })),
-    ...files.map((file) => ({ kind: "file" as const, path: file.path })),
-  ];
-  return entries
-    .sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0))
-    .map((entry) => {
-      const segments = entry.path.split("/");
-      return { ...entry, depth: segments.length - 1, name: segments[segments.length - 1] };
-    });
+/** 파일 탭 — 경로 순(기본 sort 는 `<` 비교와 같은 차례). 보이는 글은 파일 이름만, 같은 이름이 다른 폴더에도 있으면 경로 전체 */
+function fileTabsOf(files: readonly PracticeFile[]): { path: string; name: string }[] {
+  const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+  const names = files.map((file) => nameOf(file.path));
+  return files.map((file) => file.path).sort().map((path) => {
+    const name = nameOf(path);
+    return { path, name: names.filter((other) => other === name).length > 1 ? path : name };
+  });
 }
 
 export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProps) {
   const [load, setLoad] = useState<ProblemLoad>({ kind: "loading" });
   // 묻기 전 · 묻지 못함 = 방문자(닫힌 쪽)
   const [owner, setOwner] = useState(false);
+  /** 주인 여부의 답이 왔다 — 오기 전에는 "주인만 할 수 있습니다"를 말하지 않는다 */
+  const [ownerAnswered, setOwnerAnswered] = useState(false);
+  /** 좁은 화면에서 보는 것 — 사람이 막대를 누르거나 그 칸을 만질 때만 바뀐다(넓은 화면에서도 기억해, 폭이 줄면 만지던 칸이 보인다) */
+  const [view, setView] = useState<PracticeView>("problem");
+  const resultsRef = useRef<HTMLDivElement>(null);
+  /** 결과 칸에서 맨 위에 보일 것 — 사람이 누른 때(제출 · 기록의 줄 · 모범 답안 보기)마다 새 값 */
+  const [revealed, setRevealed] = useState<{ part: "result" | "past" | "solution" } | null>(null);
   const [files, setFiles] = useState<PracticeFile[]>([]);
   const [openFile, setOpenFile] = useState<OpenFile>(null);
   const [selection, setSelection] = useState<Selection>(null);
@@ -217,6 +226,9 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
     let current = true;
     setLoad({ kind: "loading" });
     setOwner(false);
+    setOwnerAnswered(false);
+    setView("problem");
+    setRevealed(null);
     // 제출의 흐름도 문제마다 새로 — 앞 문제의 결과 · 늦게 온 답이 이 문제에 붙지 않게
     const flow = {};
     flowRef.current = flow;
@@ -245,7 +257,11 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
       },
       () => { if (current) setLoad({ kind: "failed" }); },
     );
-    browserPracticeApi.checkOwner().then((isOwner) => { if (current) setOwner(isOwner); });
+    browserPracticeApi.checkOwner().then((isOwner) => {
+      if (!current) return;
+      setOwner(isOwner);
+      setOwnerAnswered(true);
+    });
     return () => {
       current = false;
       if (flowRef.current === flow) flowRef.current = null;
@@ -276,6 +292,14 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
     // loadHistory 는 ref 와 setState 만 쓴다 — 문제 · 주인 여부가 바뀔 때만 다시 부른다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ownerConfirmed, problem]);
+
+  // 누른 것이 결과 칸의 맨 위에 오게 — 늦게 온 답이 옮기지 않게 누른 때 한 번만(자리는 css 가 칸의 높이만큼 미리 잡는다)
+  useEffect(() => {
+    const results = resultsRef.current;
+    if (revealed === null || results === null) return;
+    results.scrollTop = results.querySelector<HTMLElement>(`[data-part="${revealed.part}"]`)?.offsetTop ?? 0;
+  }, [revealed]);
+  const showInResults = (part: "result" | "past" | "solution") => { setView("results"); setRevealed({ part }); };
 
   // ---- 임시 저장: 주인이 바꾼 것만, 늦춰 묶어서 ----
   const pendingSave = useRef<{ timer: ReturnType<typeof setTimeout>; files: PracticeFile[] } | null>(null);
@@ -371,7 +395,9 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
   const submitFiles = () => {
     flushSave();
     const flow = flowRef.current;
-    if (flow !== null) dispatchSubmissionInFlow(flow, { type: "submit_requested", body: { path: readyProblem.path, files } });
+    if (flow === null) return;
+    showInResults("result");
+    dispatchSubmissionInFlow(flow, { type: "submit_requested", body: { path: readyProblem.path, files } });
   };
   const submitting = submission.phase === "submitting";
 
@@ -379,6 +405,7 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
     const flow = flowRef.current;
     if (flow === null) return;
     pastRequestRef.current = submissionId;
+    showInResults("past");
     setPast({ kind: "loading", submissionId });
     const isLatest = () => flowRef.current === flow && pastRequestRef.current === submissionId;
     browserPracticeApi.loadSubmission(submissionId).then(
@@ -404,11 +431,13 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
     const next: OpenFile = keep ? openFile : first === undefined ? null : { kind: "file", path: first };
     setOpenFile(next);
     setSelection(next);
+    setView("code");
   };
 
   const showSolution = () => {
     const flow = flowRef.current;
     if (flow === null) return;
+    showInResults("solution");
     setSolution({ kind: "loading" });
     setSideBySide(false);
     browserPracticeApi.loadSolution(readyProblem.path).then(
@@ -434,57 +463,71 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
 
   const closeSolution = () => { setSolution(null); setSideBySide(false); };
 
+  const hasResults = submission.notice !== null || (isOwner && (submitting || submission.result !== null || past !== null || solution !== null));
+  const shownView: PracticeView = view === "results" && !hasResults ? "code" : view;
+  /** 칸을 만지거나 초점이 들면 그 칸이 "보던 것" — 넓은 화면에서 쓰다가 폭이 줄어도 쓰던 칸이 보인다 */
+  const watch = (target: PracticeView) => ({ onFocusCapture: () => setView(target), onPointerDownCapture: () => setView(target) });
+  const openTab = (kind: "file" | "test", path: string) => { setOpenFile({ kind, path }); setSelection({ kind, path }); };
+  const cannotChange = selection === null || selection.kind === "test";
+
   return (
     <>
-    <div className={styles.workspace}>
-      <WorkspaceHead problemPath={problemPath} title={readyProblem.title} />
+    <div className={styles.workspace} data-view={shownView} data-results={hasResults ? "" : undefined}>
+      <WorkspaceHead problemPath={problemPath} title={readyProblem.title}>
+        {isOwner ? (
+          <div className={styles.headActions}>
+            <button type="button" className={buttons.secondary} onClick={showSolution} disabled={solution?.kind === "loading"}>모범 답안 보기</button>
+            <button type="button" className={`${buttons.primary} ${styles.submit}`} onClick={submitFiles} disabled={submitting}>제출</button>
+          </div>
+        ) : ownerAnswered && !(owner && !ownerRevoked) && <p className={styles.headNote}>{OWNER_ONLY_TEXT}</p>}
+      </WorkspaceHead>
 
-      <section aria-label="문제" className={styles.statement}>
+      <section aria-label="문제" className={styles.statement} {...watch("problem")}>
         <Markdown markdown={statementOf(readyProblem)} docPath={`${readyProblem.path}/problem.md`} />
       </section>
 
-      <div className={styles.tree}>
-        <section aria-label="파일" className={styles.panel}>
-          <h2 className={styles.panelTitle}>파일</h2>
-          {isOwner && (
-            <div className={styles.actions}>
-              <button type="button" className={styles.action} onClick={createNewFile}>새 파일</button>
-              <button type="button" className={styles.action} onClick={renameSelected} disabled={selection === null || selection.kind === "test"}>이름 바꾸기</button>
-              <button type="button" className={styles.action} onClick={deleteSelected} disabled={selection === null || selection.kind === "test"}>지우기</button>
-              <button type="button" className={styles.action} onClick={revertToStarter}>시작 코드로 되돌리기</button>
-            </div>
-          )}
-          <ul className={styles.entries}>
-            {treeEntriesOf(files).map((entry) => (
-              <li key={`${entry.kind}:${entry.path}`}>
-                {entry.kind === "folder" ? (
-                  <button type="button" className={styles.entry} style={{ paddingLeft: `calc(${entry.depth} * var(--space-3) + var(--space-2))` }}
-                          aria-label={`${entry.path}/`} aria-pressed={isSelected("folder", entry.path)}
-                          onClick={() => setSelection({ kind: "folder", path: entry.path })}>
-                    {entry.name}/
-                  </button>
-                ) : (
-                  <button type="button" className={styles.entry} style={{ paddingLeft: `calc(${entry.depth} * var(--space-3) + var(--space-2))` }}
-                          aria-label={entry.path} aria-pressed={isSelected("file", entry.path)}
-                          aria-current={openFile?.kind === "file" && openFile.path === entry.path ? "true" : undefined}
-                          onClick={() => { setOpenFile({ kind: "file", path: entry.path }); setSelection({ kind: "file", path: entry.path }); }}>
-                    {entry.name}
-                  </button>
-                )}
+      <div className={styles.editor} {...watch("code")}>
+        <section aria-label="파일" className={styles.files}>
+          <ul className={styles.tabs}>
+            {fileTabsOf(files).map(({ path, name }) => (
+              <li key={path}>
+                <button type="button" aria-label={path} aria-pressed={isSelected("file", path)}
+                        aria-current={openFile?.kind === "file" && openFile.path === path ? "true" : undefined}
+                        onClick={() => openTab("file", path)}>
+                  {name}
+                </button>
               </li>
             ))}
           </ul>
+          <div className={styles.tools}>
+            {/* 폴더는 이름 바꾸기 · 지우기의 대상으로 고른다 */}
+            {foldersOf(files).map((path) => (
+              <button key={path} type="button" className={styles.folder} aria-pressed={isSelected("folder", path)}
+                      onClick={() => setSelection({ kind: "folder", path })}>
+                {path}/
+              </button>
+            ))}
+            {isOwner && (
+              <>
+                <button type="button" className={styles.tool} onClick={createNewFile}>새 파일</button>
+                <button type="button" className={styles.tool} onClick={renameSelected} disabled={cannotChange}>이름 바꾸기</button>
+                <button type="button" className={styles.tool} onClick={deleteSelected} disabled={cannotChange}>지우기</button>
+                <button type="button" className={styles.tool} onClick={revertToStarter}>시작 코드로 되돌리기</button>
+              </>
+            )}
+            {openFile !== null && !editable && <p className={styles.openPath}>{openFile.path} <span className={styles.quiet}>읽기 전용</span></p>}
+          </div>
         </section>
 
         {tests.length > 0 && (
-          <section aria-label="테스트 파일" className={styles.panel}>
-            <h2 className={styles.panelTitle}>테스트 파일 <span className={styles.quiet}>(읽기 전용 · 제출에 들지 않음)</span></h2>
-            <ul className={styles.entries}>
+          <section aria-label="테스트 파일" className={styles.tests}>
+            <h2 className={styles.testsTitle}>테스트 파일 <span className={styles.quiet}>(읽기 전용 · 제출에 들지 않음)</span></h2>
+            <ul>
               {tests.map((test) => (
                 <li key={test.path}>
-                  <button type="button" className={styles.entry} aria-pressed={isSelected("test", test.path)}
+                  <button type="button" className={styles.testFile} aria-pressed={isSelected("test", test.path)}
                           aria-current={openFile?.kind === "test" && openFile.path === test.path ? "true" : undefined}
-                          onClick={() => { setOpenFile({ kind: "test", path: test.path }); setSelection({ kind: "test", path: test.path }); }}>
+                          onClick={() => openTab("test", test.path)}>
                     {test.path}
                   </button>
                 </li>
@@ -493,58 +536,65 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
           </section>
         )}
 
-        {isOwner && <SubmissionHistory history={history} openedId={past?.submissionId ?? null} onOpen={openPast} />}
-      </div>
-
-      <div className={styles.editor}>
-      <section aria-label="편집기" className={styles.editorPanel}>
-        {rejection && <p role="alert" className={styles.notice}>{rejection.text}</p>}
-        {isOwner && draftNotice && <p role="alert" className={styles.notice}>{DRAFT_NOTICE_TEXT[draftNotice]}</p>}
-        {isOwner && saveFailed && <p role="alert" className={styles.notice}>{SAVE_FAILED_TEXT}</p>}
-        {openFile !== null && openContent !== null
-          ? (
-            <>
-              <p className={styles.openPath}>
-                {openFile.path}{!editable && <span className={styles.quiet}> · 읽기 전용</span>}
-              </p>
+        <section aria-label="편집기" className={styles.editorPanel}>
+          {openFile !== null && openContent !== null
+            ? (
               <div className={styles.editorBox}>
                 <CodeEditor label={openFile.path} value={openContent} onChange={editContent}
                             readOnly={!editable} language={readyProblem.language} />
               </div>
-            </>
-          )
-          : <p className={styles.quiet}>열린 파일이 없습니다 — 파일 목록에서 고르거나 새 파일을 만드세요.</p>}
-      </section>
-
-      {ownerRevoked && <p role="alert" className={styles.notice}>{OWNER_REVOKED_TEXT}</p>}
-      {isOwner && (
-        <div className={styles.submitBar}>
-          <button type="button" className={styles.submit} onClick={submitFiles} disabled={submitting}>제출</button>
-          {submitting && <p role="status" className={styles.quiet}>{SUBMITTING_TEXT}</p>}
-          <button type="button" className={styles.action} onClick={showSolution} disabled={solution?.kind === "loading"}>모범 답안 보기</button>
-        </div>
-      )}
-      {submission.notice !== null && <NotJudgedNotice notice={submission.notice} />}
-      {/* 채점 결과도 주인 전용 — 거둬지면 모범 답안 · 지난 제출 · 제출 기록과 함께 사라진다 */}
-      {isOwner && submission.result !== null && (
-        <div className={styles.feedback}>
-          <SubmissionResult result={submission.result} />
-          {reviewOf(submission.result, "h2")}
-        </div>
-      )}
+            )
+            : <p className={`${styles.quiet} ${styles.noFile}`}>열린 파일이 없습니다 — 파일 목록에서 고르거나 새 파일을 만드세요.</p>}
+          {/* 알림은 편집기 아래에 — 쓰는 중에 와도 쓰던 줄을 밀어내지 않는다 */}
+          {rejection && <p role="alert" className={styles.notice}>{rejection.text}</p>}
+          {isOwner && draftNotice && <p role="alert" className={styles.notice}>{DRAFT_NOTICE_TEXT[draftNotice]}</p>}
+          {isOwner && saveFailed && <p role="alert" className={styles.notice}>{SAVE_FAILED_TEXT}</p>}
+          {ownerRevoked && <p role="alert" className={styles.notice}>{OWNER_REVOKED_TEXT}</p>}
+        </section>
       </div>
 
-      {isOwner && (past !== null || solution !== null) && (
-        <div className={styles.reviews}>
-          {past !== null && <PastSubmission past={past} review={pastReview} onToEditor={pastToEditor} onClose={closePast} />}
-          {solution !== null && (
-            <SolutionView solution={solution} sideBySide={sideBySide} onToggleSideBySide={() => setSideBySide(!sideBySide)} onClose={closeSolution} />
+      {hasResults && (
+        <div ref={resultsRef} className={styles.results} {...watch("results")}>
+          <div data-part="result">
+            {submitting && (
+              <div className={styles.busy}>
+                <p role="status">{SUBMITTING_TEXT}</p>
+                <span aria-hidden="true" className={styles.busyStrip} />
+              </div>
+            )}
+            {submission.notice !== null && <NotJudgedNotice notice={submission.notice} />}
+            {/* 채점 결과도 주인 전용 — 거둬지면 모범 답안 · 지난 제출 · 제출 기록과 함께 사라진다 */}
+            {isOwner && submission.result !== null && (
+              <>
+                <SubmissionResult result={submission.result} previous={submitting || submission.notice !== null} />
+                {reviewOf(submission.result, "h2")}
+              </>
+            )}
+          </div>
+          {isOwner && past !== null && (
+            <div data-part="past" className={styles.opened}>
+              <PastSubmission past={past} review={pastReview} onToEditor={pastToEditor} onClose={closePast} />
+            </div>
+          )}
+          {isOwner && solution !== null && (
+            <div data-part="solution" className={styles.opened}>
+              <SolutionView solution={solution} sideBySide={sideBySide} onToggleSideBySide={() => setSideBySide(!sideBySide)} onClose={closeSolution} />
+            </div>
           )}
         </div>
       )}
+
+      {isOwner && (
+        <div className={styles.history} {...watch(hasResults ? "results" : "code")}>
+          <SubmissionHistory history={history} openedId={past?.submissionId ?? null} onOpen={openPast} />
+        </div>
+      )}
+
+      <PracticeDock view={shownView} fileCount={files.length} onPick={setView}
+                    resultNote={hasResults ? resultNoteOf(submission) : null} />
     </div>
 
-    {/* 나란히 보기 — 세 칸의 높이(넓은 화면의 한 화면)를 건드리지 않게 작업 화면의 grid 밖, 맨 아래에 전체 폭으로. 왼쪽 = 지금 쓰던 묶음 */}
+    {/* 나란히 보기 — 칸들의 높이(한 화면)를 건드리지 않게 작업 화면의 격자 밖, 맨 아래에 전체 폭으로. 왼쪽 = 지금 쓰던 묶음 */}
     {isOwner && sideBySide && solution?.kind === "ready" && <SideBySide mine={files} theirs={solution.files} />}
     </>
   );
@@ -560,13 +610,14 @@ function NotJudgedNotice({ notice }: { notice: SubmissionNotice }) {
   );
 }
 
-/** 맨 위 — 주제로 돌아가는 링크와 제목 */
-function WorkspaceHead({ problemPath, title }: { problemPath: string; title: string | null }) {
+/** 맨 위 — 주제로 돌아가는 링크와 제목, 오른쪽에 제출 · 모범 답안(`children`) */
+function WorkspaceHead({ problemPath, title, children }: { problemPath: string; title: string | null; children?: ReactNode }) {
   const topic = topicPathOf(problemPath);
   return (
     <div className={styles.head}>
-      <Link href={topic === null ? "/" : `/wiki/${topic}`} className={styles.back}>주제로 돌아가기</Link>
+      <Link href={topic === null ? "/" : `/wiki/${topic}`} className={styles.back}><Chevron className={styles.backMark} />주제로 돌아가기</Link>
       {title !== null && <h1 className={styles.title}>{title}</h1>}
+      {children}
     </div>
   );
 }

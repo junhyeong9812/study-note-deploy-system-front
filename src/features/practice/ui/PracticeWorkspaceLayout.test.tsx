@@ -1,0 +1,225 @@
+// @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
+import { readFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { TestResult } from "@/features/practice/lib/practiceContract";
+import {
+  PROBLEM_PATH, STARTER, deferred, fail, ok, ownerNo, ownerYes, practiceRoutes, problemData, submissionDetail, submissionSummary, verdictResult, type PracticeRouteScript,
+} from "@/features/practice/lib/practiceFixtures.testing";
+import type { CodeEditorProps } from "./CodeEditor";
+
+/*
+ * 작업 화면의 배치 — 칸은 살려 둔 채 css 만 바꾼다. 가장 중요한 줄: 무엇을 눌러도, 무엇이 와도 편집기는 같은 요소다(다시 만들면 커서 · 이력 · 스크롤을 잃는다).
+ * 시험에는 스타일이 실리지 않아 보이는 칸은 `data-view` 로, css 의 규칙은 글로 본다(실제로 보이는 것은 브라우저에서).
+ */
+vi.mock("@/features/practice/ui/CodeEditor", () => ({
+  default: (props: CodeEditorProps) => (
+    <textarea data-testid="editor" aria-label={props.label} value={props.value} readOnly={props.readOnly} onChange={(event) => props.onChange(event.target.value)} />
+  ),
+}));
+
+import PracticeWorkspace from "./PracticeWorkspace";
+
+let unexpectedCalls: string[] = [];
+beforeEach(() => { unexpectedCalls = []; window.localStorage.clear(); });
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  expect(unexpectedCalls, "준비하지 않은 길을 불렀다").toEqual([]);
+});
+
+const history = (count = 1) => ok({ problem_path: PROBLEM_PATH, submissions: Array.from({ length: count }, (_, index) => submissionSummary(`past-${index}`, "failed", 1, 2)) });
+function renderOwner(more: PracticeRouteScript = {}) {
+  practiceRoutes({ owner: [ownerYes()], problem: [ok(problemData())], submissions: [history(), history(), history()], ...more }, unexpectedCalls);
+  const { container } = render(<PracticeWorkspace problemPath={PROBLEM_PATH} />);
+  return { user: userEvent.setup(), workspace: () => container.firstElementChild as HTMLElement };
+}
+const submitReady = () => screen.findByRole("button", { name: "제출" });
+const dock = () => within(screen.getByRole("navigation", { name: "이 화면 안에서 옮기기" }));
+const dockTexts = () => dock().getAllByRole("button").map((item) => item.textContent);
+const css = readFileSync("src/features/practice/ui/PracticeWorkspace.module.css", "utf8");
+const narrowCss = css.slice(css.indexOf("@media (max-width: 1199px)"), css.indexOf("@media (max-width: 719px)"));
+
+describe("쓰던 코드가 남는다", () => {
+  it("제출 · 결과 · 의견 · 지난 제출 · 모범 답안 · 나란히 · 막대 · 파일 바꾸기를 지나도 편집기는 같은 요소이고 쓰던 글이 있다", async () => {
+    const answer = deferred<Response>();
+    const { user } = renderOwner({
+      submit: [() => answer.promise], submission: [ok(submissionDetail("past-0", "failed", STARTER))], solution: [ok({ path: PROBLEM_PATH, content_sha: "x", files: STARTER })],
+    });
+    await submitReady();
+    const editor = screen.getByTestId("editor") as HTMLTextAreaElement;
+    const path = editor.getAttribute("aria-label")!;
+    fireEvent.change(editor, { target: { value: "쓰던 글" } });
+    const expectKept = (when: string) => {
+      expect(screen.getByTestId("editor"), `${when}: 편집기를 다시 만들었다`).toBe(editor);
+      expect(editor.value, when).toBe("쓰던 글");
+    };
+    await user.click(await submitReady());
+    expectKept("채점 중");
+    answer.resolve(ok(verdictResult("failed")));
+    await screen.findByRole("region", { name: "채점 결과" });
+    expectKept("결과");
+    for (const name of [/^문제/, /^코드/, /^결과/]) {
+      await user.click(dock().getByRole("button", { name }));
+      expectKept(`막대 ${name}`);
+    }
+    await user.click(within(screen.getByRole("region", { name: "제출 기록" })).getAllByRole("button")[0]);
+    await screen.findByRole("button", { name: "이 제출을 편집기로" });
+    expectKept("지난 제출");
+    await user.click(screen.getByRole("button", { name: "모범 답안 보기" }));
+    await user.click(await screen.findByRole("button", { name: "나란히 보기" }));
+    expectKept("나란히 보기");
+    const other = within(screen.getByRole("region", { name: "테스트 파일" })).getAllByRole("button")[0];
+    await user.click(other);
+    expect(screen.getByTestId("editor")).toBe(editor);
+    await user.click(within(screen.getByRole("region", { name: "파일" })).getByRole("button", { name: path }));
+    expectKept("다른 파일에 다녀옴");
+  });
+
+  it("좁은 화면에서 보지 않는 칸은 visibility 로 감춘다 — display: none 은 편집기의 크기와 스크롤을 잃게 한다", () => {
+    expect(narrowCss).toMatch(/\.statement, \.editor, \.results, [^{]*\{[^}]*visibility: hidden;/);
+    expect(narrowCss).not.toContain("display: none");
+  });
+
+  it("쓰는 중에 오는 알림은 편집기 뒤에 선다 — 쓰던 줄을 밀지 않는다", async () => {
+    renderOwner();
+    await submitReady();
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("QuotaExceededError"); });
+    const editor = screen.getByTestId("editor");
+    fireEvent.change(editor, { target: { value: "쓰던 글" } });
+    const alert = await screen.findByText(/임시 저장에 실패했습니다/);
+    expect(editor.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe("칸의 수와 좁은 화면에서 보는 것", () => {
+  it("문제부터 보고, 결과가 없으면 막대는 둘이다", async () => {
+    const { workspace } = renderOwner();
+    await submitReady();
+    expect(workspace()).toHaveAttribute("data-view", "problem");
+    expect(workspace()).not.toHaveAttribute("data-results");
+    expect(dockTexts()).toEqual(["문제 글", `코드 파일 ${STARTER.length}개`]);
+  });
+
+  it("제출하면 결과로 가고, 그 사이 코드로 돌아갔으면 늦게 온 결과가 보던 것을 바꾸지 않는다", async () => {
+    const answer = deferred<Response>();
+    const { user, workspace } = renderOwner({ submit: [() => answer.promise] });
+    await user.click(await submitReady());
+    expect(workspace()).toHaveAttribute("data-view", "results");
+    expect(workspace()).toHaveAttribute("data-results");
+    expect(dockTexts()[2]).toBe("결과 채점 중");
+    await user.click(dock().getByRole("button", { name: /^코드/ }));
+    answer.resolve(ok(verdictResult("failed")));
+    await screen.findByRole("region", { name: "채점 결과" });
+    expect(workspace()).toHaveAttribute("data-view", "code");
+    expect(dockTexts()[2]).toBe("결과 실패 1/2");
+  });
+
+  it("넓은 화면에서 만지던 칸을 기억한다 — 폭이 줄면 쓰던 코드가 보인다", async () => {
+    const { user, workspace } = renderOwner();
+    await submitReady();
+    await user.click(screen.getByTestId("editor"));
+    expect(workspace()).toHaveAttribute("data-view", "code");
+    expect(dock().getByRole("button", { name: /^코드/ })).toHaveAttribute("aria-current", "true");
+  });
+
+  it("보던 결과가 사라지면 코드로 돌아간다", async () => {
+    const { user, workspace } = renderOwner({ submission: [ok(submissionDetail("past-0", "failed", STARTER))] });
+    await submitReady();
+    await user.click((await within(await screen.findByRole("region", { name: "제출 기록" })).findAllByRole("button"))[0]);
+    expect(workspace()).toHaveAttribute("data-view", "results");
+    await user.click(within(await screen.findByRole("region", { name: "지난 제출" })).getByRole("button", { name: "닫기" }));
+    expect(workspace()).toHaveAttribute("data-view", "code");
+    expect(workspace()).not.toHaveAttribute("data-results");
+  });
+
+  it("판정이 나지 않으면 그 알림이 결과 칸에 서고 앞선 결과는 앞선 것이라고 적는다", async () => {
+    const { user, workspace } = renderOwner({ submit: [ok(verdictResult("failed")), fail(503, "runner_unavailable")] });
+    await user.click(await submitReady());
+    const result = await screen.findByRole("region", { name: "채점 결과" });
+    expect(result).not.toHaveTextContent("앞선 결과");
+    await user.click(await submitReady());
+    await screen.findByText(/채점 서버에 닿지 못했습니다/);
+    expect(screen.getByRole("region", { name: "채점 결과" })).toHaveTextContent("앞선 결과 —");
+    expect(workspace()).toHaveAttribute("data-results");
+    expect(dockTexts()[2]).toBe("결과 판정 없음");
+  });
+
+  it("모범 답안을 열지 못한 알림도 닫을 수 있다", async () => {
+    const { user, workspace } = renderOwner({ solution: [fail(409, "no_submission")] });
+    await submitReady();
+    await user.click(screen.getByRole("button", { name: "모범 답안 보기" }));
+    await screen.findByText("먼저 제출해야 모범 답안을 볼 수 있습니다.");
+    await user.click(screen.getByRole("button", { name: "닫기" }));
+    expect(workspace()).not.toHaveAttribute("data-results");
+  });
+
+  it("방문자에게는 제출이 주인의 것이라고 적는다 — 주인인지 묻는 동안에는 적지 않는다", async () => {
+    const owner = deferred<Response>();
+    practiceRoutes({ owner: [() => owner.promise], problem: [ok(problemData({}, false))] }, unexpectedCalls);
+    render(<PracticeWorkspace problemPath={PROBLEM_PATH} />);
+    await screen.findByTestId("editor");
+    expect(screen.queryByText(/주인만 할 수 있습니다/)).toBeNull();
+    owner.resolve(ownerNo());
+    expect(await screen.findByText("제출은 이 사이트의 주인만 할 수 있습니다")).toBeVisible();
+    expect(dockTexts()).toHaveLength(2);
+  });
+});
+
+describe("테스트마다의 번호 칸", () => {
+  const testOf = (name: string, outcome: string): TestResult => ({ name, outcome, message: null, duration_seconds: 0 });
+
+  it("받은 차례의 번호로 통과 · 실패 · 건너뜀을 그리고 줄의 번호 · 범례의 수와 맞는다", async () => {
+    const tests = [testOf("a::one", "passed"), testOf("b::two", "failed"), testOf("a::three", "skipped"), testOf("a::four", "error")];
+    const { user } = renderOwner({ submit: [ok(verdictResult("failed", { tests }))] });
+    await user.click(await submitReady());
+    const result = await screen.findByRole("region", { name: "채점 결과" });
+    const cells = within(within(result).getByRole("group", { name: "테스트마다의 칸" })).getAllByRole("img");
+    expect(cells.map((cell) => cell.getAttribute("aria-label"))).toEqual(["1번 통과", "2번 실패", "3번 건너뜀", "4번 실패"]);
+    expect(cells.map((cell) => cell.getAttribute("data-state"))).toEqual(["done", "bad", "noQuiz", "bad"]);
+    expect(result).toHaveTextContent("통과 1실패 2건너뜀 1");
+    const rows = within(within(result).getByRole("list", { name: "a" })).getAllByRole("listitem");
+    expect(rows.map((row) => within(row).getByRole("img").getAttribute("aria-label"))).toEqual(["1번 통과", "3번 건너뜀", "4번 실패"]);
+    expect(rows[1]).toHaveTextContent("건너뜀");
+    expect(within(rows[1]).getByText("건너뜀")).not.toHaveAttribute("data-passed");
+  });
+
+  it("테스트를 돌리지 못한 판정(컴파일 오류 등)에는 칸도 범례도 없다", async () => {
+    const { user } = renderOwner({ submit: [ok(verdictResult("incomplete", { tests: [], reason: "build_failed" }))] });
+    await user.click(await submitReady());
+    const result = await screen.findByRole("region", { name: "채점 결과" });
+    expect(within(result).queryByRole("group")).toBeNull();
+    expect(dockTexts()[2]).toBe("결과 끝까지 돌지 않음");
+  });
+
+  it("제출 기록의 막대는 전체만큼의 칸 가운데 통과한 만큼 찬다 — 수가 없으면 막대도 없다", async () => {
+    const submissions = [submissionSummary("p1", "failed", 3, 5), submissionSummary("p2", "incomplete", 0, 0)];
+    renderOwner({ submissions: [ok({ problem_path: PROBLEM_PATH, submissions })] });
+    const rows = await within(await screen.findByRole("region", { name: "제출 기록" })).findAllByRole("button");
+    await waitFor(() => expect(rows[0].querySelectorAll("i")).toHaveLength(5));
+    expect(rows[0].querySelectorAll('i[data-passed="true"]')).toHaveLength(3);
+    expect(rows[1].querySelectorAll("i")).toHaveLength(0);
+  });
+});
+
+describe("작업 화면의 css", () => {
+  const minHeightOf = (rule: string) => Number(new RegExp(`\\${rule} \\{[^}]*min-height: (\\d+)px`).exec(css)?.[1]);
+  it.each([".testGroupToggle", ".tool", ".historyEntry", ".action", ".back"])("누르는 자리 %s 는 24px 이상이다", (rule) => {
+    expect(minHeightOf(rule)).toBeGreaterThanOrEqual(24);
+  });
+
+  it("강제 색에서 고른 것 · 열린 탭 · 통과한 칸이 갈린다", () => {
+    const forced = css.split("@media (forced-colors: active)")[1];
+    expect(forced).toMatch(/\.tabs button:not\(\[aria-current\]\) \{ border-top-color: Canvas; \}/);
+    expect(forced).toMatch(/\.historyEntry\[aria-pressed="true"\][^{]*\{ border-color: Highlight; \}/);
+    expect(forced).toMatch(/\.meter > i\[data-passed="true"\] \{ background: CanvasText; \}/);
+  });
+
+  it("움직이는 줄은 움직임을 줄이라는 설정을 따른다", () => {
+    expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.busyStrip \{ animation/);
+    expect(css.match(/animation:/g)).toHaveLength(1);
+  });
+});

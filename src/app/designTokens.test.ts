@@ -110,11 +110,15 @@ describe("맞음 · 틀림의 색은 결과를 아는 자리에만", () => {
     expect(states({ saved: { 2: null }, statusForgotten: true })).toEqual(["left", "awaiting", "left", "left", "left"]);
   });
 
-  it("실습은 통과로 채점된 것(data-passed · data-latest)에만 통과의 색을 쓴다", () => {
+  it("실습은 통과로 채점된 것(data-passed · data-latest)에만 통과의 색을, 실패로 채점된 것(data-passed 가 false)에만 실패의 색을 쓴다", () => {
     const rules = styleSources.filter(({ path }) => /^features\/practice\/ui\/.*\.css$/.test(path)).flatMap(({ text }) => rulesOf(text));
-    const colored = rules.filter(([, declarations]) => GRADE_COLOR.test(declarations)).map(([selector]) => selector);
-    expect(colored.length).toBeGreaterThan(0);
-    for (const selector of colored) expect(selector).toMatch(/\[data-(passed="true"|latest="passed")\]$/);
+    const selectorsWith = (color: RegExp) => rules.filter(([, declarations]) => color.test(declarations)).map(([selector]) => selector);
+    const passed = selectorsWith(/var\(--(done|on-done|soft)\)/);
+    const failed = selectorsWith(/var\(--(fail|fail-band)\)/);
+    expect(passed.length).toBeGreaterThan(0);
+    expect(failed.length).toBeGreaterThan(0);
+    for (const selector of passed) expect(selector).toMatch(/\[data-(passed="true"|latest="passed")\]$/);
+    for (const selector of failed) expect(selector).toMatch(/\[data-passed="false"\]$/);
     const scripts = styleSources.filter(({ path }) => /^features\/practice\/.*\.tsx?$/.test(path));
     expect(scripts.filter(({ text }) => GRADE_COLOR.test(text)).map(({ path }) => path)).toEqual([]);
   });
