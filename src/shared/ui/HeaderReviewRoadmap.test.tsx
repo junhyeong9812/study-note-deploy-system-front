@@ -23,7 +23,7 @@ import Header from "@/shared/ui/Header";
  * - "학습 경로" 글자 → "로드맵 보기"(→ /learn) · `/learn` 의 제목도 "로드맵"(그 테스트는 learnPage.test.tsx 등).
  * - 기록이 없는 방문자에게 "공부 시작하기"(→ /learn) · 기록이 있으면 지금의 진행 단추 그대로.
  * - 사용자 표시("세션 …")는 진행 단추 옆이 아니라 헤더 둘째 줄의 오른쪽 끝.
- * - 폰 폭(<720)의 검색 칸 placeholder 는 빈 글자 · 접근 이름 "노트 검색"은 그대로(넓은 폭은 "노트 검색").
+ * - 폰 폭(<720)의 검색 칸 placeholder 는 두 글자 "검색" · 접근 이름 "노트 검색"은 그대로(넓은 폭은 "노트 검색").
  * 고침 1(명세 끝 — 앞 절과 다른 곳은 고침 1 이 이긴다): "공부 시작하기"는 none 이 확인된 방문자에게만(실패 · 꼴 틀림 · 응답 전은 아무것도) ·
  * 복습을 낸 뒤의 수는 응답(POST 성공 · 409 뒤 다시 받기)의 목록에서 세어 헤더가 바로 바꾼다(헤더가 GET 을 더 부르지 않는다) ·
  * 모달이 열린 채 진행 조회가 실패로 바뀌면 모달은 닫힌 것으로(뒤에 성공해도 저절로 다시 열리지 않는다).
@@ -473,12 +473,12 @@ describe("사용자 표시의 자리 — 둘째 줄의 오른쪽 끝", () => {
   });
 });
 
-describe("검색 칸 — 폰 폭은 placeholder 를 비운다 · 접근 이름은 '노트 검색' 그대로(고침 1 의 4)", () => {
-  it("폭 390 이면 검색 칸의 placeholder 가 빈 글자(또는 없음) · 접근 이름은 '노트 검색'", async () => {
+describe("검색 칸 — 폰 폭은 placeholder 를 '검색'으로 줄인다 · 접근 이름은 '노트 검색' 그대로(고침 1 의 4)", () => {
+  it("폭 390 이면 검색 칸의 placeholder 가 '검색' · 접근 이름은 '노트 검색'", async () => {
     stubViewport(390);
     await renderHeader();
     const searchBox = within(banner()).getByRole("textbox", { name: "노트 검색" });
-    await waitFor(() => expect(searchBox.getAttribute("placeholder") ?? "").toBe(""));
+    await waitFor(() => expect(searchBox).toHaveAttribute("placeholder", "검색"));
     expect(within(banner()).getByRole("textbox", { name: "노트 검색" })).toBe(searchBox);
   });
 

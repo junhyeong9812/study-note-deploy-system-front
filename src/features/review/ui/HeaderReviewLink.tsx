@@ -42,5 +42,6 @@ export default function HeaderReviewLink({ className }: { className?: string }) 
   }, []);
 
   const shownCount = count === null || count === 0 ? null : count > MAX_SHOWN_COUNT ? `${MAX_SHOWN_COUNT}+` : String(count);
-  return <Link href="/review" className={className}>{shownCount === null ? "복습" : `복습 ${shownCount}`}</Link>;
+  // 오늘 할 것이 있으면 수 앞에 주황 칸을 그린다(css — data-due). 뜻은 글자가 말한다
+  return <Link href="/review" className={className} data-due={shownCount === null ? undefined : ""}>{shownCount === null ? "복습" : `복습 ${shownCount}`}</Link>;
 }

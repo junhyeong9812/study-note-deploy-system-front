@@ -5,6 +5,7 @@ import { refreshAccount, useLatestAccount, type Account } from "@/shared/lib/acc
 import { QUIZ_RECORDS_DELETED_EVENT } from "@/shared/ui/SiteFooter";
 import {
   HEADER_BAR_DAYS, LEARNING_HISTORY_CHANGED_EVENT, cachedLearningHistory, forgetLearningHistory, historyBars, keepLearningHistory, loadLearningHistory,
+  shareLearningHistory,
   type HistoryLoad,
 } from "@/features/learning/lib/learningHistory";
 import HistoryBarChart from "./HistoryBarChart";
@@ -40,6 +41,7 @@ export function HeaderLearningRecord({ children }: { children: ReactNode }) {
         if (thisLoad !== latestLoad) return;
         keepLearningHistory(loaded);
         setLoad(loaded);
+        shareLearningHistory(loaded);
         // 모달이 열린 채 기록이 없어지거나 실패로 바뀌면 닫힌 것으로 — 뒤에 성공해도 저절로 다시 열리지 않는다
         if (loaded.kind !== "loaded" && withdrawingAccountRef.current === null) setOpenTab(null);
       });
@@ -50,7 +52,10 @@ export function HeaderLearningRecord({ children }: { children: ReactNode }) {
     };
     const cached = cachedLearningHistory();
     if (cached === null) loadHistory();
-    else setLoad(cached);
+    else {
+      setLoad(cached);
+      shareLearningHistory(cached);
+    }
     window.addEventListener(QUIZ_RECORDS_DELETED_EVENT, reloadAfterChange);
     window.addEventListener(LEARNING_HISTORY_CHANGED_EVENT, reloadAfterChange);
     return () => {
@@ -90,6 +95,27 @@ export function HeaderLearningRecord({ children }: { children: ReactNode }) {
   );
 }
 
+/** 칸을 하나씩 그리는 경로의 주제 수 — 더 많으면 줄이 넘쳐 채운 비율의 막대 하나로 */
+const MAX_METER_CELLS = 60;
+
+/** 지금 경로의 칸 막대 — 주제마다 작은 칸 하나, 끝낸 수만큼 채운다. 곁의 "9/38"과 같은 말이라 읽지 않는다(넓은 화면에서만 — css) */
+function PathMeter({ completed, total }: { completed: number; total: number }) {
+  if (total > MAX_METER_CELLS) {
+    return (
+      <span className={styles.meterBar} aria-hidden="true">
+        <span style={{ width: `${Math.min(100, (completed / total) * 100)}%` }} />
+      </span>
+    );
+  }
+  return (
+    <span className={styles.meter} aria-hidden="true">
+      {Array.from({ length: total }, (_unused, index) => (
+        <span key={index} data-state={index < completed ? "done" : index === completed ? "now" : "left"} />
+      ))}
+    </span>
+  );
+}
+
 /** 머리띠의 진행 단추(최근 30일의 막대 · 지금 경로의 "os 9/38" · 지금 경로가 없으면 "기록") — 누르면 공부 기록의 모달.
  *  기록이 없음(`none`)이 확인되면 막대 · 진행 수 대신 "공부 시작하기"(→ /learn). 응답 전 · 실패 · 꼴이 틀린 답은 아무것도 그리지 않는다. */
 export default function HeaderLearningProgress() {
@@ -108,11 +134,12 @@ export default function HeaderLearningProgress() {
             aria-describedby={currentPath ? progressTextId : undefined}
             onClick={(event) => open("record", event.currentTarget)}>
       <HistoryBarChart bars={historyBars(history, HEADER_BAR_DAYS)} label="최근 30일의 공부량"
-                       maxHeightPixels={16} className={styles.headerChart} />
+                       maxHeightPixels={20} className={styles.headerChart} />
       {currentPath ? (
         <span id={progressTextId}>
           <span className={styles.pathName}>{currentPath.name} </span>
           {`${currentPath.topics_completed}/${currentPath.topics_total}`}
+          <PathMeter completed={currentPath.topics_completed} total={currentPath.topics_total} />
         </span>
       ) : <span>기록</span>}
     </button>

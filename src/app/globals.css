@@ -22,7 +22,7 @@
   /* 모양 */
   --radius-sm: 3px; --radius-md: 3px; --radius-pill: 3px;
   /* 레이아웃 (브레이크포인트: mobile <720 ≤ tablet <1200 ≤ desktop — 미디어쿼리 상수) */
-  --header-h: 93px;   /* 머리띠 두 줄(53 + 40)의 높이 — 붙는 칸이 모두 이 값을 따른다. CsTopicView 가 수로 읽으므로 calc() 없이 px 하나 */
+  --header-h: 96px;   /* 머리띠 두 줄(52 + 44)의 높이 — 붙는 칸이 모두 이 값을 따른다. CsTopicView 가 수로 읽으므로 calc() 없이 px 하나 */
   --tree-w: 236px; --chat-w: 340px;
   /* 레이어 */
   --z-header: 10; --z-overlay: 40; --z-drawer: 50;
@@ -79,6 +79,7 @@ img { max-width: 100%; height: auto; }
 .markdown th { background: var(--code-bg); font-weight: 700; }
 .markdown tr:nth-child(even) td { background: color-mix(in srgb, var(--code-bg) 40%, transparent); }
 .markdown blockquote { border-left: 2px solid var(--edge); padding-left: var(--space-4); margin: 0.8rem 0; }
+.markdown hr { border: 0; border-top: 1px solid var(--line); }   /* 브라우저의 기본 선은 다크에서 거의 흰 줄이다 */
 .markdown h1, .markdown h2, .markdown h3 { margin: 1.4rem 0 0.6rem; }
 .markdown h1 { font-size: var(--text-2xl); }
 .markdown h2 { font-size: var(--text-xl); }

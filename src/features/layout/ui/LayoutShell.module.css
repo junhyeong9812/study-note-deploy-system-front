@@ -24,7 +24,7 @@
 }
 
 .tree:focus, .chat:focus { outline: none; }   /* 드로어 포커스 이동용 tabIndex=-1 — 테두리 표시 안 함 */
-.backdrop { display: none; }
+.backdrop, .referenceLink { display: none; }
 
 /* ── 좁은 화면(태블릿·모바일 <1200): 트리·챗 = 겹치는 드로어 (한 번에 하나) ─────────────
    주의: .tree/.chat에 display를 지정하지 않는다 — hidden 속성(UA display:none)이 열림/닫힘을 담당.
@@ -51,6 +51,10 @@
 @media (max-width: 719px) {
   .main { padding: var(--space-4) var(--space-4); }
   .tree { width: 100vw; border-right: none; }
+  .referenceLink {
+    display: flex; align-items: center; min-height: 44px; margin: 0 var(--space-4) var(--space-4); border-top: 1px solid var(--line);
+    font-size: var(--text-sm); text-decoration: none;
+  }
   .chat {
     top: auto; left: 0; right: 0; width: auto; height: 70vh; height: 70dvh;   /* dvh: iOS 툴바·키보드 반영, vh는 폴백 */
     max-height: calc(100% - var(--header-h));   /* 낮은 화면(가로로 든 폰)에서도 머리띠 아래에 */

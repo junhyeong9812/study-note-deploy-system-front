@@ -213,6 +213,41 @@ describe("학습 메뉴 — 기록과 로그인의 상태마다", () => {
   });
 });
 
+describe("둘째 줄의 그림 — 글자와 같은 말이라 읽지 않는다", () => {
+  const meterOf = () => within(learningMenu()).getByRole("button", { name: PROGRESS }).querySelector('[aria-hidden="true"]')!;
+  const withPath = (completed: number, total: number): SiteReply =>
+    () => envelope({ ...HISTORY, current_path: { ...HISTORY.current_path, topics_total: total, topics_completed: completed } });
+
+  it("칸 막대는 주제마다 칸 하나 — 끝낸 아홉, 지금 하나, 나머지", async () => {
+    await renderHeader();
+    const states = [...meterOf().children].map((cell) => (cell as HTMLElement).dataset.state);
+    expect(states).toEqual([...Array(9).fill("done"), "now", ...Array(28).fill("left")]);
+  });
+
+  it("끝낸 경로에는 지금 칸이 없다", async () => {
+    historyReply = withPath(5, 5);
+    await renderHeader();
+    expect([...meterOf().children].map((cell) => (cell as HTMLElement).dataset.state)).toEqual(Array(5).fill("done"));
+  });
+
+  it("주제가 많은 경로(60 초과)는 칸 대신 채운 비율의 막대 하나", async () => {
+    historyReply = withPath(25, 100);
+    await renderHeader();
+    expect(meterOf().children).toHaveLength(1);
+    expect((meterOf().firstElementChild as HTMLElement).style.width).toBe("25%");
+  });
+
+  it("복습의 주황 칸은 오늘 할 것이 있을 때만", async () => {
+    await renderHeader();
+    expect(within(learningMenu()).getByRole("link", { name: "복습 3" })).toHaveAttribute("data-due");
+    cleanup();
+    forgetEverything();
+    reviewReply = () => envelope(reviewTodayData([]));
+    await renderHeader();
+    expect(within(learningMenu()).getByRole("link", { name: "복습" })).not.toHaveAttribute("data-due");
+  });
+});
+
 describe("검색을 두지 않는 머리띠(search=false)", () => {
   it("두 줄 그대로이고 검색 칸과 검색 단추만 없다", async () => {
     await renderHeader(<LayoutContext.Provider value={LAYOUT}><Header search={false} /></LayoutContext.Provider>);

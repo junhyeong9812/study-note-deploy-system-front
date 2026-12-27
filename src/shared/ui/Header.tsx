@@ -4,10 +4,10 @@ import ThemeToggle from "@/shared/ui/ThemeToggle";
 import { TreeToggle, ChatToggle } from "@/features/layout/ui/LayoutToggles";
 import HeaderLearningProgress, { HeaderLearningRecord, HeaderUserButton } from "@/features/learning/ui/HeaderLearningProgress";
 import HeaderReviewLink from "@/features/review/ui/HeaderReviewLink";
+import { REFERENCE_HUB_URL } from "@/shared/lib/referenceHub";
 import styles from "./Header.module.css";
 
-/** 디자인 레퍼런스 허브 — 이 사이트 밖(GitHub Pages)에 있다 */
-export const REFERENCE_HUB_URL = "https://junhyeong9812.github.io/design-reference-hub/";
+export { REFERENCE_HUB_URL };
 
 /** 사이트 머리띠 — 두 줄: 사이트의 길(이름 · 검색 · 링크 · 테마 · 챗) / 학습 메뉴(진행 · 복습 · 로드맵 | 사용자 · 로그인).
  *  `search=false` 면 검색 칸(자동완성이 글의 조각을 보인다)을 두지 않는다(단계 학습 화면 — 닫힌 절의 글이 보이지 않게) */

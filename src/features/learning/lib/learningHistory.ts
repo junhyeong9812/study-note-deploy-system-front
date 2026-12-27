@@ -1,6 +1,7 @@
 /** 공부 기록 — backend `GET /api/learning/history?days=` 의 답과 머리띠 · 공부 기록 모달이 그 답에서 고르는 것.
  *  날짜(한국 시각의 하루) · 오늘 · 끝낸 주제는 backend 가 정한다 — 화면은 답의 `today` 를 기준으로 날을 세고 브라우저의 시계를 보지 않는다.
  *  브라우저에서 부른다(front 의 중계) — 서버 쪽 모듈(`backend.ts`)을 끌어오지 않는다(답의 꼴은 `learningShapes.ts`). */
+import { useSyncExternalStore } from "react";
 import { callQuizRoute } from "@/features/quiz/lib/browserQuizApi";
 import type { LearningPathData, LearningPathsData, LearningProgress, LearningTopicRef } from "@/features/learning/lib/learningPaths";
 import { isLearningHistoryData, isLearningPathData, isLearningPathsData } from "@/features/learning/lib/learningShapes";
@@ -80,6 +81,25 @@ export const LEARNING_HISTORY_CHANGED_EVENT = "learning-history-changed";
 export function announceLearningHistoryChanged(): void {
   forgetLearningHistory();
   window.dispatchEvent(new Event(LEARNING_HISTORY_CHANGED_EVENT));
+}
+
+/** 머리띠가 마지막으로 받은 조회 — 같은 화면의 다른 칸(홈의 "최근 30일의 공부량")이 다시 부르지 않고 나눠 쓴다. 받기 전은 null */
+let latestHistory: HistoryLoad | null = null;
+const historyListeners = new Set<() => void>();
+
+export function shareLearningHistory(load: HistoryLoad | null): void {
+  latestHistory = load;
+  for (const listener of historyListeners) listener();
+}
+
+function subscribeToHistory(listener: () => void): () => void {
+  historyListeners.add(listener);
+  return () => { historyListeners.delete(listener); };
+}
+
+/** 머리띠가 마지막으로 받은 조회 — 서버 렌더에서는 null(받기 전) */
+export function useSharedLearningHistory(): HistoryLoad | null {
+  return useSyncExternalStore(subscribeToHistory, () => latestHistory, () => null);
 }
 
 /** 모달의 경로 탭 — 경로 전체. 실패 · 꼴이 틀린 답은 null */
