@@ -30,6 +30,24 @@ export interface CsTopicViewProps {
 /** 정리 글 안의 링크 — 목차 · 알림의 링크는 세지 않는다(목차는 폭에 따라 자리를 옮긴다) */
 const SUMMARY_LINKS = ".markdown a";
 
+/** 읽던 자리 — 화면의 위에 걸린 절과 그 안의 비율. 폭이 바뀌어 글의 길이가 달라져도 같은 데로 돌아간다(같은 폭이면 스크롤 값 그대로) */
+interface ReadingPlace { element: Element; ratio: number; scrollTop: number; width: number }
+
+function readingPlaceIn(summary: HTMLElement | null): ReadingPlace | null {
+  if (summary === null || summary.getClientRects().length === 0) return null;
+  const readingLine = window.innerHeight / 4;
+  const element = Array.from(summary.querySelectorAll('section[id^="s-"]')).findLast((section) => section.getBoundingClientRect().top <= readingLine) ?? summary;
+  const { top, height } = element.getBoundingClientRect();
+  return { element, ratio: height > 0 ? (readingLine - top) / height : 0, scrollTop: window.scrollY, width: window.innerWidth };
+}
+
+function scrollTopOf(place: ReadingPlace | null): number {
+  if (place === null) return 0;
+  if (place.width === window.innerWidth) return place.scrollTop;
+  const { top, height } = place.element.getBoundingClientRect();
+  return Math.max(0, window.scrollY + top + place.ratio * height - window.innerHeight / 4);
+}
+
 function browserStorage(): Storage | null {
   try { return window.localStorage; } catch { return null; }
 }
@@ -37,7 +55,7 @@ function browserStorage(): Storage | null {
 /** cs 주제 화면 — 정리 글(접을 수 있음) · 퀴즈 · 실습 · 질문 칸 · 정리 글의 변경 이력. DOM 순서 = 글 → 퀴즈 → 실습 → 질문 칸 → 변경 이력
  *  (변경 이력은 끝에 둔다 — 키보드 순서 접기 단추 → 퀴즈 → 질문 칸을 바꾸지 않게. 정답 글의 이력은 열지 않는다).
  *  큰 화면은 정리 글 | 오른쪽 열(위 퀴즈 · 실습 · 아래 질문 칸 — 질문 칸을 펴면 퀴즈는 칸만 남기고 실습은 감춘다).
- *  좁은 화면(<1200)은 한 번에 하나 — 아래 막대로 글 · 퀴즈와 실습을 오가고, 목차와 질문 칸은 시트로 연다. 모두 감출 뿐 살려 둔다(CsTopicView.module.css).
+ *  좁은 화면(<1200)은 한 번에 하나 — 아래 막대로 글 · 퀴즈 · 실습을 오가고, 목차와 질문 칸은 시트로 연다. 모두 감출 뿐 살려 둔다(CsTopicView.module.css).
  *  정리 글의 내부 링크는 오른쪽 열 자리에 B 창(글 + 질문 · 채팅 탭)으로 연다 — 그동안 원래 칸은 숨겨 살려 두고(쓰던 퀴즈 답이 남는다),
  *  창을 닫으면(✕ · Esc) 돌아온다. 창은 하나 — 창 안의 링크는 그 창의 글을 바꾼다. */
 export default function CsTopicView({ title, summary, sections, quiz, chatDocPath, practice, pathLine }: CsTopicViewProps) {
@@ -78,19 +96,25 @@ export default function CsTopicView({ title, summary, sections, quiz, chatDocPat
   const treeDrawerOpen = layout?.drawerOpen ?? false;
   useEffect(() => { setSheet(null); }, [compact, treeDrawerOpen]);   // 폭이 바뀌거나 트리 드로어를 열면 시트는 닫힌다(겹치지 않게)
   // 보는 것을 바꾸면 그 화면의 처음으로, 글로 돌아오면 읽던 자리로
-  const sideRef = useRef<HTMLDivElement>(null);
-  const articleScrollRef = useRef(0);
-  const shownViewRef = useRef<TopicView>("article");
+  const readingPlaceRef = useRef<ReadingPlace | null>(null);
+  const scrollPendingRef = useRef(false);
   const showView = useCallback((next: TopicView) => {
-    if (shownViewRef.current === "article") articleScrollRef.current = window.scrollY;
+    readingPlaceRef.current = readingPlaceIn(summaryRef.current) ?? readingPlaceRef.current;   // 글이 가려져 있으면 전의 자리를 그대로 쥔다
+    scrollPendingRef.current = true;
     setView(next);
   }, []);
   useLayoutEffect(() => {
-    if (shownViewRef.current === view) return;
-    shownViewRef.current = view;
-    if (view === "practice") sideRef.current?.querySelector('[aria-label="실습"]')?.scrollIntoView?.({ block: "start" });
-    else window.scrollTo?.(0, view === "article" ? articleScrollRef.current : 0);
-  }, [view]);
+    if (!scrollPendingRef.current) return;
+    scrollPendingRef.current = false;
+    window.scrollTo?.(0, view === "article" ? scrollTopOf(readingPlaceRef.current) : 0);
+  }, [view, summaryOpen]);
+  // 넓어지면 글이 함께 보인다 — 퀴즈 · 실습을 보던 중이었으면 읽던 자리로. 다시 좁아졌을 때도 넓은 화면에서 읽던 글이 남는다
+  useEffect(() => {
+    if (compact || view === "article") return;
+    scrollPendingRef.current = true;
+    setView("article");
+  }, [compact, view]);
+  useEffect(() => { readingPlaceRef.current = null; }, [chatDocPath]);
 
   // B 창 — 요청 경로(없으면 닫힘). 글은 요청 경로를 키로 쥐고, 그리는 경로는 실제 글(답의 data.path)
   const [paneRequest, setPaneRequest] = useState<string | null>(null);
@@ -186,11 +210,13 @@ export default function CsTopicView({ title, summary, sections, quiz, chatDocPat
   }, [closePane]);
   // "질문 칸으로 가기" — 이때만 질문 칸으로 스크롤한다
   const goToChat = useCallback(() => {
+    openerLinkIndexRef.current = -1;
+    closePane();   // 창에 가려 있으면 갈 곳이 없다
     setChatOpen(true);
     setSheet("chat");
     chatRef.current?.scrollIntoView?.({ block: "nearest" });
     setChatFocusRequest((count) => count + 1);
-  }, []);
+  }, [closePane]);
   useSheet(chatRef, sheet === "chat", closeSheet);
   const clearChatTarget = useCallback(() => setChatTargetSection(null), []);
 
@@ -200,11 +226,16 @@ export default function CsTopicView({ title, summary, sections, quiz, chatDocPat
     saveSummaryOpen(browserStorage(), next);
   };
 
+  const shownView: TopicView = view === "article" && !summaryOpen ? "quiz" : view;   // 정리를 가리면 글 자리에 퀴즈가 선다
   const pickInDock = (target: TopicView | "chat") => {
     if (target === "chat") { setSheet((opened) => (opened === "chat" ? null : "chat")); return; }
-    const pressedAgain = target === "article" && view === "article" && sheet === null;
-    setSheet(pressedAgain && summary && sections && summaryOpen ? "contents" : null);
-    if (target !== view) showView(target);
+    if (target === "article" && !summaryOpen) toggleSummary();   // 가려 둔 정리를 펴서 보인다
+    else if (target === shownView) {
+      setSheet(target === "article" && sheet === null && summary && sections ? "contents" : null);
+      return;
+    }
+    setSheet(null);
+    showView(target);
   };
 
   // 목차의 자리 — 트리가 열린 큰 화면은 트리 칸의 아래, 좁은 화면은 시트, 그 밖은 글 머리의 접는 상자(감추는 것은 CSS)
@@ -249,7 +280,7 @@ export default function CsTopicView({ title, summary, sections, quiz, chatDocPat
           : wholeSummary ?? <p className={styles.empty}>아직 작성 전 — push하면 이곳에 나타난다.</p>}
       </section>
       {/* 창이 열린 동안 원래 칸은 숨길 뿐 — 같은 퀴즈 · 채팅이 살아 있어 닫으면 쓰던 그대로 돌아온다 */}
-      <div ref={sideRef} className={styles.side} hidden={paneOpen}>
+      <div className={styles.side} hidden={paneOpen}>
         <section aria-label="퀴즈" className={styles.quiz}>
           <QuizRecordContext.Provider value={reportQuizRecord}>{quiz}</QuizRecordContext.Provider>
         </section>
@@ -261,6 +292,7 @@ export default function CsTopicView({ title, summary, sections, quiz, chatDocPat
                          targetSection={chatTargetSection} onClearTargetSection={clearChatTarget} focusRequest={chatFocusRequest}
                          fold={compact ? undefined : { open: chatOpen, onChange: setChatOpen }} onClose={sheet === "chat" ? closeSheet : undefined} />
             : <p className={styles.empty}>정리 문서가 없어 질문할 수 없습니다.</p>}
+          {!chatDocPath && sheet === "chat" && <button type="button" className={styles.sheetClose} onClick={closeSheet}>닫기</button>}
         </section>
       </div>
       {summary && paneRequest !== null && (
@@ -276,7 +308,7 @@ export default function CsTopicView({ title, summary, sections, quiz, chatDocPat
       )}
       {summary && <div className={styles.history}><DocHistory docPath={summary.path} /></div>}
       {compact && !paneOpen && (
-        <TopicDock view={view} sheet={sheet} sections={summary && sections ? sections : null} quizCount={quizCount} practiceCount={practiceCount} onPick={pickInDock} />
+        <TopicDock view={shownView} sheet={sheet} sections={summary && sections ? sections : null} quizCount={quizCount} practiceCount={practiceCount} onPick={pickInDock} />
       )}
       {sheet === "contents" && sections && <ContentsSheet sections={sections} onClose={closeSheet} />}
       {sheet !== null && <div className={styles.backdrop} onClick={closeSheet} aria-hidden="true" />}

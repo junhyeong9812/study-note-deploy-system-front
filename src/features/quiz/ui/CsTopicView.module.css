@@ -1,5 +1,5 @@
 /* cs 주제 화면 — 큰 화면(≥1200): 정리 글 | 오른쪽 열(퀴즈 · 실습(문제가 있을 때) · 질문 칸, 화면에 붙음).
-   좁은 화면(<1200): 아래 막대로 글 · 퀴즈와 실습을 오가고 질문 칸은 시트. 셸 밖(막대가 없음 — data-docked 없음)에서는 세로 한 줄.
+   좁은 화면(<1200): 아래 막대로 글 · 퀴즈 · 실습을 오가고 질문 칸은 시트. 셸 밖(막대가 없음 — data-docked 없음)에서는 세로 한 줄.
    주의: .summary 에 display 를 지정하지 않는다 — hidden 속성(UA display:none)이 접힘을 담당한다. */
 .topic {
   --side-w: 376px;                                                     /* 오른쪽 열의 폭 */
@@ -46,6 +46,7 @@
 .summary :global(.markdown h2) { line-height: 36px; letter-spacing: -0.015em; margin: var(--space-6) 0 var(--space-3); }
 .summary :global(.markdown h3) { line-height: 30px; margin: 28px 0 var(--space-2); }
 .history { padding-bottom: var(--space-6); }
+.sheetClose { min-height: 44px; margin: 0 var(--side-pad); padding: 0 var(--space-2); border: 0; background: none; color: var(--fg); cursor: pointer; font-size: var(--text-sm); font-weight: 700; }
 .empty { color: var(--muted); font-size: var(--text-sm); }
 
 /* 오른쪽 열 — 칸마다 상자 없이 선으로 나눈다. 기본은 흐른다(칸마다 내용 높이). 넓고 높은 화면에서만 아래처럼 화면에 붙인다 */
@@ -95,10 +96,16 @@
   .topic[data-summary="open"][data-chat="open"] .chat { flex: 1 0 var(--chat-min); height: auto; min-height: var(--chat-min); overflow: hidden; }
 }
 
+/* 붙는 화면 가운데 낮은 것(노트북) — 답 칸과 "답 내기"가 처음부터 보이게 줄인다(칸 안의 줄임은 QuizPanel.module.css) */
+@media (min-width: 1200px) and (min-height: 641px) and (max-height: 800px) {
+  .topic[data-summary="open"] .quiz { padding-top: var(--space-3); }
+  .topic[data-summary="open"] .side > [aria-label="실습"] { min-height: 4.5rem; }   /* 제목과 한 줄 */
+}
+
 /* 좁은 화면 — 한 번에 하나. 칸들은 .topic 의 바로 아래처럼 놓여(display: contents) 막대가 쪽을 따라 붙는다 */
 @media (max-width: 1199px) {
   .topic, .topic[data-summary="closed"] { --side-w: 100%; --article-pad: var(--space-6); display: flex; flex-direction: column; align-items: stretch; }
-  .topic[data-docked] { --dock-height: 60px; }
+  .topic[data-docked]:not([data-pane]) { --dock-height: 60px; }   /* B 창이 열린 동안은 막대가 없다 */
   .top, .summary, .history { max-width: calc(744px + 2 * var(--article-pad)); align-self: center; }
   .topic > .side:not([hidden]) { display: contents; }
   .quiz, .topic .side > [aria-label="실습"] { border-top: 1px solid var(--line); background: var(--band); scroll-margin-top: var(--header-h); }
@@ -106,10 +113,11 @@
   .topic[data-chat="open"] .side > [aria-label="실습"] { display: block; }
 
   .topic[data-docked][data-view="article"][data-summary="open"] .quiz,
-  .topic[data-docked][data-view="article"][data-summary="open"] .side > [aria-label="실습"] { display: none; }
+  .topic[data-docked]:not([data-view="practice"]) .side > [aria-label="실습"],
+  .topic[data-docked][data-view="practice"] .quiz { display: none; }
   .topic[data-docked]:not([data-view="article"]) { background: var(--band); }
   .topic[data-docked]:not([data-view="article"]) > :is(.top, .summary, .history) { display: none; }
-  .topic[data-docked]:not([data-view="article"]) .quiz { border-top: 0; }
+  .topic[data-docked]:not([data-view="article"]) :is(.quiz, [aria-label="실습"]) { border-top: 0; }
 
   .topic[data-docked] > .summary > nav { display: none; }   /* 글 머리의 목차 — 막대의 시트로 연다 */
   .topic[data-docked] .chat { display: none; }

@@ -67,7 +67,7 @@ async function OldRevisionPage({ currentPath, at, requestId }: { currentPath: st
   }
   if (missing) notFound();
   const body = <OldRevisionView currentHref={`/wiki/${currentPath}`} revision={revision} markdown={markdown} />;
-  return <WikiView treeData={treeData} folder={folder} folderPath={folderPath} body={body} chatDocPath={null} />;
+  return <WikiView treeData={treeData} folder={folder} folderPath={folderPath} currentPath={currentPath} body={body} chatDocPath={null} />;
 }
 
 /** app = 라우팅만 — 노드 판별·데이터 로드 후 feature View에 위임 */
@@ -187,6 +187,6 @@ export default async function WikiPage({ params, searchParams }: WikiPageProps) 
     chatDocPath = singleDoc.path;
     wide = true;
   }
-  return <WikiView treeData={treeData} folder={folder} folderPath={folderPath} body={body}
+  return <WikiView treeData={treeData} folder={folder} folderPath={folderPath} currentPath={currentPath} body={body}
                    chatDocPath={chatDocPath} wide={wide} />;
 }

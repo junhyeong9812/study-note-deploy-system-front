@@ -4,8 +4,9 @@ import Markdown from "@/features/wiki/ui/Markdown";
 import { browserQuizApi } from "@/features/quiz/lib/browserQuizApi";
 import {
   currentQuestion, quizTransition, runQuizEffect, startQuiz,
-  type Grade, type NotSavedReason, type QuizEffect, type QuizEvent, type QuizFlowDeps, type QuizNotice, type QuizState,
+  type NotSavedReason, type QuizEffect, type QuizEvent, type QuizFlowDeps, type QuizNotice, type QuizState,
 } from "@/features/quiz/lib/quizFlow";
+import { GRADE_CELLS, NO_CHANGES, questionCells, type QuestionCell, type RecordChanges } from "@/features/quiz/lib/questionCells";
 import QuizOpinion from "./QuizOpinion";
 import { useQuizRecordReport } from "./QuizRecordContext";
 import { QUIZ_RECORDS_DELETED_EVENT } from "@/shared/ui/SiteFooter";
@@ -20,41 +21,23 @@ export interface QuizPanelProps {
 
 const deps: QuizFlowDeps = { newAttemptId: () => crypto.randomUUID() };
 
-const GRADE_CHOICES: ReadonlyArray<{ grade: Grade; label: string }> = [
-  { grade: "CORRECT", label: "맞음" }, { grade: "PARTIAL", label: "부분" }, { grade: "WRONG", label: "틀림" },
-];
-
 const NOT_SAVED_REASON_TEXT: Record<NotSavedReason, string> = {
   storage_unavailable: "기록 저장소에 장애가 있습니다.",
   new_visitor_rate_limited: "지금 처음 오는 사람이 몰려 새 기록을 만들지 못했습니다.",
   daily_limit_reached: "하루에 낼 수 있는 답의 수에 닿았습니다.",
 };
 
-/** 질문 목록을 받은 뒤에 이 화면에서 바뀐 것 — 저장된 답(번호 → 채점까지 했는가)과, 기록을 지워 목록의 상태를 더 믿지 않는가 */
-interface RecordChanges { saved: Record<number, boolean>; statusForgotten: boolean }
-const NO_CHANGES: RecordChanges = { saved: {}, statusForgotten: false };
-
-interface QuestionCell { number: number; state: NumberCellState; answered: boolean; due: boolean }
-
-/** 질문마다의 칸 — 상태는 하나(지금 푸는 것이 이긴다)이고 "오늘 복습"만 겹친다. 맞음 · 틀림은 목록에 없어 답했는지까지만 그린다 */
-function questionCells(state: QuizState, changes: RecordChanges): QuestionCell[] {
-  const current = state.turn[0];
-  return [...state.questions].sort((left, right) => left.number - right.number).map(({ number, status: loaded }) => {
-    const status = changes.statusForgotten ? null : loaded;
-    const savedHere = changes.saved[number];
-    const answered = savedHere !== undefined || status?.answered === true;
-    const awaiting = savedHere !== undefined ? !savedHere : status?.awaiting_grade === true;
-    if (number === current) return { number, state: "now", answered, due: false };
-    return { number, state: !answered ? "left" : awaiting ? "awaiting" : "answered", answered, due: savedHere === undefined && status?.due === true };
-  });
-}
+/** 칸의 상태마다의 낱말 — 범례의 차례 */
+const CELL_WORDS: ReadonlyArray<{ state: NumberCellState; word: string }> = [
+  ...GRADE_CELLS, { state: "answered", word: "답함" }, { state: "awaiting", word: "채점 안 함" }, { state: "left", word: "아직" },
+];
 
 /** 퀴즈의 진행 — 제목 · 답한 수 · 질문마다의 칸 · 칸의 뜻. 기록을 읽지 못했으면 답한 수와 "아직"을 말하지 않는다 */
 function QuizProgress({ cells, known }: { cells: QuestionCell[]; known: boolean }) {
   const countOf = (state: NumberCellState) => cells.filter((cell) => cell.state === state).length;
-  const leftWord = known ? "아직" : "기록 모름";
-  const legend = ([["answered", "답함"], ["awaiting", "채점 안 함"], ["now", "지금"], ["left", leftWord]] as const)
-    .map(([state, word]) => ({ state, word, count: countOf(state) })).filter(({ count }) => count > 0);
+  const words = CELL_WORDS.map(({ state, word }) => ({ state, word: state === "left" && !known ? "기록 모름" : word }));
+  const legend = words.map(({ state, word }) => ({ state, word, count: countOf(state) })).filter(({ count }) => count > 0);
+  const nowCell = cells.find((cell) => cell.now);
   const dueCount = cells.filter((cell) => cell.due).length;
   return (
     <div data-quiz-progress="" className={styles.progress}>
@@ -67,12 +50,13 @@ function QuizProgress({ cells, known }: { cells: QuestionCell[]; known: boolean 
       {cells.length > 0 && (
         <>
           <ol aria-label="질문마다의 상태" className={styles.cells}>
-            {cells.map(({ number, state, due }) => (
-              <li key={number}><NumberCell state={state} number={number} due={due} word={state === "left" ? leftWord : undefined} /></li>
+            {cells.map(({ number, state, now, due }) => (
+              <li key={number}><NumberCell state={state} number={number} now={now} due={due} word={words.find((entry) => entry.state === state)?.word} /></li>
             ))}
           </ol>
           <p className={styles.legend}>
-            {legend.map(({ state, word, count }) => <span key={state}><NumberCell state={state} />{state === "now" ? word : `${word} ${count}`}</span>)}
+            {legend.map(({ state, word, count }) => <span key={state}><NumberCell state={state} />{`${word} ${count}`}</span>)}
+            {nowCell && <span><NumberCell state={nowCell.state} now />지금</span>}
             {dueCount > 0 && <span><NumberCell state="left" due />{`주황 표 = 오늘 복습할 질문 ${dueCount}`}</span>}
           </p>
         </>
@@ -102,6 +86,13 @@ function noticeText(notice: QuizNotice, phase: QuizState["phase"]): string {
   }
 }
 
+/** 답이 온 때 초점을 정답으로 옮겨도 되는가 — 그 사이 시트(채팅 · 목차)를 열었거나 퀴즈 밖의 입력 칸에 쓰고 있으면 빼앗지 않는다 */
+function mayTakeFocus(panel: HTMLElement | null): boolean {
+  if (document.querySelector('[role="dialog"][aria-modal="true"]') !== null) return false;
+  const focused = document.activeElement;
+  return focused === null || panel?.contains(focused) === true || !focused.matches("input, textarea, select, [contenteditable]");
+}
+
 /** cs 주제의 퀴즈 — 답 쓰기 → 내기 → 정답 보기 → 스스로 채점 → 다음 질문(`quizFlow` 의 상태 전이를 그린다).
  *  흐름의 최신 상태는 ref 가 들고, 응답은 그 상태에 적용한다. 주제가 바뀌거나 화면이 사라진 뒤에 온 응답은 버린다. */
 export default function QuizPanel({ topic }: QuizPanelProps) {
@@ -115,6 +106,7 @@ export default function QuizPanel({ topic }: QuizPanelProps) {
   const focusAfterNext = useRef(false);
   const answerBoxRef = useRef<HTMLTextAreaElement>(null);
   const correctAnswerHeadingRef = useRef<HTMLHeadingElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const nextButtonRef = useRef<HTMLButtonElement>(null);
   const finishedRef = useRef<HTMLParagraphElement>(null);
   const [changes, setChanges] = useState<RecordChanges>(NO_CHANGES);
@@ -139,8 +131,8 @@ export default function QuizPanel({ topic }: QuizPanelProps) {
     // 칸에 이번에 낸 답을 겹친다 — 목록을 다시 받으면 그 상태가 최신이라 비운다
     const number = before.turn[0];
     if (step.state.questions !== before.questions) setChanges(NO_CHANGES);
-    else if (before.answerResult === null && step.state.answerResult?.saved) setChanges((previous) => ({ ...previous, saved: { ...previous.saved, [number]: false } }));
-    else if (before.phase === "grading" && step.state.phase === "graded") setChanges((previous) => ({ ...previous, saved: { ...previous.saved, [number]: true } }));
+    else if (before.answerResult === null && step.state.answerResult?.saved) setChanges((previous) => ({ ...previous, saved: { ...previous.saved, [number]: null } }));
+    else if (before.phase === "grading" && step.state.phase === "graded") setChanges((previous) => ({ ...previous, saved: { ...previous.saved, [number]: step.state.grade } }));
     runEffects(flow, step.effects);
   }
 
@@ -187,7 +179,7 @@ export default function QuizPanel({ topic }: QuizPanelProps) {
   }, [hasQuizRecord, answeredCount, questionCount, reportQuizRecord]);
 
   useEffect(() => {
-    if (correctAnswer !== null) correctAnswerHeadingRef.current?.focus();
+    if (correctAnswer !== null && mayTakeFocus(panelRef.current)) correctAnswerHeadingRef.current?.focus();
   }, [correctAnswer]);
 
   useEffect(() => {
@@ -199,7 +191,7 @@ export default function QuizPanel({ topic }: QuizPanelProps) {
     // 정답을 보는 때 초점이 떨어졌으면(누른 단추가 사라졌거나 막힘 — 정답이 없는 응답 · 기록을 이어 갈 수 없음) "다음 질문"으로
     const focused = document.activeElement;
     const focusLost = focused === null || focused === document.body || (focused as HTMLButtonElement).disabled === true;
-    if (state.answerResult !== null && focusLost) nextButtonRef.current?.focus();
+    if (state.answerResult !== null && focusLost && mayTakeFocus(panelRef.current)) nextButtonRef.current?.focus();
   }, [state]);
 
   const goNext = () => {
@@ -213,7 +205,7 @@ export default function QuizPanel({ topic }: QuizPanelProps) {
 
   // 진행(제목 · 칸)과 풀이 두 덩어리 — 주제 화면이 채팅을 펴면 풀이만 감춘다(CsTopicView.module.css)
   const panelOf = (solving: ReactNode) => (
-    <div className={styles.panel}>
+    <div ref={panelRef} className={styles.panel}>
       <QuizProgress cells={cells} known={progressKnown} />
       <div data-quiz-solving="" className={styles.solving}>{solving}</div>
     </div>
@@ -277,10 +269,6 @@ export default function QuizPanel({ topic }: QuizPanelProps) {
             <button type="button" className={`${button.secondary} ${styles.alone}`} disabled={phase === "submitting"}
                     onClick={() => dispatch({ type: "correct_answer_retry_requested" })}>다시 시도</button>
           )}
-          {/* 저장된 답 · 보인 정답에만 의견을 청한다(질문마다 새로) */}
-          {state.answerResult?.saved && correctAnswer && state.attemptId !== null && (
-            <QuizOpinion key={state.attemptId} attemptId={state.attemptId} />
-          )}
           {correctAnswer && (
             <section aria-labelledby={correctAnswerHeadingId} className={styles.correctAnswer}>
               <div className={styles.correctAnswerHead}>
@@ -292,17 +280,21 @@ export default function QuizPanel({ topic }: QuizPanelProps) {
               </div>
             </section>
           )}
-          {/* 채점과 다음 질문 — 칸의 아래에 붙어 있어, 의견이 늦게 와도 자리가 움직이지 않는다 */}
+          {/* 의견은 정답 아래 — 늦게 와도 읽던 정답이 밀리지 않는다. 저장된 답 · 보인 정답에만 청한다(질문마다 새로) */}
+          {state.answerResult?.saved && correctAnswer && state.attemptId !== null && (
+            <QuizOpinion key={state.attemptId} attemptId={state.attemptId} />
+          )}
+          {/* 채점과 다음 질문 — 칸의 바닥에 붙어 있어, 의견이 와도 자리가 움직이지 않는다 */}
           <div className={styles.actions}>
             {state.answerResult?.saved && (
               <div role="group" aria-label="스스로 채점" className={styles.grades}>
-                {GRADE_CHOICES.map(({ grade, label }) => {
+                {GRADE_CELLS.map(({ grade, state: gradeState, word }) => {
                   const chosen = state.grade === grade;
                   return (
                     <button key={grade} type="button" className={`${button.secondary} ${styles.gradeButton}`} aria-pressed={chosen}
                             disabled={(phase === "graded" && !chosen) || notice?.kind === "records_not_continuable"}
                             onClick={() => dispatch({ type: "grade_requested", grade })}>
-                      {label}{chosen && <span aria-hidden="true">✓</span>}
+                      <NumberCell state={gradeState} />{word}{chosen && <span aria-hidden="true">✓</span>}
                     </button>
                   );
                 })}

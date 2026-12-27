@@ -42,6 +42,11 @@ describe("번호 칸 — 색을 못 보아도 번호와 상태가 읽힌다", ()
     expect(screen.getByRole("img", { name: "3번 답함" })).not.toHaveAttribute("data-due");
   });
 
+  it("지금은 상태에 겹쳐 읽힌다", () => {
+    render(<NumberCell state="answered" number={2} now due />);
+    expect(screen.getByRole("img", { name: "2번 답함, 지금, 오늘 복습" })).toHaveAttribute("data-now");
+  });
+
   it("틀림은 색 말고도 오른쪽 위가 접힌 모양으로 갈린다", () => {
     expect(readFileSync("src/shared/ui/NumberCell.module.css", "utf8")).toMatch(/\[data-state="bad"\]::after \{[^}]*top: 0; right: 0;[^}]*clip-path: polygon/);
   });

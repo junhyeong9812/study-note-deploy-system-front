@@ -118,10 +118,11 @@ export default function LayoutShell({ header, sidebar, chatDocPath, wide, childr
     return () => window.removeEventListener("keydown", onKey);
   }, [toggleTree, toggleChat, chatAvailable, drawerOpen, closeDrawer]);
 
+  const treeFootShown = !compact && treeFoot !== null;
   const api: LayoutApi = useMemo(
     () => ({ treeOpen: treeVisible, chatOpen: chatVisible, chatAvailable, drawerOpen,
-             compact, showInTreeFoot: setTreeFoot, toggleTree, toggleChat, reportPane }),
-    [treeVisible, chatVisible, chatAvailable, drawerOpen, compact, toggleTree, toggleChat, reportPane],
+             compact, showInTreeFoot: setTreeFoot, treeFootShown, toggleTree, toggleChat, reportPane }),
+    [treeVisible, chatVisible, chatAvailable, drawerOpen, compact, treeFootShown, toggleTree, toggleChat, reportPane],
   );
 
   return (
@@ -140,7 +141,7 @@ export default function LayoutShell({ header, sidebar, chatDocPath, wide, childr
             {sidebar}
             {/* 폰의 머리띠에는 이 링크의 자리가 없다 — 메뉴의 끝에(폰 폭에서만 보인다) */}
             {compact && <a href={REFERENCE_HUB_URL} target="_blank" rel="noopener noreferrer" className={styles.referenceLink}>스터디 레퍼런스</a>}
-            {!compact && treeFoot && <div className={styles.treeFoot}>{treeFoot}</div>}
+            {treeFootShown && <div className={styles.treeFoot}>{treeFoot}</div>}
           </aside>
           <main className={wide ? styles.mainWide : styles.main}>
             {wide ? children : <div className={styles.reading}>{children}</div>}

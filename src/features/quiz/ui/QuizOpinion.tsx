@@ -11,7 +11,7 @@ const IN_PROGRESS_RETRY_LIMIT = 5;
 /** 의견 칸의 상태 — 쓰는 중(받은 글) · 만드는 중이라 기다림(스스로 다시 청함) · 끝 · 자리가 참 · 다시 청해도 만드는 중 · 받지 못함 */
 type OpinionView = { phase: "writing" | "waiting" | OpinionOutcome; text: string };
 
-/** 정답 앞의 "모델의 의견" — 저장된 시도 하나의 의견을 스스로 한 번 청하고 오는 대로 그린다(채점은 고르지 않는다).
+/** 정답 아래의 "모델의 의견" — 저장된 시도 하나의 의견을 스스로 한 번 청하고 오는 대로 그린다(채점은 고르지 않는다).
  *  질문마다 `key` 로 새로 그린다 — 사라지면(다음 질문 · 화면을 떠남) 요청과 기다림을 끊고, 늦게 온 글은 버린다.
  *  글은 글자로만 그린다(채팅의 답과 같다 — HTML 로 읽지 않는다). 실패는 칸 안의 조용한 한 줄이고 퀴즈의 흐름은 그대로다. */
 export default function QuizOpinion({ attemptId }: { attemptId: string }) {

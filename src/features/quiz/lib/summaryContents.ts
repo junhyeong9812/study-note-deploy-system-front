@@ -14,7 +14,7 @@ export function contentsEntries(sections: SummarySection[]): ContentsEntry[] {
   return entries;
 }
 
-/** 그 절이 든 항목의 자리 — 절을 아직 모르면(스크롤하기 전) 첫 항목 */
+/** 그 절이 든 항목의 자리 — 절을 아직 모르거나 첫 절의 앞이면 첫 항목 */
 export function entryIndexOf(entries: ContentsEntry[], sectionId: string | null): number {
   const index = entries.findIndex((entry) => entry.section.id === sectionId || entry.children.some((child) => child.id === sectionId));
   return Math.max(index, 0);
