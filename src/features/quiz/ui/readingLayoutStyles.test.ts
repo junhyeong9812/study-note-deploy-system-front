@@ -19,6 +19,10 @@ describe("학습 화면의 배치 규칙", () => {
     const rows = pinned.split("@media")[0].match(/grid-template-rows:[^;]*;/g) ?? [];
     expect(rows).toHaveLength(2);
     for (const row of rows) expect(row).toMatch(/minmax\(var\(--chat-min\), 1fr\);$/);
+    // 변수를 쓰는 것만으로는 모자라다 — 값이 작아지면 입력 줄이 다시 잘린다
+    const chatMinimum = ruleOf(topic, "\n.topic").match(/--chat-min:\s*([\d.]+)rem;/);
+    expect(chatMinimum, "--chat-min 은 rem 값").not.toBeNull();
+    expect(Number(chatMinimum?.[1])).toBeGreaterThanOrEqual(16);
   });
   it("긴 코드를 칸 안에서 꺾는다 — 주제 화면과 단계 학습 · 복습의 맨 바깥 칸에서 물려받는다", () => {
     expect(ruleOf(topic, "\n.topic")).toContain("overflow-wrap: break-word");
