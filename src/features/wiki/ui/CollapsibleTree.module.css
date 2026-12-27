@@ -1,0 +1,23 @@
+/* 전체 트리 — 한 줄 32px(폰 44px), 아래 단계는 왼쪽의 가는 선으로 들여 쓴다 */
+.page { max-width: 744px; font-size: var(--text-sm); line-height: 20px; }
+.tree { margin-top: var(--space-3); }
+.page ul { list-style: none; }
+.page ul ul { margin-left: 11px; padding-left: 13px; border-left: 1px solid var(--line); }
+.row { display: flex; align-items: center; gap: var(--space-2); min-height: 32px; }
+.toggle {
+  display: grid; place-items: center; flex: none; width: 24px; height: 24px;
+  border: none; background: none; color: inherit; cursor: pointer;
+}
+.toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+.space { flex: none; width: 24px; }
+.row a { display: inline-flex; align-items: center; min-width: 24px; min-height: 24px; text-decoration: none; overflow-wrap: anywhere; }
+.row a:hover { text-decoration: underline; }
+.folder { font-weight: 700; }
+.count { color: var(--muted); font-size: var(--text-xs); }
+/* 아래가 없는 것이 많으면 두 열로 — 자리가 모자라면 한 열 */
+.leaves { columns: 2 17rem; column-gap: var(--space-6); }
+.leaves li { break-inside: avoid; }
+@media (max-width: 719px) {
+  .row, .row a { min-height: 44px; }
+  .toggle { width: 44px; height: 44px; margin: 0 -10px; }
+}

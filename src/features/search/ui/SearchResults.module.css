@@ -1,0 +1,7 @@
+.quiet { margin-top: var(--space-4); color: var(--muted); }
+.results { margin-top: var(--space-3); list-style: none; }
+.result { padding: var(--space-4) 0; }
+.result + .result { border-top: 1px solid var(--line); }
+.result a { font-size: 1.125rem; font-weight: 700; line-height: 28px; overflow-wrap: anywhere; }
+.place { color: var(--muted); font-size: var(--text-xs); line-height: 20px; overflow-wrap: anywhere; }
+.snippet { margin-top: var(--space-1); font-size: 0.9375rem; line-height: 25px; }

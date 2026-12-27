@@ -1,12 +1,32 @@
-/* 트리 nav — 데스크톱은 헤더 아래 sticky, 좁은 화면 드로어에선 드로어가 스크롤하므로 sticky 해제.
-   3단계 드로어에 필요한 최소 이전(nav 컨테이너만) — 내부 항목 스타일은 5단계. */
+/* 트리 nav — 데스크톱은 헤더 아래 sticky, 좁은 화면 드로어에선 드로어가 스크롤하므로 sticky 해제. */
 .nav {
   padding: var(--space-4) 0;
   position: sticky; top: var(--header-h);
   max-height: calc(100vh - var(--header-h));
   overflow-y: auto; overflow-x: hidden;
-  overflow-wrap: anywhere;   /* 긴 이름은 줄을 바꾼다 — 개수와 › 가 밀려 잘리지 않게 */
+  overflow-wrap: anywhere;   /* 긴 이름은 줄을 바꾼다 — 개수와 꺾쇠가 밀려 잘리지 않게 */
+  font-size: var(--text-sm); line-height: 20px;
 }
+.nav a { text-decoration: none; outline-offset: -3px; }   /* 초점의 테두리가 칸의 끝에서 잘리지 않게 안쪽에 */
+.nav a:hover { text-decoration: underline; }
+/* 상단: 뒤로(좌) · 전체트리(우) — 음수 마진 없이 칸의 전폭 사용 (횡스크롤 원인 제거) */
+.top {
+  display: flex; justify-content: space-between; padding: 0 var(--space-6) var(--space-3);
+  color: var(--muted); font-size: var(--text-xs); line-height: 24px;
+}
+.top a { display: flex; align-items: center; gap: var(--space-1); color: var(--muted); }
+.backward { transform: rotate(180deg); }
+.name { padding: 0 var(--space-6) var(--space-2); font-size: var(--text-md); font-weight: 700; line-height: 24px; }
+.nav ul { list-style: none; }
+.nav li a { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 34px; padding: var(--space-1) var(--space-6); }
+.count { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--text-xs); white-space: nowrap; }
+.nav li .doc { color: var(--muted); }
 @media (max-width: 1199px) {
   .nav { position: static; max-height: none; }
+}
+@media (max-width: 719px) {
+  .top { padding: 0 var(--space-4) var(--space-2); }
+  .top a { min-height: 44px; }
+  .name { padding: 0 var(--space-4) var(--space-2); }
+  .nav li a { min-height: 44px; padding: var(--space-1) var(--space-4); }
 }

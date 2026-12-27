@@ -1,9 +1,12 @@
 import Link from "next/link";
 import Header from "@/shared/ui/Header";
 import narrowPage from "@/shared/ui/narrowPage.module.css";
+import pageTitle from "@/shared/ui/pageTitle.module.css";
 import type { TreeNode } from "@/shared/api/backend";
 import { openableDoc } from "@/features/wiki/lib/tree";
 import { displayCommitTitle, seoulDateTime } from "@/features/history/lib/historyText";
+import PathText from "@/features/wiki/ui/PathText";
+import styles from "./RecentChanges.module.css";
 
 /** backend `GET /api/history/recent` 의 답(보이는 칸만 — 그 밖의 칸은 읽지 않는다) */
 export interface RecentChangesData {
@@ -51,40 +54,40 @@ export default function RecentChangesView({ data, tree }: { data: RecentChangesD
       <Header />
       <main className={narrowPage.page}>
         <section aria-label="최근 바뀐 글">
-          <h1 style={{ marginBottom: "1.5rem", fontSize: "1.3rem" }}>최근 바뀐 글</h1>
+          <div className={pageTitle.head}><h1 className={pageTitle.title}>최근 바뀐 글</h1></div>
           {data === null || tree === null
-            ? <p style={{ color: "var(--muted)" }}>지금은 최근 바뀐 글을 불러올 수 없습니다.</p>
+            ? <p className={styles.quiet}>지금은 최근 바뀐 글을 불러올 수 없습니다.</p>
             : (
               <>
                 {!data.complete && (
-                  <p style={{ color: "var(--muted)", marginBottom: "1rem" }}>
+                  <p className={styles.quiet}>
                     {data.history?.shallow === true ? "이력을 다 갖고 있지 않습니다." : "이력을 확인하는 중입니다."}
                   </p>
                 )}
-                {days.length === 0 && <p style={{ color: "var(--muted)" }}>최근 바뀐 글이 없습니다.</p>}
+                {days.length === 0 && <p className={styles.quiet}>최근 바뀐 글이 없습니다.</p>}
                 {days.map((day) => (
-                  <div key={day.date} style={{ marginBottom: "1.5rem" }}>
-                    <h2 style={{ fontSize: "1rem", marginBottom: "0.5rem" }}>{day.date}</h2>
-                    <ul style={{ listStyle: "none", display: "grid", gap: "0.75rem" }}>
+                  <div key={day.date} className={styles.day}>
+                    <h2 className={styles.date}>{day.date}</h2>
+                    <ul>
                       {day.commits.map((commit) => (
-                        <li key={commit.sha} data-commit={commit.sha}
-                            style={{ border: "1px solid var(--line)", borderRadius: 8, padding: "0.6rem 1rem" }}>
-                          <time dateTime={commit.at} style={{ color: "var(--muted)", marginRight: "0.75rem" }}>{commit.time}</time>
-                          <span data-commit-title>{commit.title}</span>
-                          <ul style={{ listStyle: "none", marginTop: "0.4rem", display: "grid", gap: "0.2rem" }}>
-                            {commit.docs.map((doc, index) => {
-                              const pagePath = doc.path.replace(/\.md$/, "");
-                              return (
-                                <li key={`${doc.path}#${index}`} style={{ fontSize: "0.9rem" }}>
-                                  <Link href={`/wiki/${pagePath}`} style={{ padding: "4px 0" }}>{pagePath}</Link>{" "}
-                                  <span style={{ color: "var(--muted)", fontSize: "0.8rem" }}>({KIND_LABEL[doc.kind] ?? doc.kind})</span>
-                                </li>
-                              );
-                            })}
-                          </ul>
-                          {commit.moreDocs > 0 && (
-                            <p style={{ color: "var(--muted)", fontSize: "0.8rem", marginTop: "0.3rem" }}>외 {commit.moreDocs}개</p>
-                          )}
+                        <li key={commit.sha} data-commit={commit.sha} className={styles.commit}>
+                          <time dateTime={commit.at}>{commit.time}</time>
+                          <div>
+                            <p data-commit-title className={styles.title}>{commit.title}</p>
+                            <ul className={styles.docs}>
+                              {commit.docs.map((doc, index) => {
+                                const pagePath = doc.path.replace(/\.md$/, "");
+                                return (
+                                  <li key={`${doc.path}#${index}`}>
+                                    {/* 글이 수백 줄까지 한 쪽에 선다 — 미리 받으면 요청이 몰려 앞단의 제한에 걸린다 */}
+                                    <Link href={`/wiki/${pagePath}`} prefetch={false}><PathText path={pagePath} /></Link>{" "}
+                                    <span>{KIND_LABEL[doc.kind] ?? doc.kind}</span>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                            {commit.moreDocs > 0 && <p className={styles.more}>외 {commit.moreDocs}개</p>}
+                          </div>
                         </li>
                       ))}
                     </ul>

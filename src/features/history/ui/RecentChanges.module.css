@@ -1,0 +1,15 @@
+/* 날짜 | 시각 | 커밋의 제목과 바뀐 글 — 폰에서는 날짜가 위로 */
+.quiet { margin-top: var(--space-4); color: var(--muted); }
+.day { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 0 var(--space-6); padding: var(--space-4) 0; }
+.day + .day { border-top: 1px solid var(--line); }
+.date { font-size: var(--text-md); line-height: 26px; }
+.day ul { list-style: none; }
+.commit { display: grid; grid-template-columns: 52px minmax(0, 1fr); padding-bottom: var(--space-3); line-height: 26px; }
+.commit time { color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.title { overflow-wrap: anywhere; }
+.docs, .more { color: var(--muted); font-size: var(--text-sm); line-height: 24px; }
+.docs { overflow-wrap: anywhere; }
+.docs a { padding: 2px 0; }
+@media (max-width: 719px) {
+  .day { grid-template-columns: minmax(0, 1fr); }
+}
