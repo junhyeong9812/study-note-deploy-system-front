@@ -59,7 +59,7 @@ describe("목차", () => {
     const [wide, compact] = layoutStyles.split("@media (max-width: 1199px)");
     expect(wide).toMatch(/\.page > \.narrowDock \{ display: none; \}/);
     expect(compact).toMatch(/\.page > \.narrowDock \{ display: flex; \}/);
-    expect(compact).toMatch(/scroll-padding-bottom: 76px/);
+    expect(compact).toMatch(/html:has\(\.page\):not\(:has\(\.narrowDock :focus\)\) \{ scroll-padding-bottom: 76px; \}/);
   });
 });
 

@@ -1,7 +1,8 @@
 /* 단계 학습과 오늘의 복습의 칸 — 절 · 예측 · 대조 · 인출 · 확정 · 결과 · 통합. 상자 없이 선으로 나눈다. 배치는 화면마다 따로(StudyTopicLayout · ReviewTodayView). 색은 기존 토큰만 */
 /* 긴 코드 · 식별자는 칸 안에서 꺾는다 — 정답 · 예측 · 제목 · 요소 글 · 목차가 모두 물려받는다 */
 .page { overflow-wrap: break-word; }
-html:has(.page) { scroll-padding-top: var(--header-h); }   /* 키보드 초점과 건너뛴 절이 붙은 머리띠에 가리지 않게 */
+/* 키보드 초점과 건너뛴 절이 붙은 머리띠에 가리지 않게. 머리띠 안에 초점이 있으면 두지 않는다 — 이미 보이는데 쪽이 따라 움직인다 */
+html:has(.page):not(:has(header :focus)) { scroll-padding-top: var(--header-h); }
 .back { font-size: var(--text-xs); font-weight: 700; line-height: 28px; }
 /* 한 줄에 홀로 선 이동 링크의 누르는 자리 */
 .back a, .page > p > a, .step > p > a { display: inline-block; min-height: 24px; }
