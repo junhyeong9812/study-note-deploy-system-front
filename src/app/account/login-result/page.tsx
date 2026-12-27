@@ -42,7 +42,7 @@ export default async function LoginResultPage({ searchParams }: { searchParams: 
         {reason === "pending" ? <>{goBack}{loginAgain}</> : <>{loginAgain}{goBack}</>}
       </p>
       {/* 신청 · 거절 · 정지인 사람은 로그인할 수 없다 — 저장된 것과 지우는 법을 아는 길이 여기뿐이다 */}
-      <p style={{ marginTop: "1.5rem", fontSize: "var(--text-sm)" }}><Link href="/account/data-notice">저장하는 정보와 지우는 법</Link></p>
+      <p style={{ marginTop: "1.5rem", fontSize: "var(--text-sm)" }}><Link href="/account/data-notice" style={{ padding: "4px 0" }}>저장하는 정보와 지우는 법</Link></p>
     </main>
   );
 }

@@ -76,7 +76,7 @@ export default function RecentChangesView({ data, tree }: { data: RecentChangesD
                               const pagePath = doc.path.replace(/\.md$/, "");
                               return (
                                 <li key={`${doc.path}#${index}`} style={{ fontSize: "0.9rem" }}>
-                                  <Link href={`/wiki/${pagePath}`}>{pagePath}</Link>{" "}
+                                  <Link href={`/wiki/${pagePath}`} style={{ padding: "4px 0" }}>{pagePath}</Link>{" "}
                                   <span style={{ color: "var(--muted)", fontSize: "0.8rem" }}>({KIND_LABEL[doc.kind] ?? doc.kind})</span>
                                 </li>
                               );

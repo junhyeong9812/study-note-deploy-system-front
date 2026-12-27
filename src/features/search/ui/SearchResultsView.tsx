@@ -40,7 +40,7 @@ export default function SearchResultsView({ query, data, failed }: {
                 <li key={`${result.path}#${result.chunk_no}`}
                     style={{ border: "1px solid var(--line)", borderRadius: 10, padding: "1rem 1.25rem" }}>
                   <Link href={`/wiki/${result.path.split("/").slice(0, -1).join("/")}`}
-                        style={{ fontWeight: 600 }}>
+                        style={{ fontWeight: 600, padding: "4px 0" }}>
                     {result.heading || result.path}
                   </Link>
                   <span style={{ marginLeft: "0.6rem", fontSize: "0.75rem", color: "var(--muted)" }}>

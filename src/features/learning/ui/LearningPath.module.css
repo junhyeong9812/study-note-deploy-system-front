@@ -5,6 +5,8 @@ body:has(.page) { --page-width: 1200px; }   /* 푸터가 본문과 같은 자리
 .quiet { color: var(--muted); font-size: var(--text-sm); }
 .notice { color: var(--muted); font-size: var(--text-sm); margin-bottom: var(--space-4); }
 .back { font-size: var(--text-sm); margin-bottom: var(--space-2); }
+/* 글자가 작은 링크 — 줄의 높이는 그대로 두고 누르는 자리만 24px 넘게 */
+.back a, .topicLine a { padding: 4px 0; }
 
 /* 맨 위의 이어서 공부 · 처음부터 시작 */
 .start {
@@ -34,8 +36,9 @@ body:has(.page) { --page-width: 1200px; }   /* 푸터가 본문과 같은 자리
   border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg);
 }
 .cardTitle { font-size: var(--text-md); overflow-wrap: anywhere; }
+.cardTitle a { display: block; }   /* 줄 높이(26px) 전체가 눌린다 */
 .count { color: var(--muted); font-size: var(--text-sm); }
-.next { font-size: var(--text-sm); overflow-wrap: anywhere; }
+.next { font-size: var(--text-sm); overflow-wrap: anywhere; padding: 1px 0; }
 .done { color: var(--accent); font-size: var(--text-sm); font-weight: 600; }
 
 /* 진행 막대 — 끝낸 비율만큼 채운 얇은 막대 */
