@@ -1,6 +1,7 @@
 /* 단계 학습 화면 — 큰 화면은 절들 | 오른쪽 질문 칸(머리띠 아래에 붙는다), 좁은 화면은 세로 한 줄. 색은 기존 토큰만(다크 모드는 토큰이 바꾼다). */
 /* 긴 코드 · 식별자는 칸 안에서 꺾는다 — 정답 · 예측 · 제목 · 요소 글 · 목차가 모두 물려받는다 */
 .page { max-width: 1400px; margin: 0 auto; padding: var(--space-6); overflow-wrap: break-word; }
+body:has(.page) { --page-width: 1400px; }   /* 푸터가 본문과 같은 자리에서 시작한다(SiteFooter) */
 @media (max-width: 719px) {
   .page { padding: var(--space-4); }
 }
