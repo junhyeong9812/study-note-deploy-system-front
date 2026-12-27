@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Header from "@/shared/ui/Header";
+import narrowPage from "@/shared/ui/narrowPage.module.css";
 import type { TreeNode } from "@/shared/api/backend";
 import { openableDoc } from "@/features/wiki/lib/tree";
 import { displayCommitTitle, seoulDateTime } from "@/features/history/lib/historyText";
@@ -48,7 +49,7 @@ export default function RecentChangesView({ data, tree }: { data: RecentChangesD
   return (
     <div>
       <Header />
-      <main style={{ maxWidth: 800, margin: "0 auto", padding: "2rem 1.5rem" }}>
+      <main className={narrowPage.page}>
         <section aria-label="최근 바뀐 글">
           <h1 style={{ marginBottom: "1.5rem", fontSize: "1.3rem" }}>최근 바뀐 글</h1>
           {data === null || tree === null

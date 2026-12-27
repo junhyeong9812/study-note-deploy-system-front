@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Header from "@/shared/ui/Header";
+import narrowPage from "@/shared/ui/narrowPage.module.css";
 import type { SearchData } from "@/shared/api/backend";
 import { KIND_LABEL } from "@/features/wiki/lib/tree";
 
@@ -21,7 +22,7 @@ export default function SearchResultsView({ query, data, failed }: {
   return (
     <div>
       <Header />
-      <main style={{ maxWidth: 800, margin: "0 auto", padding: "2rem 1.5rem" }}>
+      <main className={narrowPage.page}>
         <h1 style={{ marginBottom: "1.5rem", fontSize: "1.3rem" }}>
           {query ? <>검색: <em>{query}</em></> : "검색"}
         </h1>

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import narrowPage from "@/shared/ui/narrowPage.module.css";
 
 // 로그인되지 않았을 때만 오는 쪽(실패 · 가입 신청) — 색인하지 않는다
 export const metadata = { robots: { index: false, follow: false } };
@@ -33,7 +34,7 @@ export default async function LoginResultPage({ searchParams }: { searchParams: 
   const loginAgain = <a href="/api/account/login">다시 로그인</a>;
   const goBack = <Link href="/">돌아가기</Link>;
   return (
-    <main style={{ maxWidth: 800, margin: "0 auto", padding: "2rem 1.5rem" }}>
+    <main className={narrowPage.page}>
       <h1 style={{ marginBottom: "1rem", fontSize: "1.3rem" }}>GitHub 로그인</h1>
       <p style={{ marginBottom: "1.5rem" }}>{REASON_TEXTS.get(reason) ?? UNKNOWN_TEXT}</p>
       <p style={{ display: "flex", gap: "1.5rem" }}>
