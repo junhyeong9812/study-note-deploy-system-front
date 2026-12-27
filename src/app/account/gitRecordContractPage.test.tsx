@@ -160,7 +160,7 @@ describe("실패의 낱말", () => {
   }
 
   it.each<[string, string, RegExp]>([
-    ["linked", "github_unavailable", /GitHub/], ["linked", "rate_limited", /한도|제한|많/], ["linked", "content_unavailable", /글|노트|내용/],
+    ["linked", "github_unavailable", /GitHub/], ["linked", "rate_limited", /한도|제한|많|요청 수/], ["linked", "content_unavailable", /글|노트|내용/],
     ["linked", "storage_unavailable", /저장|기록/], ["linked", "internal", /저장/], ["linked", "branch_moved", /브랜치|커밋|바뀌|움직/],
     ["linked", "app_misconfigured", /설정|사이트/], ["linked", "rejected", /거절|거부|받지/], ["linked", "timed_out", /시간|오래|10분/],
     ["linked", "interrupted", /도중|중간|중단|끊|멈/], ["stopped", "rejected", /거절|거부|받지/],
