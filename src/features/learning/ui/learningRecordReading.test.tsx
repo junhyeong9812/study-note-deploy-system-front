@@ -8,7 +8,7 @@ import HistoryBarChart from "./HistoryBarChart";
 import Header from "@/shared/ui/Header";
 
 /*
- * ⑩ S4 조각 2(T4) 리뷰의 반영 — 막대의 title 에 읽음의 수 · 모달 "경로" 탭의 칸에 읽을 글의 낱말("읽음" · "읽기 전").
+ * ⑩ S4 조각 2(T4) 의견의 반영 — 막대의 title 에 읽음의 수 · 모달 "경로" 탭의 칸에 읽을 글의 낱말("읽음" · "읽기 전").
  */
 
 vi.mock("@/shared/lib/logger", () => ({ log: vi.fn() }));
