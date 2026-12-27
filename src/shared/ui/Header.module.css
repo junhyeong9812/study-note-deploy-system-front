@@ -1,14 +1,20 @@
-/* 헤더 — 높이 고정(--header-h): 좁은 화면 드로어가 이 높이 아래에서 시작하므로 정렬 기준.
+/* 헤더 — 두 줄을 합친 높이 고정(--header-h): 좁은 화면 드로어와 붙는 칸이 이 높이 아래에서 시작하므로 정렬 기준.
    3단계(모바일 햄버거)에 필요한 최소 이전 — 헤더 컨테이너만. (design.md §8, log 기록) */
 .header {
-  display: flex; align-items: center; gap: var(--space-6);
-  height: var(--header-h); padding: 0 var(--space-6);
-  border-bottom: 1px solid var(--line);
+  display: grid; grid-template: minmax(0, 1fr) 40px / minmax(0, 1fr);   /* 기록 · 로그인 상태를 기다리는 동안에도 둘째 줄의 높이는 같다 */
+  height: var(--header-h);
   position: sticky; top: 0; z-index: var(--z-header);
   background: var(--bg);
 }
+.siteRow, .learningRow {
+  display: flex; align-items: center; gap: var(--space-6);
+  padding: 0 var(--space-6);
+  border-bottom: 1px solid var(--line);
+}
 .brand { font-weight: 700; color: var(--fg); white-space: nowrap; }
 .navLink { color: var(--fg); font-size: var(--text-sm); white-space: nowrap; }
+/* 둘째 줄의 오른쪽 끝 — 자리가 모자라면 GitHub 이름이 줄어든다 */
+.account { display: flex; align-items: center; gap: var(--space-3); min-width: 0; margin-left: auto; }
 /* 검색 칸의 입력이 제 기본 폭(약 215px)을 고집하지 않고 남은 자리만큼 줄게 — 어느 폭에서도 머리의 다른 것 위로 겹치거나 화면 밖으로 넘치지 않는다 */
 .header input { min-width: 0; }
 /* 공부 기록의 모달은 머리띠 안에서 화면에 고정된다 — 열린 동안 머리띠의 쌓임을 드로어(좁은 화면의 트리) 위로 올린다 */
@@ -17,28 +23,18 @@
 /* 중간 폭 — 검색 칸의 자리(입력 140px 이상)를 남기게 틈을 줄이고 머리의 링크(최근 바뀐 글)는 두 글자로
    (글자를 0 크기로 두고 짧은 이름을 그린다 — 접근 이름은 aria-label). 좁은 화면(<720)도 같다 */
 @media (max-width: 959px) {
-  .header { gap: var(--space-4); padding: 0 var(--space-4); }
+  .siteRow, .learningRow { gap: var(--space-4); padding: 0 var(--space-4); }
   .shortLabel { font-size: 0; }
   .shortLabel::after { content: attr(data-short-label); font-size: var(--text-sm); }
 }
 
 @media (max-width: 719px) {
-  .header { gap: var(--space-2); padding: 0 var(--space-3); }
+  .siteRow { gap: var(--space-2); padding: 0 var(--space-3); }
+  .learningRow { gap: var(--space-3); padding: 0 var(--space-3); }
   /* 좁은 화면의 머리는 자리가 없다 — 밖으로 나가는 링크는 넓은 화면에서만 */
   .referenceLink { display: none; }
-  /* 진행 단추 · "공부 시작하기"가 그려졌으면 "로드맵" 글자 링크를 감춘다 — 그것(모달의 "전체 보기")이 /learn 으로 간다(그려지지 않았으면 그대로) */
-  .header:has([data-header-learning]) .learnLink { display: none; }
-  /* 진행 단추가 없으면 "로그인" · "나" 를 남기고 "최근"을 감춘다(아래의 <1060 규칙과 함께) */
-  .header:not(:has(button[data-header-learning])):has(> a[href^="/api/account/login"], > [data-header-only-entry]) .shortLabel { display: none; }
 }
 
-/* "로그인" 링크(머리띠의 바로 아래 것만 — 모달 안의 링크는 그대로)까지 놓으면 검색 입력이 140px 아래로 밀리는 폭:
-   진행 단추가 있으면 링크를 감추고(모달의 "나" 탭에 있다), 없으면 모달을 열 수 없으니 링크를 남기고 밖으로 나가는 링크를 감춘다 */
-@media (max-width: 1059px) {
-  .header:has(button[data-header-learning]) > a[href^="/api/account/login"] { display: none; }
-  .header:not(:has(button[data-header-learning])):has(> a[href^="/api/account/login"], > [data-header-only-entry]) .referenceLink { display: none; }
-}
-
-@media (max-width: 389px) {
-  .header:not(:has(button[data-header-learning])):has(> a[href^="/api/account/login"], > [data-header-only-entry]) { gap: var(--space-1); }
+@media (max-width: 359px) {
+  .learningRow { gap: var(--space-2); }
 }
