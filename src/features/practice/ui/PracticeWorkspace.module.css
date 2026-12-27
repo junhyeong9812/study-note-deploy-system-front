@@ -69,6 +69,7 @@
     grid-template-areas: "head" "statement" "tree" "editor" "review";
     height: auto; min-height: 0; padding: var(--space-4);
   }
+  .workspace:not(:has(> .reviews)) { grid-template-areas: "head" "statement" "tree" "editor"; }
   .statement { max-height: 60vh; }
   .tree { overflow: visible; }
   .editorBox { flex: none; height: 70vh; height: 70dvh; }
