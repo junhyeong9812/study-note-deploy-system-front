@@ -13,8 +13,9 @@ import GitRecordView from "./GitRecordView";
 const NOW = new Date("2026-12-26T03:00:00Z");
 const INSTALL_URL = "https://github.com/apps/study-note/installations/new";
 const SETTINGS_URL = "https://github.com/settings/installations/42";
+const LINK_ID = "11111111-1111-4111-8111-111111111111";
 const LINK = {
-  repository_name: "octocat/study", private: true, state: "linked", reason: null, saving: false,
+  link_id: LINK_ID, repository_name: "octocat/study", private: true, state: "linked", reason: null, saving: false,
   last_success_at: "2026-12-25T20:00:00Z", last_attempt_at: "2026-12-25T20:00:00Z", next_manual_save_at: null, settings_url: SETTINGS_URL,
 };
 const REPOSITORY = { id: 7, name: "octocat/study", private: true, fork: false };
@@ -406,7 +407,7 @@ describe("연결 끊기", () => {
     expect(callsTo("/unlink")).toEqual([]);
     await press("연결 끊기");
     await press("연결 끊기 확인");
-    expect(callsTo("/unlink").map((call) => call.body)).toEqual(['{"confirm":"unlink"}']);
+    expect(callsTo("/unlink").map((call) => call.body)).toEqual([JSON.stringify({ confirm: "unlink", link_id: LINK_ID })]);
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("저장소 연결하기");
     expect(panel()).toHaveFocus();
   });

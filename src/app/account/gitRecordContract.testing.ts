@@ -14,8 +14,9 @@ export const GIT_RECORD = "/api/account/git-record";
 export const INSTALL_URL = "https://github.com/apps/study-note-record/installations/new";
 export const SETTINGS_URL = "https://github.com/settings/installations/7001";
 export const REPOSITORY = { id: 4242, name: "octocat/my-study", private: true, fork: false };
+export const LINK_ID = "6f1c2b1e-3a52-4c1b-9b57-0d6a4e8f7a21";
 export const LINK = {
-  repository_name: "octocat/my-study", private: true, state: "linked", reason: null as string | null, saving: false,
+  link_id: LINK_ID, repository_name: "octocat/my-study", private: true, state: "linked", reason: null as string | null, saving: false,
   last_success_at: "2026-12-26T12:00:00Z" as string | null, last_attempt_at: "2026-12-26T12:00:00Z" as string | null,
   next_manual_save_at: null as string | null, settings_url: SETTINGS_URL as unknown,
 };

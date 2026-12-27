@@ -43,7 +43,7 @@ const REFUSAL_TEXTS = new Map<string, string>([
   ["repository_archived", `보관되었거나 쓸 수 없게 된 저장소입니다. 다른 저장소를 고른 뒤 ${CHECK_AGAIN}`],
   ["repository_changed", `그 사이 GitHub 에서 고른 저장소가 바뀌어 연결하지 않았습니다. ${CHECK_AGAIN}`],
   ["repository_public", `그 사이 저장소가 공개로 바뀌어 연결하지 않았습니다. ${CHECK_AGAIN}`],
-  ["link_changed", "그 사이 다른 창에서 연결이 바뀌어 연결하지 않았습니다. 지금의 상태를 확인해 주세요."],
+  ["link_changed", "그 사이 다른 창에서 연결이 바뀌어 처리하지 않았습니다. 지금의 상태를 확인해 주세요."],
   ["storage_unavailable", "사이트의 데이터베이스에 문제가 있어 처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요."],
   ["github_unavailable", "GitHub 에서 답을 받지 못했습니다. 잠시 뒤 다시 시도해 주세요."],
   ["git_record_misconfigured", "사이트 쪽의 GitHub 설정이 잘못되어 지금은 연결할 수 없습니다."],

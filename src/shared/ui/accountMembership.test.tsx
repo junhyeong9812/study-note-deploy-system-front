@@ -87,7 +87,7 @@ describe("로그인 전의 '나' 탭", () => {
 describe("'나' 탭의 깃 저장", () => {
   const LINK_NAME = "GitHub 저장소에 기록 저장";
   const LINK = {
-    repository_name: "octocat/study", private: true, state: "linked", reason: null, saving: false,
+    link_id: "11111111-1111-4111-8111-111111111111", repository_name: "octocat/study", private: true, state: "linked", reason: null, saving: false,
     last_success_at: "2026-12-25T20:00:00Z", last_attempt_at: null, next_manual_save_at: null, settings_url: null,
   };
   const on = (link: unknown): Answer => () => backendResponse(200, { success: true, data: { available: true, install_url: null, link } });

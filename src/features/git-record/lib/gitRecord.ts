@@ -1,9 +1,9 @@
 /** 깃 저장(내 GitHub 저장소에 학습 기록을 올리기)의 상태와 요청 — 브라우저에서만 부른다 */
 import { callQuizRoute } from "@/features/quiz/lib/browserQuizApi";
 
-/** 연결한 저장소와 마지막 저장. `private` 는 연결하거나 마지막으로 저장한 때에 본 값이다 */
+/** 연결한 저장소와 마지막 저장. `linkId` 는 연결할 때마다 새 번호라 같은 저장소여도 연결이 바뀐 것을 가른다. `private` 는 연결하거나 마지막으로 저장한 때에 본 값이다 */
 export interface GitRecordLink {
-  repositoryName: string; private: boolean; state: "linked" | "stopped"; reason: string | null; saving: boolean;
+  linkId: string; repositoryName: string; private: boolean; state: "linked" | "stopped"; reason: string | null; saving: boolean;
   lastSuccessAt: string | null; lastAttemptAt: string | null; nextManualSaveAt: string | null; settingsUrl: string | null;
 }
 /** 꺼짐 · 로그인되어 있지 않음 · 켜짐(`link` 가 null 이면 연결 없음) */
@@ -31,13 +31,13 @@ const isTimeOrNull = (value: unknown): value is string | null => value === null 
 function readLink(value: unknown): GitRecordLink | null | undefined {
   if (value === null) return null;
   const link = value as Record<string, unknown> | undefined;
-  if (typeof link?.repository_name !== "string" || typeof link.private !== "boolean" || typeof link.saving !== "boolean") return undefined;
+  if (typeof link?.link_id !== "string" || typeof link.repository_name !== "string" || typeof link.private !== "boolean" || typeof link.saving !== "boolean") return undefined;
   if (link.state !== "linked" && link.state !== "stopped") return undefined;
   if (link.reason !== null && typeof link.reason !== "string") return undefined;
   const { last_success_at: lastSuccessAt, last_attempt_at: lastAttemptAt, next_manual_save_at: nextManualSaveAt } = link;
   if (!isTimeOrNull(lastSuccessAt) || !isTimeOrNull(lastAttemptAt) || !isTimeOrNull(nextManualSaveAt)) return undefined;
   return {
-    repositoryName: link.repository_name, private: link.private, state: link.state, reason: link.reason, saving: link.saving,
+    linkId: link.link_id, repositoryName: link.repository_name, private: link.private, state: link.state, reason: link.reason, saving: link.saving,
     lastSuccessAt, lastAttemptAt, nextManualSaveAt, settingsUrl: gitHubAddress(link.settings_url),
   };
 }
@@ -94,6 +94,6 @@ export const checkRepository = () => post("check", {}, readRepository, GITHUB_CH
 export const linkRepository = (repositoryId: number, publicConfirmed: boolean) =>
   post("link", { repository_id: repositoryId, public_confirmed: publicConfirmed }, readExistingLink, GITHUB_CHECK_REPLY_TIMEOUT_MS);
 export const saveNow = () => post("save", {}, readExistingLink, REPLY_TIMEOUT_MS);
-/** 값은 끊은 연결이 있었는가 */
-export const unlinkRepository = () =>
-  post("unlink", { confirm: "unlink" }, ({ unlinked }) => typeof unlinked === "boolean" ? unlinked : undefined, REPLY_TIMEOUT_MS);
+/** `linkId` 는 화면이 본 연결 — 지금의 연결과 다르면 끊지 않고 409 `link_changed`. 값은 끊은 연결이 있었는가 */
+export const unlinkRepository = (linkId: string) =>
+  post("unlink", { confirm: "unlink", link_id: linkId }, ({ unlinked }) => typeof unlinked === "boolean" ? unlinked : undefined, REPLY_TIMEOUT_MS);

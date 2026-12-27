@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { accountReply, backendResponse } from "@/shared/api/fakeBackend.testing";
 import {
-  ANONYMOUS, GIT_RECORD, INSTALL_URL, LINK, OFF, REPOSITORY, SETTINGS_URL, button, callsTo, content, contentText, edgeError, hasButton, loadPage,
+  ANONYMOUS, GIT_RECORD, INSTALL_URL, LINK, LINK_ID, OFF, REPOSITORY, SETTINGS_URL, button, callsTo, content, contentText, edgeError, hasButton, loadPage,
   newTexts, openPage, pending, press, record, rejected, settle, shownTexts, startFakeScreen, statusReads, stopFakeScreen, succeeded, unlinkConfirmation, unreachable,
   type Answer, type FakeScreen,
 } from "./gitRecordContract.testing";
@@ -309,7 +309,7 @@ describe("지금 저장과 연결 끊기", () => {
     expect(callsTo(fake, "unlink")).toEqual([]);
     fake.record = record(null);
     await press(unlinkConfirmation(first));
-    expect(sentBodies("unlink")).toEqual([{ confirm: "unlink" }]);
+    expect(sentBodies("unlink")).toEqual([{ confirm: "unlink", link_id: LINK_ID }]);
     expect(callsTo(fake, "unlink")[0].headers.get("content-type")).toBe("application/json");
     expect(hasButton("연결 확인")).toBe(true);
     expect(hasButton("지금 저장")).toBe(false);

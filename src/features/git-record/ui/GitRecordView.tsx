@@ -32,7 +32,7 @@ function GitHubLink({ href, children }: { href: string; children: string }) {
 
 /** 저장이 끝난 것을 알리는 글 — 실패의 까닭은 화면이 따로 보인다. 성공 시각이 그대로면 저장했다고 말하지 않는다 */
 function finishedMessage(before: GitRecordLink | null, after: GitRecordLink): Message {
-  if (after.reason !== null) return null;
+  if (after.reason !== null || (before !== null && after.linkId !== before.linkId)) return null;
   if (after.lastSuccessAt !== null && after.lastSuccessAt !== before?.lastSuccessAt) return { role: "status", text: "저장했습니다." };
   return { role: "alert", text: "저장하지 않고 끝났습니다. 저장하는 동안 기록을 지웠거나 연결이 바뀌었을 수 있습니다." };
 }
@@ -177,7 +177,7 @@ export default function GitRecordView() {
     setLink(next);
     if (!next.saving) setMessage(finishedMessage(link, next));
   }, reportFailure("저장", saveRefusalText));
-  const unlink = () => perform("연결을 끊는 중입니다…", unlinkRepository, (existed) => {
+  const unlink = (shown: GitRecordLink) => perform("연결을 끊는 중입니다…", () => unlinkRepository(shown.linkId), (existed) => {
     setLink(null);
     setMessage({ role: "status", text: existed ? "연결을 끊었습니다. 저장소에 올라간 파일은 그대로 남아 있습니다." : "이미 끊겨 있었습니다." });
   }, reportFailure("연결 끊기"));
@@ -213,7 +213,7 @@ export default function GitRecordView() {
         {status?.kind === "off" && <p>GitHub 저장소에 저장하는 기능은 아직 준비 중입니다.</p>}
         {status?.kind === "login_required" && <LoginPanel />}
         {status?.kind === "on" && status.link !== null && (
-          <LinkedPanel key={status.link.repositoryName} link={status.link} savingUnknown={savingUnknown} busy={busy} onSave={save} onUnlink={unlink} />
+          <LinkedPanel key={status.link.linkId} link={status.link} savingUnknown={savingUnknown} busy={busy} onSave={save} onUnlink={unlink} />
         )}
         {status?.kind === "on" && status.link === null && (
           <>
@@ -327,7 +327,7 @@ function useWaiting(until: string | null): boolean {
 }
 
 function LinkedPanel({ link, savingUnknown, busy, onSave, onUnlink }: {
-  link: GitRecordLink; savingUnknown: boolean; busy: boolean; onSave: () => void; onUnlink: () => void;
+  link: GitRecordLink; savingUnknown: boolean; busy: boolean; onSave: () => void; onUnlink: (shown: GitRecordLink) => void;
 }) {
   const [unlinkAsked, setUnlinkAsked] = useState(false);
   const confirmationRef = useRef<HTMLDivElement>(null);
@@ -369,7 +369,7 @@ function LinkedPanel({ link, savingUnknown, busy, onSave, onUnlink }: {
             {link.saving && " 지금 하고 있는 저장은 끝까지 올라갈 수 있습니다."} 사이트의 학습 기록은 지워지지 않습니다.
           </p>
           <p className={styles.actions}>
-            <button type="button" className={styles.button} disabled={busy} onClick={() => { setUnlinkAsked(false); onUnlink(); }}>연결 끊기 확인</button>
+            <button type="button" className={styles.button} disabled={busy} onClick={() => { setUnlinkAsked(false); onUnlink(link); }}>연결 끊기 확인</button>
             <button type="button" className={styles.button} disabled={busy} onClick={() => { setUnlinkAsked(false); unlinkButtonRef.current?.focus(); }}>그만두기</button>
           </p>
         </div>
