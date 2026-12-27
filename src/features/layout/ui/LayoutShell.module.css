@@ -26,6 +26,12 @@
 .tree:focus, .chat:focus { outline: none; }   /* 드로어 포커스 이동용 tabIndex=-1 — 테두리 표시 안 함 */
 .backdrop, .referenceLink { display: none; }
 
+/* 큰 화면의 트리 칸 아래 자리(주제 화면의 목차) — 칸의 바닥에 있고, 긴 글을 읽는 동안 화면 아래에 붙어 따라온다. */
+@media (min-width: 1200px) {
+  .tree:has(> .treeFoot):not([hidden]) { display: flex; flex-direction: column; }
+  .treeFoot { position: sticky; bottom: 0; margin-top: auto; background: var(--bg); }
+}
+
 /* ── 좁은 화면(태블릿·모바일 <1200): 트리·챗 = 겹치는 드로어 (한 번에 하나) ─────────────
    주의: .tree/.chat에 display를 지정하지 않는다 — hidden 속성(UA display:none)이 열림/닫힘을 담당.
    서버·첫 렌더는 데스크톱 상태라도 data-drawer가 none이면 드로어를 숨겨 첫 화면 튀어나옴을 막는다. */

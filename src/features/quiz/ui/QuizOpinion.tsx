@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { requestOpinion, withoutPendingGradeLine, withoutSuggestedGradeLine, type OpinionOutcome } from "@/features/quiz/lib/quizOpinion";
+import button from "@/shared/ui/button.module.css";
 import styles from "./QuizPanel.module.css";
 
 /** 같은 시도의 의견을 만드는 중(409 in_progress)이면 이만큼 기다려 스스로 다시 청한다 — 이 수만큼 */
@@ -10,7 +11,7 @@ const IN_PROGRESS_RETRY_LIMIT = 5;
 /** 의견 칸의 상태 — 쓰는 중(받은 글) · 만드는 중이라 기다림(스스로 다시 청함) · 끝 · 자리가 참 · 다시 청해도 만드는 중 · 받지 못함 */
 type OpinionView = { phase: "writing" | "waiting" | OpinionOutcome; text: string };
 
-/** 정답 아래 "모델의 의견" — 저장된 시도 하나의 의견을 스스로 한 번 청하고 오는 대로 그린다(채점은 고르지 않는다).
+/** 정답 앞의 "모델의 의견" — 저장된 시도 하나의 의견을 스스로 한 번 청하고 오는 대로 그린다(채점은 고르지 않는다).
  *  질문마다 `key` 로 새로 그린다 — 사라지면(다음 질문 · 화면을 떠남) 요청과 기다림을 끊고, 늦게 온 글은 버린다.
  *  글은 글자로만 그린다(채팅의 답과 같다 — HTML 로 읽지 않는다). 실패는 칸 안의 조용한 한 줄이고 퀴즈의 흐름은 그대로다. */
 export default function QuizOpinion({ attemptId }: { attemptId: string }) {
@@ -64,7 +65,7 @@ export default function QuizOpinion({ attemptId }: { attemptId: string }) {
 
   return (
     <section ref={sectionRef} tabIndex={-1} aria-label="모델의 의견" className={styles.opinion}>
-      <p className={styles.opinionHead}>모델의 의견</p>
+      <p className={styles.label}>모델의 의견</p>
       {view.phase === "writing" && text === "" && <p className={styles.quiet}>의견을 쓰는 중…</p>}
       {showsOpinion && text !== "" && <p className={styles.opinionText}>{text}</p>}
       {view.phase === "done" && text === "" && <p role="status" className={styles.quiet}>의견이 비어 있습니다.</p>}
@@ -76,7 +77,7 @@ export default function QuizOpinion({ attemptId }: { attemptId: string }) {
       {view.phase === "in_progress" && <p role="status" className={styles.quiet}>의견을 아직 쓰는 중입니다 — 잠시 뒤 다시 청해 주세요.</p>}
       {view.phase === "busy" && <p role="status" className={styles.quiet}>지금은 의견을 쓸 자리가 없습니다.</p>}
       {showsRetry && (
-        <button type="button" className={styles.button} aria-disabled={retryWriting}
+        <button type="button" className={`${button.secondary} ${styles.alone}`} aria-disabled={retryWriting}
                 onFocus={() => { retryButtonFocused.current = true; }} onBlur={() => { retryButtonFocused.current = false; }}
                 onClick={() => { if (!retryWriting) setRound((count) => count + 1); }}>
           의견 다시 청하기

@@ -1,0 +1,43 @@
+/* 주제 화면의 목차 — 글 머리의 접는 상자 · 트리 칸의 아래 · 좁은 화면의 시트.
+   주의: .list 에 display 를 지정하지 않는다 — hidden 속성(UA display:none)이 접힘을 담당한다. */
+.contents { margin-bottom: var(--space-4); padding: var(--space-2) 0; border-bottom: 1px solid var(--line); font-size: var(--text-sm); }
+.toggle { min-height: 24px; padding: 0; border: none; background: none; color: var(--fg); cursor: pointer; font-size: var(--text-sm); font-weight: 700; }
+.list { margin: var(--space-2) 0 0; padding-left: var(--space-4); line-height: 1.7; }
+.list a { display: block; width: fit-content; max-width: 100%; min-height: 24px; }   /* 누르는 자리 — block 이라 여러 줄이어도 점은 첫 줄에 선다 */
+.list ul { margin: 0; padding-left: var(--space-4); font-size: var(--text-xs); }   /* ### 는 들여 쓴다 */
+
+.title { font-size: var(--text-md); line-height: 24px; }
+.aside { max-height: 60vh; overflow-y: auto; padding: var(--space-4) var(--space-6); border-top: 1px solid var(--line); }
+
+/* 지금 읽는 절을 보이는 목록 — 절마다 작은 칸이 세로선으로 이어지고, 지금 절의 칸이 찬다 */
+.tracked, .tracked ul { list-style: none; margin: 0; padding: 0; }
+.tracked { margin-top: var(--space-1); }
+.tracked > li { position: relative; }
+.tracked > li:not(:last-child)::after { content: ""; position: absolute; top: 20px; bottom: -12px; left: 3.5px; width: 1px; background: var(--line); }
+.tracked a { display: block; padding: 7px 0 7px 22px; color: var(--muted); font-size: var(--text-sm); line-height: 20px; text-decoration: none; overflow-wrap: anywhere; outline-offset: -3px; }
+.tracked a:hover { text-decoration: underline; }
+.tracked > li > a::before {
+  content: ""; position: absolute; z-index: 1; top: 13px; left: 0; width: 8px; height: 8px;
+  border: 1.5px solid var(--edge); border-radius: 2px; background: var(--bg);
+}
+.tracked > [data-current] > a, .tracked a[aria-current] { color: var(--fg); font-weight: 700; }
+.tracked > [data-current] > a::before { border-color: var(--fg); background: var(--fg); }
+.tracked ul a { padding: 2px 0 2px 22px; font-size: var(--text-xs); }
+.tracked > li:not([data-current]) > ul { display: none; }   /* ### 는 지금 절의 것만 — 모두 펼치면 화면의 절반을 넘는다 */
+
+/* 좁은 화면의 시트 — 아래 막대 위로 올라온다(--dock-height · 뒤의 어두운 막은 CsTopicView 가 그린다) */
+.sheet {
+  position: fixed; right: 0; bottom: var(--dock-height, 0px); left: 0; z-index: var(--z-drawer);
+  display: flex; flex-direction: column; max-height: 76vh; max-height: 76dvh; border-top: 2px solid var(--fg); background: var(--bg);
+}
+.sheetHead { flex: none; display: flex; align-items: center; justify-content: space-between; padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--line); }
+.closeButton { min-height: 44px; padding: 0 var(--space-2); border: 0; background: none; color: var(--fg); cursor: pointer; font-size: var(--text-sm); font-weight: 700; }
+.sheetBody { min-height: 0; overflow-y: auto; padding: var(--space-2) var(--space-4); }
+.sheet .tracked > li > a { padding-block: 10px; font-size: var(--text-md); line-height: 24px; }
+.sheet .tracked > li > a::before { top: 18px; }
+.sheet .tracked > li:not(:last-child)::after { top: 26px; bottom: -18px; }
+.sheet .tracked ul a { padding-block: 8px; font-size: var(--text-sm); }
+
+@media (forced-colors: active) {
+  .tracked > [data-current] > a::before { forced-color-adjust: none; border-color: CanvasText; background: CanvasText; }
+}
