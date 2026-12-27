@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import "./fonts/pretendard/pretendard.css";
 import "./globals.css";
 import { THEME_BOOT_SCRIPT } from "@/shared/lib/theme";
 import SiteFooter from "@/shared/ui/SiteFooter";
