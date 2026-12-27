@@ -127,9 +127,26 @@ export default function ChatPanel({
     return () => ownerAbort.abort();
   }, [docPath]);
 
+  // 대화가 바뀌면 끝으로. 칸이 감춰진 동안(닫힌 시트 · 접힌 칸)에는 스크롤되지 않으므로 처음 보일 때로 미룬다 —
+  // 그 사이 대화가 바뀌지 않았으면 미룬 것이 없어, 올려 읽던 자리가 남는다
+  const endWaitingRef = useRef(false);
+  const scrollToEnd = () => {
+    const list = scrollRef.current;
+    if (list === null) return;
+    list.scrollTo({ top: list.scrollHeight });
+    if (list.clientHeight > 0) endWaitingRef.current = false;
+  };
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
-  }, [messages, fold?.open]);   // 접힌 동안에는 스크롤되지 않는다 — 펼 때 끝으로
+    endWaitingRef.current = true;
+    scrollToEnd();
+  }, [messages]);
+  useEffect(scrollToEnd, [fold?.open]);   // 펼 때 끝으로
+  useEffect(() => {
+    if (scrollRef.current === null || typeof ResizeObserver === "undefined") return;   // jsdom 에는 없다
+    const observer = new ResizeObserver(() => { if (endWaitingRef.current) scrollToEnd(); });
+    observer.observe(scrollRef.current);
+    return () => observer.disconnect();
+  }, []);
 
   const send = async () => {
     const question = input.trim();
