@@ -9,6 +9,7 @@ import {
 import { OTHER_SAVE_FINISHED_TEXT, RELINK_REASONS, STALE_SCREEN_REFUSALS, koreanTime, refusalText, saveFailureText, saveRefusalText } from "@/features/git-record/lib/gitRecordTexts";
 import { useLatestAccount } from "@/shared/lib/account";
 import { QUIZ_RECORDS_DELETED_EVENT } from "@/shared/ui/SiteFooter";
+import narrowPage from "@/shared/ui/narrowPage.module.css";
 import styles from "./GitRecordView.module.css";
 
 /** 저장 중일 때 상태를 다시 묻는 사이 */
@@ -243,7 +244,7 @@ export default function GitRecordView() {
   );
 
   return (
-    <main className={styles.page}>
+    <main className={`${narrowPage.page} ${styles.page}`}>
       <h1>GitHub 저장소에 기록 저장</h1>
       <section ref={panelRef} tabIndex={-1} aria-labelledby={headingId} className={styles.panel}>
         <h2 id={headingId}>{panelHeading(status)}</h2>

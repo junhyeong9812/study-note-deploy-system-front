@@ -1,0 +1,21 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+// 시험에는 스타일이 실리지 않는다 — 규칙의 글을 본다
+const styles = readFileSync("src/features/git-record/ui/GitRecordView.module.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+const view = readFileSync("src/features/git-record/ui/GitRecordView.tsx", "utf8");
+
+describe("깃 저장의 쪽의 배치", () => {
+  it("폭과 바깥 여백은 가운데 정렬한 글의 쪽의 것을 쓰고 따로 정하지 않는다", () => {
+    expect(view).toContain("<main className={`${narrowPage.page} ${styles.page}`}>");
+    expect(styles).not.toMatch(/\.page\s*\{/);
+  });
+
+  it("초점을 받는 칸과 확인 묶음은 붙는 머리띠 아래에 선다", () => {
+    expect(styles).toMatch(/\.panel, \.confirmation \{ scroll-margin-top: calc\(var\(--header-h\) \+/);
+  });
+
+  it("긴 저장소 이름은 어디서든 줄을 바꾼다", () => {
+    expect(styles).toMatch(/\.repositoryName \{ overflow-wrap: anywhere; \}/);
+  });
+});
