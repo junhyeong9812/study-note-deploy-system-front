@@ -45,7 +45,7 @@
 - **모달**: 진행 단추 → `role="dialog"`(`aria-modal="true"` · 이름 "공부 기록") — "기록" 탭으로. 사용자 표시 → 같은 모달의 "나" 탭으로.
   - `role="tablist"`(이름 "공부 기록의 보기") — 탭 "기록" · "경로" · "나"(`aria-selected`) · 보이는 `tabpanel` 은 고른 탭 하나.
   - 기록 탭: 막대 `role="img"`(이름 "최근 12주의 공부량" · 84개 · 같은 꼴) + 탭의 첫 목록 `ol` — 줄(`li`)마다 "MM-DD (요일)" · "<낸 수>문제 · <맞은 수> 맞음" · 주제 링크(이름 = 주제 이름 → `/wiki/<topic>`)와 "<낸 수> 가운데 <맞은 수> 맞음" · 끝낸 주제가 있으면 "끝냄: <이름>, <이름>". `days` 가 비면 "아직 기록이 없습니다."
-  - 경로 탭: 처음 고를 때 `/api/learning/paths` 를 한 번(그 전에도 · 다시 골라도 부르지 않는다). Part 묶음의 제목 · 경로마다 이름 · "<전체> 가운데 <끝낸 수>" · `role="progressbar"`(`aria-valuenow` · `aria-valuemax`) · "단계 보기"(`aria-expanded`) — 차례는 backend 의 차례. "단계 보기" → `/api/learning/path?id=<경로 id>` → 주제마다 `li`(`aria-label` "<주제 이름>: 끝냄 | 진행 중 | 시작 전 | 퀴즈 없음" · 글자 ● ◐ ○ –). 실패면 그 자리에 "불러오지 못했습니다."
+  - 경로 탭: 처음 고를 때 `/api/learning/paths` 를 한 번(그 전에도 · 다시 골라도 부르지 않는다). Part 묶음의 제목 · 경로마다 이름 · "<전체> 가운데 <끝낸 수>" · `role="progressbar"`(`aria-valuenow` · `aria-valuemax`) · "단계 보기"(`aria-expanded`) — 차례는 backend 의 차례. "단계 보기" → `/api/learning/path?id=<경로 id>` → 주제마다 `li`(`aria-label` "<주제 이름>: 끝냄 | 진행 중 | 시작 전 | 퀴즈 없음" · 안의 번호 칸 `role="img"` 의 이름 "N번 끝냄" 등 · 모양은 `data-state`). 실패면 그 자리에 "불러오지 못했습니다."
   - 나 탭: "세션 <visitor_label>" · "이 브라우저에만 남는 기록입니다. 로그인은 준비 중입니다." · 링크 없음.
   - 모달 아래 링크 "전체 보기"(→ `/learn`).
   - 닫기: 단추 "닫기" · Esc(포커스된 요소에서 낸 keydown — 한글 조합 중 `isComposing` 이면 닫지 않음) · 배경(= **dialog 를 감싼 부모 요소**)을 누름 — 모달 안을 누르면 닫히지 않는다. 닫으면 DOM 에서 사라지고 포커스는 모달을 연 단추로. 열리면 포커스가 모달 안으로. 열린 동안 `document.body.style.overflow` 가 `hidden`, 닫으면 원래 값.
