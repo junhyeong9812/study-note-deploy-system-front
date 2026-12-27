@@ -83,6 +83,10 @@ body:has(.page) { --page-width: calc(100% - 2rem); }   /* 푸터가 본문과 �
 /* 안내가 없을 때는 자리를 차지하지 않는다 — 알림 영역(role=status)은 그대로 남겨 읽어 주게 한다 */
 .readingNotice:empty { flex-basis: 0; }
 
+/* 옆 칸을 접으면 오른쪽 끝을 아래 목록과 맞춘다 */
+@media (min-width: 1200px) {
+  .tasks:has(+ .side[hidden]) { padding-right: 2.5rem; }
+}
 @media (max-width: 1399px) {
   .side { flex-basis: 340px; }
 }
