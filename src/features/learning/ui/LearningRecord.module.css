@@ -98,6 +98,7 @@
 .legend > span { display: flex; align-items: center; gap: 6px; }
 
 /* 나 탭 */
+.quiet a, .confirmation a { padding: 4px 0; }   /* 줄의 높이는 그대로 두고 누르는 자리만 24px 넘게 */
 .meLabel { margin-bottom: var(--space-4); padding-bottom: var(--space-4); border-bottom: 1px solid var(--line); font-size: var(--text-md); font-weight: 700; line-height: 24px; }
 .meLabel ~ .quiet { color: var(--fg); }
 .meLabel ~ .quiet + .quiet { margin-top: var(--space-2); }

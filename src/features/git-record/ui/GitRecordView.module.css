@@ -1,0 +1,39 @@
+/* 깃 저장의 쪽 — 색은 기존 토큰만(폭과 바깥 여백은 narrowPage.module.css) */
+.page a { padding: 4px 0; }   /* 줄의 높이는 그대로 두고 누르는 자리만 24px 넘게 */
+.page h1 { margin-bottom: var(--space-4); font-size: 1.3rem; }
+.page h2 { margin-bottom: var(--space-2); font-size: 1.05rem; }
+.page h3 { margin: var(--space-6) 0 var(--space-2); font-size: var(--text-md); }
+.page p { margin: var(--space-2) 0; }
+.panel {
+  margin-bottom: var(--space-6); padding: var(--space-4);
+  border: 1px solid var(--line); border-radius: var(--radius-md);
+}
+/* 초점을 옮기면 화면이 따라 움직인다 — 붙는 머리띠가 그 첫 줄을 덮지 않게 */
+.panel, .confirmation { scroll-margin-top: calc(var(--header-h) + var(--space-2)); }
+.status:empty { margin: 0; }
+.quiet { color: var(--muted); font-size: var(--text-sm); }
+.newTab { font-size: var(--text-xs); }
+.button {
+  border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg); color: var(--fg);
+  padding: var(--space-1) var(--space-3); font-size: var(--text-sm); line-height: 1.6; cursor: pointer;
+}
+.button:disabled { cursor: default; color: var(--muted); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+.steps { padding-left: 1.4rem; }
+.steps li { margin: var(--space-4) 0; }
+.steps .button { margin-top: var(--space-1); }
+
+.facts { margin: var(--space-3) 0; }
+.facts > div { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin: var(--space-1) 0; }
+.facts dt { flex: 0 0 8rem; color: var(--muted); }
+.facts dd { flex: 1 1 14rem; min-width: 0; }
+.repositoryName { overflow-wrap: anywhere; }
+
+.confirmation {
+  margin: var(--space-3) 0; padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--code-bg);
+}
+.publicConfirmation { min-height: 24px; display: flex; align-items: baseline; gap: var(--space-2); margin: var(--space-2) 0; }
+/* 실패와 경고 — 색만으로 뜻을 전하지 않게 굵은 테두리와 글이 함께 있다 */
+.alert { padding: var(--space-2) var(--space-3); border-left: 4px solid var(--accent); background: var(--accent-bg); }
