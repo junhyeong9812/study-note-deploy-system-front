@@ -1,8 +1,10 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   TRUNCATED_SUFFIX, applyStreamCut, closesEscalation, createSseParser, errorNotice, initialAnswerState, streamReducer, type AnswerState,
 } from "../lib/chatStream";
+import button from "@/shared/ui/button.module.css";
+import styles from "./ChatPanel.module.css";
 
 /** 말풍선 하나 — `source` 는 Claude 의 것일 때만(꼬리표) · `escalationClosed` 는 그 말풍선에 단추를 내지 않을 때만(Claude 가 오늘 · 지금 답하지 않는 거절 · 넘긴 뒤 끊김 · 주인이 아닐 때 받은 escalated) */
 interface ChatMessage { role: string; content: string; source?: "claude"; escalationClosed?: true }
@@ -53,12 +55,15 @@ function escalateMessage(body: { success?: unknown; data?: { answer?: unknown; t
  *  focusRequest: 바뀔 때마다 입력 칸에 초점(화면은 옮기지 않는다 — 부르는 쪽이 정한다). "대상 풀기" 뒤에도 입력 칸으로.
  *    답을 받는 중(입력 칸이 잠김)이면 답이 끝난 뒤에 준다.
  *  studyTopic: 단계 학습 화면(`/study/<주제>`)의 채팅 — 있으면 질문 · 넘김의 본문에 `study_topic`(함께 보는 글은 싣지 않는다 — backend 가 422) ·
- *    기록은 `GET /api/chat/history?study_topic=<주제>`(위키 채팅의 기록과 다른 키 — `doc_path` 없이). 없으면 지금 그대로. */
+ *    기록은 `GET /api/chat/history?study_topic=<주제>`(위키 채팅의 기록과 다른 키 — `doc_path` 없이). 없으면 지금 그대로.
+ *  fold: 대화를 접는 칸(cs 주제 화면의 큰 화면) — 접힌 동안 대화와 글의 경로를 감추고 입력 줄은 남긴다. 질문을 보내면 편다(onChange). 접힌 채 대화가 없으면 펼 것이 없어 단추도 없다.
+ *  onClose: 시트로 열린 칸의 "닫기". */
 export default function ChatPanel({
-  docPath, companionDocPath, knowsProgress = false, targetSection = null, onClearTargetSection, focusRequest = 0, studyTopic,
+  docPath, companionDocPath, knowsProgress = false, targetSection = null, onClearTargetSection, focusRequest = 0, studyTopic, fold, onClose,
 }: {
   docPath: string; companionDocPath?: string; knowsProgress?: boolean;
   targetSection?: { id: string; title: string } | null; onClearTargetSection?: () => void; focusRequest?: number; studyTopic?: string;
+  fold?: { open: boolean; onChange: (open: boolean) => void }; onClose?: () => void;
 }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
@@ -124,12 +129,13 @@ export default function ChatPanel({
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
-  }, [messages]);
+  }, [messages, fold?.open]);   // 접힌 동안에는 스크롤되지 않는다 — 펼 때 끝으로
 
   const send = async () => {
     const question = input.trim();
     if (!question || busy) return;
     setInput(""); setBusy(true);
+    fold?.onChange(true);
     setMessages((previous) => [...previous,
       { role: "user", content: question }, { role: "assistant", content: "" }]);
     const streamAbort = new AbortController();
@@ -205,79 +211,53 @@ export default function ChatPanel({
     messages[messages.length - 1].role === "assistant" &&
     messages[messages.length - 1].source !== "claude" && !messages[messages.length - 1].escalationClosed && !busy;
 
+  const folded = fold !== undefined && !fold.open;
+  const messagesId = useId();
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-      <div style={{ padding: "0.7rem 1rem", borderBottom: "1px solid var(--line)",
-                    fontWeight: 700, fontSize: "0.9rem" }}>
-        문서에게 질문
-        <div style={{ fontWeight: 400, fontSize: "0.72rem", color: "var(--muted)",
-                      overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          {docPath}
+    <div className={styles.panel} data-folded={folded ? (messages.length > 0 ? "messages" : "empty") : undefined}>
+      <div className={styles.head}>
+        <div className={styles.titleLine}>
+          <h2 className={styles.title}>문서에게 질문</h2>
+          {fold && (fold.open || messages.length > 0) && (
+            <button type="button" className={styles.textButton} aria-expanded={fold.open} aria-controls={messagesId}
+                    onClick={() => fold.onChange(!fold.open)}>
+              {fold.open ? "대화 접기" : "대화 펼치기"}
+            </button>
+          )}
+          {onClose && <button type="button" className={`${styles.textButton} ${styles.closeButton}`} onClick={onClose}>닫기</button>}
         </div>
-        {companionDocPath && (
-          <div style={{ fontWeight: 400, fontSize: "0.72rem", color: "var(--muted)",
-                        overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            함께 보는 글: {companionDocPath.replace(/\.md$/, "")}
-          </div>
-        )}
+        <div className={styles.path}>{docPath}</div>
+        {companionDocPath && <div className={styles.path}>함께 보는 글: {companionDocPath.replace(/\.md$/, "")}</div>}
         {targetSection && (
-          <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 400, fontSize: "0.72rem", color: "var(--fg)" }}>
-            <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              대상: {targetSection.title}
-            </span>
-            <button type="button" onClick={() => { onClearTargetSection?.(); focusInput(); }} aria-label="대상 풀기"
-              style={{ border: "none", background: "none", color: "var(--muted)", cursor: "pointer", padding: "0 0.2rem", fontSize: "0.8rem" }}>
+          <div className={styles.target}>
+            <span className={styles.targetTitle}>대상: <b>{targetSection.title}</b></span>
+            <button type="button" className={styles.clearTarget} aria-label="대상 풀기"
+                    onClick={() => { onClearTargetSection?.(); focusInput(); }}>
               ✕
             </button>
           </div>
         )}
       </div>
-      <div ref={scrollRef} style={{ flex: 1, overflowY: "auto", padding: "0.8rem 1rem",
-                                    display: "flex", flexDirection: "column", gap: "0.6rem" }}>
+      <div id={messagesId} ref={scrollRef} className={styles.messages}>
         {messages.length === 0 && (
-          <p style={{ color: "var(--muted)", fontSize: "0.82rem" }}>
-            이 문서 내용에 대해 물어보세요. 답변은 문서를 근거로 로컬 모델이 만듭니다.
-          </p>
+          <p className={styles.guide}>이 문서 내용에 대해 물어보세요. 답변은 문서를 근거로 로컬 모델이 만듭니다.</p>
         )}
         {messages.map((message, index) => (
-          <div key={index} style={{
-            alignSelf: message.role === "user" ? "flex-end" : "flex-start",
-            maxWidth: "92%", padding: "0.5rem 0.75rem", borderRadius: "var(--radius-md)",
-            fontSize: "0.84rem", whiteSpace: "pre-wrap", overflowWrap: "anywhere", lineHeight: 1.55,
-            background: message.role === "user" ? "var(--bg)" : "var(--code-bg)",
-            // 내 말 = 테두리 · 모델의 답 = 바탕색 · Claude 의 답 = 바탕색과 짙은 테두리(이름도 함께)
-            border: message.role === "user" ? "1px solid var(--edge)" : message.source === "claude" ? "1px solid var(--fg)" : "none",
-          }}>
-            {message.source === "claude" && (
-              <div style={{ fontSize: "var(--text-2xs)", fontWeight: 700, marginBottom: 3 }}>Claude</div>
-            )}
+          <div key={index} className={message.role === "user" ? styles.mine : styles.answer}>
+            {message.source === "claude" && <div className={styles.source}>Claude</div>}
             {message.content}
             {busy && index === messages.length - 1 && message.role === "assistant" && "▌"}
           </div>
         ))}
         {owner && lastIsAnswer && (
-          <button onClick={escalate}
-            style={{ alignSelf: "flex-start", fontSize: "0.75rem", color: "var(--fg)",
-                     background: "none", border: "1.5px solid var(--edge)", borderRadius: "var(--radius-sm)",
-                     padding: "0.25rem 0.6rem", cursor: "pointer" }}>
-            더 정확한 답변 (Claude)
-          </button>
+          <button type="button" className={`${button.secondary} ${styles.escalate}`} onClick={escalate}>더 정확한 답변 (Claude)</button>
         )}
       </div>
-      <form onSubmit={(event) => { event.preventDefault(); send(); }}
-        style={{ display: "flex", gap: 6, padding: "0.7rem 0.9rem",
-                 borderTop: "1px solid var(--line)" }}>
-        <input ref={inputRef} value={input} onChange={(event) => setInput(event.target.value)}
+      <form className={styles.form} onSubmit={(event) => { event.preventDefault(); send(); }}>
+        <input ref={inputRef} value={input} onChange={(event) => setInput(event.target.value)} className={styles.input}
           placeholder={busy ? "답변 생성 중…" : knowsProgress ? "이 주제의 내 답과 진행을 알고 답합니다" : "질문 입력"}
-          disabled={busy}
-          style={{ flex: 1, minWidth: 0, padding: "0.5rem 0.8rem", borderRadius: "var(--radius-sm)",
-                   border: "1px solid var(--edge)", background: "var(--bg)",
-                   color: "var(--fg)", fontSize: "0.85rem" }} />
-        <button type="submit" disabled={busy} aria-label="보내기"
-          style={{ border: "1.5px solid var(--edge)", borderRadius: "var(--radius-sm)", cursor: busy ? "default" : "pointer",
-                   background: "var(--bg)", color: "var(--fg)", flex: "none", width: 38, fontSize: "1rem" }}>
-          →
-        </button>
+          disabled={busy} />
+        <button type="submit" disabled={busy} className={`${button.secondary} ${styles.send}`}>보내기</button>
       </form>
     </div>
   );
