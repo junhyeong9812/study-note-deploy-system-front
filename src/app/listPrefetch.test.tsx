@@ -5,6 +5,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { TreeNode } from "@/shared/api/backend";
 import CollapsibleTree from "@/features/wiki/ui/CollapsibleTree";
+import DrillSidebar from "@/features/wiki/ui/DrillSidebar";
 import SearchResultsView from "@/features/search/ui/SearchResultsView";
 import RecentChangesView from "@/features/history/ui/RecentChangesView";
 
@@ -39,6 +40,12 @@ describe("긴 목록의 링크는 미리 받지 않는다", () => {
     await userEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expectNoPrefetch(["cs", "os"]);
+  });
+
+  it("옆 칸 — 위의 두 링크 · 아래 폴더와 주제 · 글", () => {
+    const folderWithDoc: TreeNode = { ...folder, docs: [{ path: "cs/os/index.md", doc_kind: "post", form: "doc" }] };
+    render(<DrillSidebar folder={folderWithDoc} folderPath="cs/os" />);
+    expectNoPrefetch(["뒤로", "전체트리", "01-kernel", "index"]);
   });
 
   it("검색 결과", () => {

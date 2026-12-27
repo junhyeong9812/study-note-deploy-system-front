@@ -16,16 +16,16 @@ export default function DrillSidebar({ folder, folderPath }: {
     <nav className={styles.nav}>
       <div className={styles.top}>
         {backHref !== null
-          ? <Link href={backHref}><Chevron className={styles.backward} />뒤로</Link>
+          ? <Link href={backHref} prefetch={false}><Chevron className={styles.backward} />뒤로</Link>
           : <span>루트</span>}
-        <Link href="/tree">전체트리<Chevron /></Link>
+        <Link href="/tree" prefetch={false}>전체트리<Chevron /></Link>
       </div>
       {/* 현재 카테고리명 */}
       <div className={styles.name}>{folder.name || "study-note"}</div>
       <ul>
         {folder.children.map((child) => (
           <li key={child.path}>
-            <Link href={`/wiki/${child.path}`}>
+            <Link href={`/wiki/${child.path}`} prefetch={false}>
               <span>{child.name}</span>
               {!child.is_subject && <span className={styles.count}>{child.children.length + child.docs.length}<Chevron /></span>}
             </Link>
@@ -33,7 +33,7 @@ export default function DrillSidebar({ folder, folderPath }: {
         ))}
         {folder.docs.filter((doc) => !doc.path.endsWith("README.md")).map((doc) => (
           <li key={doc.path}>
-            <Link href={`/wiki/${doc.path.replace(/\.md$/, "")}`} className={styles.doc}>
+            <Link href={`/wiki/${doc.path.replace(/\.md$/, "")}`} prefetch={false} className={styles.doc}>
               {doc.path.split("/").pop()?.replace(/\.md$/, "")}
             </Link>
           </li>
