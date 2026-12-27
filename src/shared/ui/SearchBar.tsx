@@ -96,6 +96,8 @@ export default function SearchBar() {
                          border: "none", cursor: "pointer", textAlign: "left",
                          background: index === active ? "var(--band)" : "transparent",
                          boxShadow: index === active ? "inset 3px 0 0 var(--fg)" : "none",
+                         // 강제 색 모드는 바탕과 그림자를 지운다 — 투명한 테두리는 그 모드에서만 보인다
+                         outline: index === active ? "2px solid transparent" : undefined, outlineOffset: -2,
                          color: "var(--fg)" }}>
                 <div style={{ fontSize: "0.88rem", fontWeight: 600, marginBottom: 2 }}>
                   {renderMarked(item.title)}

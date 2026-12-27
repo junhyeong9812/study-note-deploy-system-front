@@ -36,3 +36,9 @@
   .side { padding: var(--space-4); }
   .side:has(.amount) { display: none; }   /* 폰은 머리띠의 막대와 공부 기록으로 — 할 일과 지도가 먼저 */
 }
+
+/* 강제 색 모드 — 오늘의 막대와 눈금 */
+@media (forced-colors: active) {
+  .bars > [data-date]:last-child:not([data-empty]) { background: Highlight; outline-color: CanvasText; }
+  .gridLine { height: 0; border-top: 1px solid GrayText; }
+}

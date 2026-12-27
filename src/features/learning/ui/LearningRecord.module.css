@@ -32,7 +32,6 @@
 .meter { display: inline-flex; gap: 1px; margin-left: var(--space-2); vertical-align: middle; }
 .meter > span { width: 4px; height: 12px; border: 1px solid var(--edge); }
 .meter > [data-state="done"] { border-color: var(--done); background: var(--done); }
-.meter > [data-state="now"] { border-color: var(--now-ring); background: var(--now); }
 .meterBar { display: inline-block; width: 190px; height: 12px; margin-left: var(--space-2); border: 1px solid var(--edge); vertical-align: middle; }
 .meterBar > span { display: block; height: 100%; background: var(--done); }
 
@@ -151,4 +150,14 @@
   .panel { flex: 1; }
   .closeButton, .tab { min-height: 44px; }
   .day { grid-template-columns: 88px minmax(0, 1fr); }
+}
+
+/* 강제 색 모드는 바탕색을 지운다 — 막대의 높이와 칸의 채움을 시스템 색으로 다시 칠한다 */
+@media (forced-colors: active) {
+  .chartBar, .meter > span, .meterBar > span, .pathBarFill { forced-color-adjust: none; }
+  .chartBar:not(.chartBarEmpty), .meterBar > span, .pathBarFill, .meter > [data-state="done"] { background: CanvasText; }
+  .chartBarEmpty, .meter > span, .meter > [data-state="done"] { border-color: CanvasText; }
+  .headerChart .chartBar:last-child:not(.chartBarEmpty), .dialogChart .chartBar:last-child:not(.chartBarEmpty) { background: Highlight; outline-color: CanvasText; }
+  .pathBar { border: 1px solid CanvasText; }
+  .tab[aria-selected="false"] { border-bottom-color: Canvas; }   /* 투명한 선도 그려지는 모드다 — 고른 탭에만 */
 }

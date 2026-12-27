@@ -1,7 +1,7 @@
 /* 헤더 — 두 줄을 합친 높이 고정(--header-h): 좁은 화면 드로어와 붙는 칸이 이 높이 아래에서 시작하므로 정렬 기준.
    3단계(모바일 햄버거)에 필요한 최소 이전 — 헤더 컨테이너만. (design.md §8, log 기록) */
 .header {
-  display: grid; grid-template: minmax(0, 1fr) 44px / minmax(0, 1fr);   /* 기록 · 로그인 상태를 기다리는 동안에도 둘째 줄의 높이는 같다 */
+  display: grid; grid-template: 52px 44px / minmax(0, 1fr);   /* 기록 · 로그인 상태를 기다리는 동안에도 둘째 줄의 높이는 같다 */
   height: var(--header-h);
   position: sticky; top: 0; z-index: var(--z-header);
   background: var(--bg);
@@ -52,4 +52,9 @@
 @media (max-width: 359px) {
   .siteRow { gap: var(--space-1); }   /* 트리 · 챗 단추까지 서면 검색 단추가 옆의 링크를 덮는다 — 틈을 줄여 자리를 만든다 */
   .learningRow { gap: var(--space-2); }
+}
+
+/* 강제 색 모드 — 복습의 칸 */
+@media (forced-colors: active) {
+  .learningRow a[data-due]::before { forced-color-adjust: none; background: Highlight; outline-color: CanvasText; }
 }
