@@ -31,7 +31,7 @@ export interface LearningPathData {
   next_topic: LearningTopicRef | null; topics: LearningTopic[];
 }
 
-/** 없어도 되는 화면 조각(홈의 카드 · cs 주제의 경로 줄)이 경로 조회를 기다리는 한도 — 넘으면 조각 없이 화면을 낸다 */
+/** 없어도 되는 화면 조각(홈의 오늘 할 일과 지도 · cs 주제의 경로 줄)이 경로 조회를 기다리는 한도 — 넘으면 조각 없이 화면을 낸다 */
 export const LEARNING_GLANCE_TIMEOUT_MS = 1_500;
 
 /** 경로 전체 — `options.cookie`(방문자 쿠키)가 있으면 싣는다. 실패 · 꼴이 틀린 답은 null(부르는 쪽은 경로 없이 선다) */
@@ -50,20 +50,26 @@ export async function loadLearningPath(pathId: string, requestId: string, option
   return isLearningPathData(data) ? data : null;
 }
 
-/** 맨 위(·홈 카드)의 링크 — 주제는 resume, 없으면 Part 1(병행이 아닌 첫 묶음)부터 차례로 처음 나오는 다음 주제
+/** 맨 위(· 홈의 "이어서 공부")의 링크와 그 주제가 선 경로의 id — 주제는 resume, 없으면 Part 1(병행이 아닌 첫 묶음)부터 차례로 처음 나오는 다음 주제
  *  (Part 0 — 필요할 때 당겨 읽는 도구 트랙 — 에서는 시작하지 않는다). 글자는 기록이 있으면(loaded) 늘 "이어서 공부",
  *  기록이 없을 때(none)만 "처음부터 시작". 기록을 읽지 못했거나(unavailable) 고를 주제가 없으면 null */
-export function startingLink(data: LearningPathsData): { text: string; topic: LearningTopicRef } | null {
+export function startingLink(data: LearningPathsData): { text: string; topic: LearningTopicRef; pathId: string } | null {
   if (data.progress === "unavailable") return null;
-  let topic: LearningTopicRef | null = data.resume ? { topic: data.resume.topic, name: data.resume.name } : null;
-  for (const group of data.groups) {
-    if (topic !== null) break;
-    if (group.parallel) continue;
-    topic = group.paths.find((path) => path.next_topic)?.next_topic ?? null;
+  const word = data.progress === "none" ? "처음부터 시작" : "이어서 공부";
+  if (data.resume) {
+    const topic = { topic: data.resume.topic, name: data.resume.name };
+    return { text: `${word}: ${topic.name}`, topic, pathId: data.resume.path_id };
   }
-  if (topic === null) return null;
-  return { text: `${data.progress === "none" ? "처음부터 시작" : "이어서 공부"}: ${topic.name}`, topic };
+  for (const group of data.groups) {
+    if (group.parallel) continue;
+    const path = group.paths.find((candidate) => candidate.next_topic);
+    if (path?.next_topic) return { text: `${word}: ${path.next_topic.name}`, topic: path.next_topic, pathId: path.id };
+  }
+  return null;
 }
+
+/** 갈래의 제목 — 모르는 갈래는 그 이름 그대로 */
+export const SECTION_TITLES: Record<string, string> = { cs: "CS 커리큘럼", history: "변천사", playground: "Playground", languages: "언어" };
 
 /** 경로가 선 뿌리 폴더 — 경로의 id 는 `<뿌리>/<영역>` */
 const LEARNING_PATH_ROOTS = ["cs", "history", "playground", "languages"];

@@ -192,12 +192,12 @@ describe("문구 — progress 가 loaded 면 늘 '이어서 공부'", () => {
     expect(screen.getByRole("link", { name: "이어서 공부: 04-cache" })).toHaveAttribute("href", "/wiki/cs/architecture/04-cache");
   });
 
-  it("홈: 쿠키는 있지만 기록이 없으면(progress none) 카드가 없다", async () => {
+  it("홈: 쿠키는 있지만 기록이 없으면(progress none) '이어서 공부'가 아니라 첫 주제로 '공부 시작하기'", async () => {
     pathsReply = () => envelope(learningPathsData({ resume: null, progress: "none" }));
     render(await HomePage());
     await settle();
-    expect(screen.queryByRole("link", { name: "학습 경로 전체 보기" })).toBeNull();
-    expect(screen.queryByRole("link", { name: /^처음부터 시작/ })).toBeNull();
+    expect(screen.getByRole("link", { name: "공부 시작하기: 04-cache" })).toHaveAttribute("href", "/wiki/cs/architecture/04-cache");
+    expect(screen.queryByRole("link", { name: /^이어서 공부/ })).toBeNull();
   });
 
   it("(a) /learn: 기록을 읽지 못하면(unavailable) 맨 위의 링크가 없다", async () => {

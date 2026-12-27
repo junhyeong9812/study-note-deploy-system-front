@@ -1,0 +1,8 @@
+/* 홈의 README — 위에 오늘 할 일과 경로의 지도가 있다 */
+.about { margin: 0 2.5rem; padding: var(--space-6) 0 var(--space-8); }
+.about > * { max-width: var(--reading-width); }
+.about > * > :first-child { margin-top: 0; }
+.about h1 { font-size: var(--text-xl); }   /* 이 쪽의 큰 제목은 맨 위의 오늘 할 일이다 */
+
+@media (max-width: 1199px) { .about { margin: 0 var(--space-6); } }
+@media (max-width: 719px) { .about { margin: 0 var(--space-4); padding-top: var(--space-4); } }

@@ -73,9 +73,9 @@ async function homePageWithin(milliseconds: number) {
 }
 
 describe("첫 화면 — 오늘 복습할 것", () => {
-  it("서버 렌더는 복습 목록을 부르지 않는다 — backend 에는 트리와 README 만 묻는다(방문자에 매인 것은 브라우저가 부른다)", async () => {
+  it("서버 렌더는 복습 목록을 부르지 않는다 — backend 에는 트리 · README · 학습 경로만 묻는다(복습처럼 방문자에 매인 것은 브라우저가 부른다)", async () => {
     render(await homePageWithin(1_000));
-    expect(serverPaths).toEqual(["/api/tree", `/api/doc?path=${encodeURIComponent("README.md")}`]);
+    expect([...serverPaths].sort()).toEqual([`/api/doc?path=${encodeURIComponent("README.md")}`, "/api/learning/paths", "/api/tree"]);
     await screen.findByRole("region", { name: REVIEW_REGION_NAME });
     expect([...browserPaths].sort()).toEqual(["/api/account/me", "/api/learning/history", "/api/quiz/review", "/api/review/today"]);
   });
