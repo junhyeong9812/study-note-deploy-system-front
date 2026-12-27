@@ -1,6 +1,6 @@
-/* 가운데 정렬한 글의 쪽(검색 · 최근 바뀐 글 · 로그인 결과 · 저장하는 정보) — 폭과 바깥 여백. */
+/* 가운데 정렬한 글의 쪽(검색 · 최근 바뀐 글 · 로그인 결과 · 저장하는 정보 · 깃 저장) — 폭과 바깥 여백. */
 .page { max-width: 860px; margin: 0 auto; padding: var(--space-6) 2.5rem var(--space-8); }
-body:has(.page) { --page-width: 828px; }   /* 푸터가 본문과 같은 자리에서 시작한다(SiteFooter 의 안쪽 여백은 1.5rem) */
+body:has(.page) { --page-width: min(828px, 100% - 2rem); }   /* 푸터가 본문과 같은 자리에서 시작한다(SiteFooter 의 안쪽 여백은 1.5rem) */
 @media (max-width: 719px) {
   .page { padding: var(--space-4) var(--space-4) var(--space-8); }
 }

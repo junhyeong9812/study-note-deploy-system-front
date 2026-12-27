@@ -1,5 +1,7 @@
+import Link from "next/link";
 import Header from "@/shared/ui/Header";
 import narrowPage from "@/shared/ui/narrowPage.module.css";
+import pageTitle from "@/shared/ui/pageTitle.module.css";
 import styles from "./dataNotice.module.css";
 
 // 뿌리 레이아웃의 푸터가 방문 기록의 고지를 뜬 서버의 환경 변수로 정한다 — 빌드 때 그려 두면 그 고지가 이 쪽에서만 빠진다
@@ -8,6 +10,8 @@ export const metadata = { title: "저장하는 정보 — study-note" };
 
 /** 로그인할 수 없는 사람이 지움을 청하는 곳 */
 const DELETION_REQUEST_URL = "https://github.com/junhyeong9812/study-note/issues";
+/** 내 계정에 설치한 App 의 목록 */
+const INSTALLATIONS_URL = "https://github.com/settings/installations";
 
 /** 저장하는 정보의 안내 — 고정된 글뿐이다. 적은 사실은 backend 의 동작이라, 저장하는 칸이나 답을 보내는 곳이 바뀌면 여기도 고친다 */
 export default function DataNoticePage() {
@@ -15,7 +19,7 @@ export default function DataNoticePage() {
     <div>
       <Header />
       <main className={`${narrowPage.page} ${styles.page}`}>
-        <h1>저장하는 정보와 지우는 법</h1>
+        <div className={pageTitle.head}><h1 className={pageTitle.title}>저장하는 정보와 지우는 법</h1></div>
         <p>GitHub 으로 가입을 신청하거나 로그인할 때 이 사이트가 저장하는 것, 쓴 답이 보내지는 곳, 지우는 법입니다.</p>
 
         <h2>저장하는 것</h2>
@@ -25,6 +29,7 @@ export default function DataNoticePage() {
           <li>마지막으로 로그인한 시각(승인된 뒤 로그인했을 때)</li>
           <li>신청의 상태(대기 · 승인 · 거절 · 정지)와 그것이 바뀐 시각</li>
           <li>학습 기록: 퀴즈와 단계 학습에서 쓴 글(답 · 예측 · 힌트를 열 때 쓰던 글 · 연결해 쓴 글), 채점, 모델의 의견, 복습, 읽음 표시</li>
+          <li>GitHub 저장소를 연결했을 때: 그 저장소의 이름과 번호, 공개 여부, App 설치의 번호, 마지막으로 저장한 시각과 결과</li>
         </ul>
         <p><strong>가입을 신청만 해도 GitHub 계정의 번호와 이름, 신청한 시각이 저장됩니다.</strong> 승인되지 않아도 남습니다.</p>
         <p>GitHub 의 비밀번호는 받지 않고, 메일 주소는 저장하지 않습니다.</p>
@@ -39,12 +44,30 @@ export default function DataNoticePage() {
           <li>로드맵에게 묻는 질문: Claude. 최근 대화와 학습 진행의 요약을 함께 보냅니다</li>
         </ul>
 
+        <h2>내 GitHub 저장소에 저장하기</h2>
+        <p>로그인한 사람이 저장소를 연결했을 때만 해당합니다. 사이트가 이 기능을 켜 두지 않은 때에는 연결할 수 없습니다.</p>
+        <ul>
+          <li>연결하면 쓴 답과 채점, 예측과 대조의 설명, 연결해 쓴 글, 읽음 표시가 내 저장소의 <code>study-record</code> 폴더에 올라갑니다.</li>
+          <li><strong>공개 저장소에 저장하면 누구나 그 답을 읽을 수 있습니다.</strong></li>
+          <li>비공개 저장소를 공개로 바꾸면 이미 올라간 답과 지난 이력도 함께 공개됩니다.</li>
+          <li>연결을 끊거나, 기록을 지우거나, 탈퇴해도 <strong>이미 올라간 파일과 이력은 저장소에 남습니다.</strong> 지우려면 GitHub 에서 직접 지워 주세요.</li>
+          <li>
+            저장소를 연결하려면 GitHub 에 이 사이트의 App 을 설치합니다. App 은 고른 저장소의 파일과 커밋을 읽고 쓰는 권한(Contents)과 저장소의 기본 정보를 읽는 권한(Metadata)을 받습니다.
+            이 사이트는 <code>study-record</code> 폴더에만 씁니다.
+          </li>
+          <li>
+            연결을 끊거나 탈퇴해도 App 의 설치는 남습니다.{" "}
+            <a href={INSTALLATIONS_URL} target="_blank" rel="noopener noreferrer">GitHub 설정의 Installed GitHub Apps</a>에서 지울 수 있습니다.
+          </li>
+        </ul>
+
         <h2>지우는 법</h2>
         <ul>
-          <li><strong>내 기록 지우기</strong>(화면 맨 아래): 학습 기록과 이 브라우저의 대화 이력을 지웁니다. 로그인한 채 누르면 모든 기기의 기록이 지워지고 로그아웃됩니다. GitHub 계정의 번호와 이름, 신청과 로그인 시각은 남습니다.</li>
-          <li><strong>탈퇴</strong>(로그인한 뒤 공부 기록의 &quot;나&quot; 탭): 계정과 모든 기기의 학습 기록을 지웁니다. 되돌릴 수 없습니다. 대화 이력은 지워지지 않고 마지막 대화부터 7일 뒤에 지워집니다.</li>
+          <li><strong>내 기록 지우기</strong>(화면 맨 아래): 학습 기록과 이 브라우저의 대화 이력을 지웁니다. 로그인한 채 누르면 모든 기기의 기록이 지워지고 로그아웃됩니다. GitHub 계정의 번호와 이름, 신청과 로그인 시각, 연결한 GitHub 저장소의 정보는 남습니다.</li>
+          <li><strong>연결 끊기</strong>(로그인한 뒤 <Link href="/account/git-record">GitHub 저장소에 기록 저장</Link>): 연결한 저장소의 정보를 지웁니다. 학습 기록은 남습니다.</li>
+          <li><strong>탈퇴</strong>(로그인한 뒤 공부 기록의 &quot;나&quot; 탭): 계정과 모든 기기의 학습 기록, 연결한 GitHub 저장소의 정보를 지웁니다. 되돌릴 수 없습니다. 대화 이력은 지워지지 않고 마지막 대화부터 7일 뒤에 지워집니다.</li>
         </ul>
-        <p>로그인을 처리한 서버의 로그에는 GitHub 계정의 번호가 남을 수 있고, 위의 두 방법으로는 지워지지 않습니다.</p>
+        <p>로그인을 처리한 서버의 로그에는 GitHub 계정의 번호가 남을 수 있고, 위의 방법으로는 지워지지 않습니다.</p>
 
         <h2>로그인할 수 없을 때</h2>
         <p>

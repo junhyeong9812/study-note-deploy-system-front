@@ -6,7 +6,7 @@ import { accountReply, backendRejection, fakeFrontRoutes } from "@/shared/api/fa
 import { announceAccount } from "@/shared/lib/account";
 import DataNoticePage, { dynamic } from "./page";
 
-/* 저장하는 정보의 안내 — 약속한 사실이 글에 있고, 아직 없는 기능은 적지 않는다 */
+/* 저장하는 정보의 안내 — 약속한 사실이 글에 있다 */
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), back: vi.fn() }),
@@ -39,7 +39,7 @@ describe("저장하는 정보의 안내", () => {
     expect(dynamic).toBe("force-dynamic");
   });
 
-  it("아직 없는 깃 저장은 적지 않는다", () => {
-    expect(screen.getByRole("main")).not.toHaveTextContent(/깃 저장|내 저장소|커밋|study-record/);
+  it("연결을 끊는 곳으로 이어진다", () => {
+    expect(screen.getByRole("link", { name: "GitHub 저장소에 기록 저장" })).toHaveAttribute("href", "/account/git-record");
   });
 });

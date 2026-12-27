@@ -46,7 +46,7 @@ describe("디자인 토큰", () => {
     ["--fg", "--bg"], ["--fg", "--band"], ["--fg", "--now-band"], ["--fg", "--fail-band"], ["--fg", "--soft"],
     ["--muted", "--bg"], ["--muted", "--band"], ["--muted", "--code-bg"], ["--muted", "--now-band"],
     ["--on-done", "--done"], ["--on-now", "--now"], ["--done", "--bg"], ["--fail", "--bg"], ["--fail", "--band"],
-    ["--code-key", "--code-bg"], ["--code-type", "--code-bg"], ["--code-note", "--code-bg"],
+    ["--code-key", "--code-bg"], ["--code-type", "--code-bg"], ["--code-note", "--code-bg"], ["--code-note", "--band"],
   ])("글자 %s 는 바탕 %s 에서 라이트 · 다크 모두 4.5:1 이상이다", (text, background) => {
     for (const tokens of [light, manualDark]) expect(contrast(tokens[text], tokens[background])).toBeGreaterThanOrEqual(4.5);
   });
@@ -55,11 +55,23 @@ describe("디자인 토큰", () => {
     for (const tokens of [light, manualDark]) expect(contrast(tokens["--edge"], tokens[background])).toBeGreaterThanOrEqual(3);
   });
 
-  it("쓰는 변수는 모두 어딘가에서 정한 이름이다 — 옛 이름이 남으면 색이 조용히 빠진다", () => {
-    const defined = new Set(styleSources.flatMap(({ text }) => [...text.matchAll(/(--[\w-]+)\s*:/g)].map((match) => match[1])));
-    const unknown = styleSources.flatMap(({ path, text }) =>
-      [...text.matchAll(/var\(\s*(--[\w-]+)/g)].map((match) => match[1]).filter((name) => !defined.has(name)).map((name) => `${path}: ${name}`));
+  it("쓰는 변수는 전역에 있거나 그 파일에서 정한 이름이다 — 없는 이름이면 색이 조용히 빠진다", () => {
+    // 편집기의 문법 색은 css 가 정하고 CodeMirror 의 설정이 읽는다. 대신 쓸 값(`var(--이름, 값)`)이 있으면 없어도 된다
+    const definedIn: Record<string, string> = { "features/practice/ui/loadCodeMirror.ts": "features/practice/ui/CodeEditor.module.css" };
+    const unknown = styleSources.flatMap(({ path, text }) => {
+      const own = styleSources.find((source) => source.path === (definedIn[path] ?? path))!.text;
+      return [...text.matchAll(/var\(\s*(--[\w-]+)\s*\)/g)].map((match) => match[1])
+        .filter((name) => !(name in light) && !new RegExp(`${name}\\s*:`).test(own)).map((name) => `${path}: ${name}`);
+    });
     expect(unknown).toEqual([]);
+  });
+
+  it("초점의 테두리가 모든 화면의 기본이다", () => {
+    expect(globals).toMatch(/^:focus-visible \{ outline: 3px solid var\(--now-ring\);/m);
+  });
+
+  it("주황은 글자색으로 쓰지 않는다 — 라이트의 바탕과 2:1 이다", () => {
+    expect(styleSources.filter(({ text }) => /(?<![\w-])color:\s*["'`]?var\(--now\)/.test(text)).map(({ path }) => path)).toEqual([]);
   });
 });
 
@@ -74,10 +86,17 @@ describe("맞음 · 틀림의 색은 결과를 아는 자리에만", () => {
     expect(places.filter(({ text }) => GRADE_COLOR.test(text)).map(({ path }) => path)).toEqual([]);
   });
 
+  it("그 화면들은 번호 칸으로도 맞음 · 부분 · 틀림을 그리지 않는다 — 채점을 모르는 상태는 써도 된다", () => {
+    const places = styleSources.filter(({ path, text }) => /^features\/(quiz|review|study|chat)\//.test(path) && text.includes("NumberCell"));
+    expect(places.filter(({ text }) => /["'](done|part|bad)["']/.test(text)).map(({ path }) => path)).toEqual([]);
+  });
+
   it("실습은 통과로 채점된 것(data-passed · data-latest)에만 통과의 색을 쓴다", () => {
     const rules = styleSources.filter(({ path }) => /^features\/practice\/ui\/.*\.css$/.test(path)).flatMap(({ text }) => rulesOf(text));
     const colored = rules.filter(([, declarations]) => GRADE_COLOR.test(declarations)).map(([selector]) => selector);
     expect(colored.length).toBeGreaterThan(0);
     for (const selector of colored) expect(selector).toMatch(/\[data-(passed="true"|latest="passed")\]$/);
+    const scripts = styleSources.filter(({ path }) => /^features\/practice\/.*\.tsx?$/.test(path));
+    expect(scripts.filter(({ text }) => GRADE_COLOR.test(text)).map(({ path }) => path)).toEqual([]);
   });
 });

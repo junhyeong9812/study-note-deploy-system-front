@@ -217,6 +217,13 @@ export default function SiteFooter({ visitNotice = false }: { visitNotice?: bool
              ref={confirmationRef} tabIndex={-1} className={styles.confirmation}>
           <p id={confirmationTextId}>
             {confirmationText(step.deletion, chatName)} <strong>되돌릴 수 없습니다.</strong>
+            {step.deletion.account.kind === "member" && (
+              <>
+                {" GitHub 저장소에 저장하고 있으면 그 연결은 남고, 이미 올라간 파일도 지워지지 않습니다. GitHub 에 설치한 이 사이트의 App 은 "}
+                <a href="https://github.com/settings/installations" target="_blank" rel="noopener noreferrer">GitHub 설정 (새 탭)</a>
+                에서 지울 수 있습니다.
+              </>
+            )}
           </p>
           <div className={styles.actions}>
             {/* 지우는 동안 막는다 — 두 번 눌러도 지우는 요청은 하나 */}

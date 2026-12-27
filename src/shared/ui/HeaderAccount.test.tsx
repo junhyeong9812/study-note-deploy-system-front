@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { accountReply, backendRejection, backendResponse, fakeFrontRoutes } from "@/shared/api/fakeBackend.testing";
 import { announceAccount, refreshAccount } from "@/shared/lib/account";
@@ -204,14 +204,27 @@ describe("내 기록 지우기의 확인", () => {
     const confirmation = await screen.findByRole("group", { name: "내 기록 지우기 확인" });
     expect(confirmation).toHaveTextContent(
       "이 계정의 퀴즈 · 학습 기록(모든 기기)과 이 브라우저의 대화 이력을 지웁니다. 지우면 모든 기기에서 로그아웃됩니다.");
+    expect(confirmation).toHaveTextContent("그 연결은 남고, 이미 올라간 파일도 지워지지 않습니다.");
     expect(confirmation).toHaveTextContent("퀴즈 기록 3개, 읽음 기록 2개, 문서 질문 대화 이력");
   });
 
-  it("로그인 전이면 지금 글자 그대로", async () => {
+  it("로그인했으면 설치한 App 을 지우는 GitHub 설정을 새 탭으로 여는 링크가 있다", async () => {
+    routes(() => accountReply(MEMBER));
+    await pressDelete();
+    const confirmation = await screen.findByRole("group", { name: "내 기록 지우기 확인" });
+    const settings = within(confirmation).getByRole("link", { name: "GitHub 설정 (새 탭)" });
+    expect(settings).toHaveAttribute("href", "https://github.com/settings/installations");
+    expect(settings).toHaveAttribute("target", "_blank");
+    expect(settings.getAttribute("rel")).toContain("noopener");
+    expect(confirmation).toHaveTextContent("이 사이트의 App 은 GitHub 설정 (새 탭)에서 지울 수 있습니다.");
+  });
+
+  it("로그인 전이면 지금 글자 그대로이고 링크가 없다", async () => {
     routes(() => accountReply(ANONYMOUS));
     await pressDelete();
-    expect(await screen.findByRole("group", { name: "내 기록 지우기 확인" }))
-      .toHaveTextContent(/^퀴즈 기록 3개, 읽음 기록 2개와 문서 질문 대화 이력을 지웁니다. 되돌릴 수 없습니다./);
+    const confirmation = await screen.findByRole("group", { name: "내 기록 지우기 확인" });
+    expect(confirmation).toHaveTextContent(/^퀴즈 기록 3개, 읽음 기록 2개와 문서 질문 대화 이력을 지웁니다. 되돌릴 수 없습니다./);
+    expect(within(confirmation).queryByRole("link")).toBeNull();
   });
 
   const ACCOUNT_TEXT = "이 계정의 퀴즈 · 학습 기록(모든 기기)";
