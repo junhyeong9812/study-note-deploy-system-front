@@ -1,4 +1,5 @@
 import Link from "next/link";
+import narrowPage from "@/shared/ui/narrowPage.module.css";
 
 // 로그인되지 않았을 때만 오는 쪽(실패 · 가입 신청) — 색인하지 않는다
 export const metadata = { robots: { index: false, follow: false } };
@@ -33,7 +34,7 @@ export default async function LoginResultPage({ searchParams }: { searchParams: 
   const loginAgain = <a href="/api/account/login">다시 로그인</a>;
   const goBack = <Link href="/">돌아가기</Link>;
   return (
-    <main style={{ maxWidth: 800, margin: "0 auto", padding: "2rem 1.5rem" }}>
+    <main className={narrowPage.page}>
       <h1 style={{ marginBottom: "1rem", fontSize: "1.3rem" }}>GitHub 로그인</h1>
       <p style={{ marginBottom: "1.5rem" }}>{REASON_TEXTS.get(reason) ?? UNKNOWN_TEXT}</p>
       <p style={{ display: "flex", gap: "1.5rem" }}>
@@ -41,7 +42,7 @@ export default async function LoginResultPage({ searchParams }: { searchParams: 
         {reason === "pending" ? <>{goBack}{loginAgain}</> : <>{loginAgain}{goBack}</>}
       </p>
       {/* 신청 · 거절 · 정지인 사람은 로그인할 수 없다 — 저장된 것과 지우는 법을 아는 길이 여기뿐이다 */}
-      <p style={{ marginTop: "1.5rem", fontSize: "var(--text-sm)" }}><Link href="/account/data-notice">저장하는 정보와 지우는 법</Link></p>
+      <p style={{ marginTop: "1.5rem", fontSize: "var(--text-sm)" }}><Link href="/account/data-notice" style={{ padding: "4px 0" }}>저장하는 정보와 지우는 법</Link></p>
     </main>
   );
 }

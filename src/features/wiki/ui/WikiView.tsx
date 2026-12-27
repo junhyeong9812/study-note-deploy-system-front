@@ -14,15 +14,15 @@ function FolderView({ node }: { node: TreeNode }) {
       <ul style={{ listStyle: "none", display: "grid", gap: "0.5rem" }}>
         {node.children.map((child) => (
           <li key={child.path}
-              style={{ border: "1px solid var(--line)", borderRadius: 8, padding: "0.7rem 1rem" }}>
-            <Link href={`/wiki/${child.path}`} style={{ fontWeight: 600 }}>
+              style={{ border: "1px solid var(--line)", borderRadius: 8 }}>
+            <Link href={`/wiki/${child.path}`} style={{ display: "block", padding: "0.7rem 1rem", fontWeight: 600 }}>
               {child.is_subject ? "📄 " : "📁 "}{child.name}
             </Link>
           </li>
         ))}
         {node.docs.map((doc) => (
-          <li key={doc.path} style={{ padding: "0.3rem 1rem", color: "var(--muted)" }}>
-            <Link href={`/wiki/${doc.path.replace(/\.md$/, "")}`}>
+          <li key={doc.path} style={{ color: "var(--muted)" }}>
+            <Link href={`/wiki/${doc.path.replace(/\.md$/, "")}`} style={{ display: "block", padding: "0.3rem 1rem" }}>
               {doc.path.split("/").pop()}{" "}
               <span style={{ fontSize: "0.8rem" }}>({KIND_LABEL[doc.doc_kind] ?? doc.doc_kind})</span>
             </Link>
@@ -53,8 +53,8 @@ export function SubjectView({ node, docsByKind, extras }: {
           <ul style={{ listStyle: "none", display: "grid", gap: "0.5rem", marginTop: "1rem" }}>
             {contentDocs.map((doc) => (
               <li key={doc.path}
-                  style={{ border: "1px solid var(--line)", borderRadius: 8, padding: "0.6rem 1rem" }}>
-                <Link href={`/wiki/${doc.path.replace(/\.md$/, "")}`}>
+                  style={{ border: "1px solid var(--line)", borderRadius: 8 }}>
+                <Link href={`/wiki/${doc.path.replace(/\.md$/, "")}`} style={{ display: "block", padding: "0.6rem 1rem" }}>
                   {doc.path.split("/").pop()?.replace(/\.md$/, "")}
                 </Link>
               </li>

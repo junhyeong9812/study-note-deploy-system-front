@@ -14,7 +14,8 @@
   /* 모양 */
   --radius-sm: 6px; --radius-md: 8px; --radius-pill: 20px;
   /* 레이아웃 (브레이크포인트: mobile <720 ≤ tablet <1200 ≤ desktop — 미디어쿼리 상수) */
-  --header-h: 53px; --tree-w: 260px; --chat-w: 340px;
+  --header-h: 93px;   /* 머리띠 두 줄(53 + 40)의 높이 — 붙는 칸이 모두 이 값을 따른다. CsTopicView 가 수로 읽으므로 calc() 없이 px 하나 */
+  --tree-w: 260px; --chat-w: 340px;
   /* 레이어 */
   --z-header: 10; --z-overlay: 40; --z-drawer: 50;
 }
@@ -34,18 +35,22 @@
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body { background: var(--bg); color: var(--fg);
-  font-family: -apple-system, "Pretendard", "Noto Sans KR", sans-serif; line-height: 1.65; }
+  font-family: -apple-system, "Pretendard", "Noto Sans KR", sans-serif; line-height: 1.65;
+  overflow-wrap: break-word; }   /* 긴 주소 · 식별자가 칸 밖으로 나가지 않게 */
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 code { background: var(--code-bg); padding: 0.15em 0.35em; border-radius: 4px; font-size: 0.9em; }
 pre { background: var(--code-bg); padding: var(--space-4); border-radius: var(--radius-md); overflow-x: auto; }
 pre code { background: none; padding: 0; }
+/* 색을 입힌 코드 블록(github-dark — 바탕과 여백을 스스로 갖는다)은 그 상자 하나만 보인다. 다크에서는 쪽의 바탕과 비슷해 테두리로 가른다 */
+pre:has(> code.hljs) { padding: 0; border: 1px solid var(--line); }
+img { max-width: 100%; height: auto; }
 
 /* 마크다운 표 — 분할선이 보이도록 (이슈: 표 구조는 잡히나 경계선 없음) */
-.markdown { overflow-wrap: break-word; }   /* 모바일에서 긴 URL·식별자 넘침 방지 */
 .markdown table { border-collapse: collapse; margin: var(--space-4) 0; display: block; overflow-x: auto; }
-.markdown th, .markdown td { border: 1px solid var(--line); padding: 0.45rem 0.8rem; font-size: 0.92rem; }
-.markdown th { background: var(--code-bg); font-weight: 700; }
+.markdown th, .markdown td { border: 1px solid var(--line); padding: 0.45rem 0.8rem; font-size: 0.92rem;
+  min-width: 5rem; }   /* 좁은 열이 한두 글자씩 접히지 않게 — 모자라면 표가 가로로 스크롤된다 */
+.markdown th { background: var(--code-bg); font-weight: 700; word-break: keep-all; }
 .markdown tr:nth-child(even) td { background: color-mix(in srgb, var(--code-bg) 40%, transparent); }
 .markdown blockquote { border-left: 3px solid var(--line); padding-left: var(--space-4); color: var(--muted); margin: 0.8rem 0; }
 .markdown h1, .markdown h2, .markdown h3 { margin: 1.4rem 0 0.6rem; }

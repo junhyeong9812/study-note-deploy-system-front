@@ -133,7 +133,7 @@ describe("머리띠의 진행 단추 — 조회", () => {
     expect(callsTo(calls, HISTORY_PATHNAME)).toHaveLength(0);
     expect(html).not.toContain(PROGRESS_BUTTON_NAME);
     expect(html).not.toContain(USER_BUTTON_NAME);
-    expect(html).toContain("로드맵");
+    expect(html).toContain("로드맵 보기");
     expect(html).not.toContain("학습 경로");
   });
 
@@ -178,18 +178,24 @@ describe("머리띠의 진행 단추 — progress 가 loaded 일 때", () => {
     expect(progressButton.textContent).toMatch(/os\s?9\/38/);
   });
 
-  it("지금 경로가 없으면(current_path null) 진행 단추는 막대만 — 경로의 글자가 없다", async () => {
-    historyReply = () => envelope(historyData({ current_path: null }));
-    const { progressButton } = await renderHeaderWithProgress();
-    expect(within(progressButton).getByRole("img", { name: "최근 30일의 공부량" })).toBeInTheDocument();
-    expect(progressButton.textContent).not.toMatch(/\d+\/\d+/);
+  it("지금 경로가 없으면(current_path null) 진행 단추는 막대와 '기록' — 최근 30일이 비어도 글자가 있고 접근 이름은 그대로다", async () => {
+    for (const days of [HISTORY_DAYS, []]) {
+      historyReply = () => envelope(historyData({ current_path: null, days }));
+      const { progressButton } = await renderHeaderWithProgress();
+      expect(within(progressButton).getByRole("img", { name: "최근 30일의 공부량" })).toBeInTheDocument();
+      expect(within(progressButton).getByText("기록")).toBeInTheDocument();
+      expect(progressButton.textContent).toBe("기록");
+      expect(progressButton).toHaveAccessibleName(PROGRESS_BUTTON_NAME);
+      expect(progressButton).not.toHaveAttribute("aria-describedby");
+      cleanup();
+    }
   });
 
-  // 12-09(header-progress-review) — 사용자 표시는 진행 단추 옆이 아니라 헤더의 오른쪽 끝(자리의 단언은 HeaderReviewRoadmap.test.tsx) · 글자 "로드맵"
-  it("사용자 표시 '세션 <visitor_label>' 단추가 있고 '로드맵' 링크(/learn)도 그대로", async () => {
+  // 12-09(header-progress-review) — 사용자 표시는 진행 단추 옆이 아니라 헤더의 오른쪽 끝(자리의 단언은 HeaderReviewRoadmap.test.tsx) · 글자 "로드맵 보기"(12-27)
+  it("사용자 표시 '세션 <visitor_label>' 단추가 있고 '로드맵 보기' 링크(/learn)도 그대로", async () => {
     await renderHeaderWithProgress();
     expect(screen.getByRole("button", { name: USER_BUTTON_NAME })).toHaveTextContent("세션 a1b2c3");
-    expect(screen.getByRole("link", { name: "로드맵" })).toHaveAttribute("href", "/learn");
+    expect(screen.getByRole("link", { name: "로드맵 보기" })).toHaveAttribute("href", "/learn");
   });
 });
 
@@ -206,7 +212,7 @@ describe("머리띠의 진행 단추 — 기록이 없으면 '공부 시작하�
     expect(screen.queryByRole("button", { name: PROGRESS_BUTTON_NAME })).toBeNull();
     expect(screen.queryByRole("button", { name: USER_BUTTON_NAME })).toBeNull();
     expect(screen.queryByText(/세션 /)).toBeNull();
-    expect(screen.getByRole("link", { name: "로드맵" })).toHaveAttribute("href", "/learn");
+    expect(screen.getByRole("link", { name: "로드맵 보기" })).toHaveAttribute("href", "/learn");
     expect(screen.getByRole("link", { name: "최근 바뀐 글" })).toHaveAttribute("href", "/recent");
     expect(consoleError).not.toHaveBeenCalled();
   });
@@ -230,7 +236,7 @@ describe("머리띠의 진행 단추 — 기록이 없으면 '공부 시작하�
     expect(screen.queryByRole("button", { name: PROGRESS_BUTTON_NAME })).toBeNull();
     expect(screen.queryByRole("button", { name: USER_BUTTON_NAME })).toBeNull();
     expect(screen.queryByText(/세션 /)).toBeNull();
-    expect(screen.getByRole("link", { name: "로드맵" })).toHaveAttribute("href", "/learn");
+    expect(screen.getByRole("link", { name: "로드맵 보기" })).toHaveAttribute("href", "/learn");
     expect(screen.getByRole("link", { name: "최근 바뀐 글" })).toHaveAttribute("href", "/recent");
     expect(consoleError).not.toHaveBeenCalled();
   });

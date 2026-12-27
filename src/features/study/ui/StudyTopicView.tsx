@@ -496,7 +496,7 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
           {data.integration && <IntegrationPanel integration={data.integration} actions={quizActions} />}
         </div>
         <section aria-label="문서에게 질문" className={styles.chat}>
-          <ChatPanel key={retrievalPhase} docPath={summaryPath} studyTopic={topic} fillContainer
+          <ChatPanel key={retrievalPhase} docPath={summaryPath} studyTopic={topic}
                      targetSection={chatTarget} onClearTargetSection={clearChatTarget} focusRequest={chatFocusRequest} />
         </section>
       </div>

@@ -19,12 +19,12 @@ export default function DrillSidebar({ folder, folderPath }: {
                     borderBottom: "1px solid var(--line)" }}>
         {backHref !== null ? (
           <Link href={backHref}
-            style={{ color: "var(--fg)", fontSize: "0.88rem", fontWeight: 600 }}>&lt; 뒤로</Link>
+            style={{ padding: "2px 0", color: "var(--fg)", fontSize: "0.88rem", fontWeight: 600 }}>&lt; 뒤로</Link>
         ) : (
           <span style={{ color: "var(--fg)", fontSize: "0.88rem", fontWeight: 600 }}>루트</span>
         )}
         <Link href="/tree"
-          style={{ color: "var(--fg)", fontSize: "0.88rem", fontWeight: 600 }}>전체트리 &gt;</Link>
+          style={{ padding: "2px 0", color: "var(--fg)", fontSize: "0.88rem", fontWeight: 600 }}>전체트리 &gt;</Link>
       </div>
       {/* 현재 카테고리명 — 크게 */}
       <div style={{ fontWeight: 700, fontSize: "1.15rem", color: "var(--fg)",
@@ -35,13 +35,13 @@ export default function DrillSidebar({ folder, folderPath }: {
         {folder.children.map((child) => (
           <li key={child.path} style={{ margin: "0.1rem 0" }}>
             <Link href={`/wiki/${child.path}`}
-              style={{ display: "flex", justifyContent: "space-between", alignItems: "center",
+              style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "var(--space-2)",
                        color: "var(--fg)", fontSize: "0.92rem", padding: "0.28rem 0.4rem",
                        borderRadius: 6,
                        fontWeight: child.is_subject ? 400 : 600 }}>
               <span>{child.name}</span>
               {!child.is_subject && (
-                <span style={{ color: "var(--muted)", fontSize: "0.72rem" }}>
+                <span style={{ color: "var(--muted)", fontSize: "0.72rem", whiteSpace: "nowrap" }}>
                   {child.children.length + child.docs.length} ›
                 </span>
               )}
