@@ -1,9 +1,12 @@
 /* 학습 경로 — `/learn` · `/learn/<경로>` · 홈의 이어서 공부 카드 · 주제 화면의 경로 줄 · 읽을 글의 "다 읽음". 색은 기존 토큰만(다크 모드는 토큰이 바꾼다). */
 .page { max-width: 1200px; margin: 0 auto; padding: var(--space-8) var(--space-6); }
+body:has(.page) { --page-width: 1200px; }   /* 푸터가 본문과 같은 자리에서 시작한다(SiteFooter) */
 .title { font-size: var(--text-xl); margin-bottom: var(--space-4); }
 .quiet { color: var(--muted); font-size: var(--text-sm); }
 .notice { color: var(--muted); font-size: var(--text-sm); margin-bottom: var(--space-4); }
 .back { font-size: var(--text-sm); margin-bottom: var(--space-2); }
+/* 글자가 작은 링크 — 줄의 높이는 그대로 두고 누르는 자리만 24px 넘게 */
+.back a, .topicLine a { padding: 4px 0; }
 
 /* 맨 위의 이어서 공부 · 처음부터 시작 */
 .start {
@@ -33,8 +36,9 @@
   border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg);
 }
 .cardTitle { font-size: var(--text-md); overflow-wrap: anywhere; }
+.cardTitle a { display: block; }   /* 줄 높이(26px) 전체가 눌린다 */
 .count { color: var(--muted); font-size: var(--text-sm); }
-.next { font-size: var(--text-sm); overflow-wrap: anywhere; }
+.next { font-size: var(--text-sm); overflow-wrap: anywhere; padding: 1px 0; }
 .done { color: var(--accent); font-size: var(--text-sm); font-weight: 600; }
 
 /* 진행 막대 — 끝낸 비율만큼 채운 얇은 막대 */

@@ -245,7 +245,7 @@ export default function ChatPanel({
           <div key={index} style={{
             alignSelf: message.role === "user" ? "flex-end" : "flex-start",
             maxWidth: "92%", padding: "0.5rem 0.75rem", borderRadius: 10,
-            fontSize: "0.84rem", whiteSpace: "pre-wrap", lineHeight: 1.55,
+            fontSize: "0.84rem", whiteSpace: "pre-wrap", overflowWrap: "anywhere", lineHeight: 1.55,
             background: message.role === "user" ? "var(--accent-bg)" : "var(--code-bg)",
             border: message.source === "claude" ? "1px solid var(--accent)" : "none",
           }}>
