@@ -1,0 +1,6 @@
+/* 가운데 정렬한 글의 쪽(검색 · 최근 바뀐 글 · 로그인 결과 · 저장하는 정보 · 찾을 수 없음) — 폭과 바깥 여백. */
+.page { max-width: 800px; margin: 0 auto; padding: var(--space-8) var(--space-6); }
+body:has(.page) { --page-width: 800px; }   /* 푸터가 본문과 같은 자리에서 시작한다(SiteFooter) */
+@media (max-width: 719px) {
+  .page { padding: var(--space-8) var(--space-4); }
+}

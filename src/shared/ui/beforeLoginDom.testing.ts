@@ -1,6 +1,6 @@
 /** 테스트 전용 — GitHub 로그인이 없던 때의 화면(main `6464ab6` 를 같은 가짜 답으로 그려 받은 것).
  * 로그인 기능이 꺼진 배포의 화면이 이것과 같아야 한다(설계 I2 · T-I2c). `domLines` 로 다듬은 뒤의 줄들이다.
- * 푸터의 안내 쪽 링크는 뒤에 더한 것이다(로그인 상태와 무관하게 늘 있다).
+ * 머리띠는 12-27 에 두 줄로 나눈 꼴이다. 푸터의 안내 쪽 링크는 뒤에 더한 것이다(로그인 상태와 무관하게 늘 있다).
  * 로그인과 상관없이 머리띠 · 모달 · 푸터를 고쳤으면 여기도 함께 고친다. */
 
 /** 요소를 줄마다 하나씩 — 빌드마다 다른 것(클래스의 해시 · useId · 인라인 스타일)과 날마다의 막대는 뺀다 */
@@ -17,6 +17,7 @@ export function domLines(element: Element): string[] {
 /** 머리띠 — 공부 기록이 있는 방문자 */
 export const HEADER_BEFORE_LOGIN = [
   "<header class=\"header\">",
+  "<div class=\"siteRow\">",
   "<a class=\"brand\" href=\"/\">study-note</a>",
   "<div>",
   "<form>",
@@ -26,21 +27,26 @@ export const HEADER_BEFORE_LOGIN = [
   "</div>",
   "</form>",
   "</div>",
-  "<a class=\"navLink\" href=\"/review\">복습</a>",
-  "<a class=\"navLink learnLink\" href=\"/learn\">로드맵</a>",
-  "<button type=\"button\" class=\"progressButton\" aria-label=\"공부 기록 열기\" aria-haspopup=\"dialog\" data-header-learning=\"\">",
-  "<span role=\"img\" aria-label=\"최근 30일의 공부량\" class=\"chart headerChart\">",
-  "</span>",
-  "<span class=\"progressText\">",
-  "<span class=\"pathName\">os </span>9/38</span>",
-  "</button>",
   "<a class=\"navLink shortLabel\" aria-label=\"최근 바뀐 글\" data-short-label=\"최근\" href=\"/recent\">최근 바뀐 글</a>",
   "<a href=\"https://junhyeong9812.github.io/design-reference-hub/\" target=\"_blank\" rel=\"noopener noreferrer\" class=\"navLink referenceLink\">스터디 레퍼런스</a>",
-  "<button type=\"button\" class=\"userButton\" aria-label=\"사용자 정보 열기\" aria-haspopup=\"dialog\">세션 a1b2c3</button>",
   "<button class=\"toggle\" aria-label=\"테마 자동, 눌러서 변경\" title=\"테마 변경 (자동 → 라이트 → 다크)\">",
   "<span aria-hidden=\"true\">🖥</span>",
   "<span class=\"label\"> 자동</span>",
   "</button>",
+  "</div>",
+  "<nav class=\"learningRow\" aria-label=\"학습 메뉴\">",
+  "<button type=\"button\" class=\"progressButton\" aria-label=\"공부 기록 열기\" aria-haspopup=\"dialog\">",
+  "<span role=\"img\" aria-label=\"최근 30일의 공부량\" class=\"chart headerChart\">",
+  "</span>",
+  "<span>",
+  "<span class=\"pathName\">os </span>9/38</span>",
+  "</button>",
+  "<a class=\"navLink\" href=\"/review\">복습</a>",
+  "<a class=\"navLink\" href=\"/learn\">로드맵 보기</a>",
+  "<div class=\"account\">",
+  "<button type=\"button\" class=\"userButton sessionButton\" aria-label=\"사용자 정보 열기\" aria-haspopup=\"dialog\">세션 a1b2c3</button>",
+  "</div>",
+  "</nav>",
   "</header>",
 ];
 

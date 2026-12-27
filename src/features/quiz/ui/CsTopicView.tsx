@@ -186,7 +186,7 @@ export default function CsTopicView({ title, summary, sections, quiz, chatDocPat
         {practice}
         <section id={chatId} ref={chatRef} aria-label="문서에게 질문" className={styles.chat}>
           {chatDocPath
-            ? <ChatPanel docPath={chatDocPath} fillContainer knowsProgress={quizRecordDocPath === chatDocPath}
+            ? <ChatPanel docPath={chatDocPath} knowsProgress={quizRecordDocPath === chatDocPath}
                          targetSection={chatTargetSection} onClearTargetSection={clearChatTarget} focusRequest={chatFocusRequest} />
             : <p className={styles.empty}>정리 문서가 없어 질문할 수 없습니다.</p>}
         </section>

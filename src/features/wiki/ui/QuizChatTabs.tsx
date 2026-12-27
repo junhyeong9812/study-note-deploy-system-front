@@ -68,7 +68,7 @@ export default function QuizChatTabs({ leftDocPath, rightDocPath, className }: {
       <div role="tabpanel" id={panelId("chat")} aria-labelledby={tabId("chat")} hidden={active !== "chat"}
            className={styles.chatPanel}>
         {(chatOpened || active === "chat") && (
-          <ChatPanel docPath={rightDocPath} companionDocPath={leftDocPath === rightDocPath ? undefined : leftDocPath} fillContainer />
+          <ChatPanel docPath={rightDocPath} companionDocPath={leftDocPath === rightDocPath ? undefined : leftDocPath} />
         )}
       </div>
     </div>

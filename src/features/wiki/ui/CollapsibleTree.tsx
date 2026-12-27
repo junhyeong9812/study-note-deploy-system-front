@@ -13,15 +13,15 @@ function Row({ node, depth }: { node: TreeNode; depth: number }) {
                     padding: `0.22rem 0 0.22rem ${depth * 20}px` }}>
         {hasChildren ? (
           <button onClick={() => setOpen(!open)} aria-label={open ? "접기" : "펼치기"}
-            style={{ background: "none", border: "none", cursor: "pointer", padding: 0,
-                     width: 16, color: "var(--fg)", fontSize: "0.75rem" }}>
+            style={{ background: "none", border: "none", cursor: "pointer", padding: 0, flex: "none",
+                     width: 24, height: 24, color: "var(--fg)", fontSize: "0.75rem" }}>
             {open ? "▾" : "▸"}
           </button>
         ) : (
-          <span style={{ width: 16 }} />
+          <span style={{ width: 24, flex: "none" }} />
         )}
         <Link href={`/wiki/${node.path}`}
-          style={{ color: "var(--fg)", fontSize: "0.95rem",
+          style={{ color: "var(--fg)", fontSize: "0.95rem", minWidth: 24,
                    fontWeight: node.is_subject ? 400 : 600 }}>
           {node.name}
         </Link>
@@ -33,7 +33,7 @@ function Row({ node, depth }: { node: TreeNode; depth: number }) {
       </div>
       {hasChildren && open && (
         <ul style={{ listStyle: "none", borderLeft: "1px solid var(--line)",
-                     marginLeft: depth * 20 + 7 }}>
+                     marginLeft: depth * 20 + 11 }}>
           {node.children.map((child) => (
             <Row key={child.path} node={child} depth={0} />
           ))}

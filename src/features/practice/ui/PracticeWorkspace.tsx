@@ -526,8 +526,12 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
       )}
       {submission.notice !== null && <NotJudgedNotice notice={submission.notice} />}
       {/* 채점 결과도 주인 전용 — 거둬지면 모범 답안 · 지난 제출 · 제출 기록과 함께 사라진다 */}
-      {isOwner && submission.result !== null && <SubmissionResult result={submission.result} />}
-      {isOwner && submission.result !== null && reviewOf(submission.result, "h2")}
+      {isOwner && submission.result !== null && (
+        <div className={styles.feedback}>
+          <SubmissionResult result={submission.result} />
+          {reviewOf(submission.result, "h2")}
+        </div>
+      )}
       </div>
 
       {isOwner && (past !== null || solution !== null) && (

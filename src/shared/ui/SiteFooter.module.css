@@ -1,7 +1,8 @@
-/* 모든 화면의 푸터 — 고지와 내 기록 지우기. 색은 기존 토큰만. */
+/* 모든 화면의 푸터 — 고지와 내 기록 지우기. 색은 기존 토큰만.
+   가운데 정렬한 쪽은 그 쪽의 css 가 본문의 폭을 --page-width 로 알린다 — 푸터의 글이 본문과 같은 자리에서 시작한다. 없으면(사이드바 · 전체 폭) 왼쪽 끝 */
 .footer {
   border-top: 1px solid var(--line);
-  padding: var(--space-4) var(--space-6);
+  padding: var(--space-4) max(var(--space-6), calc((100% - var(--page-width, 100%)) / 2 + var(--space-6)));
   display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2);
   color: var(--muted); font-size: var(--text-sm);
 }

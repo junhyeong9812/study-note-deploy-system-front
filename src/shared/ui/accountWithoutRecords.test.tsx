@@ -40,9 +40,9 @@ describe("로그인했으면 공부 기록이 없어도 머리띠에 GitHub 이�
     expect(screen.getByRole("banner")).toHaveTextContent("octocat");
     // 이름을 누르면 로그아웃에 닿는다 — 보일 기록이 없으니 "기록" 탭은 없다
     const nameButton = screen.getByRole("button", { name: "사용자 정보 열기" });
-    // 좁은 화면에서 이 단추를 남기는 CSS 의 표시 — 진행 단추가 없어 로그아웃에 닿는 길이 이것뿐이다
-    expect(nameButton).toHaveAttribute("data-header-only-entry");
-    expect(nameButton.className).toMatch(/onlyEntry/);
+    // 좁은 화면에서 감추는 것은 세션 표시(sessionButton)뿐이다 — 진행 단추가 없으면 로그아웃에 닿는 길이 이 단추뿐이다
+    expect(nameButton.className).toMatch(/userButton/);
+    expect(nameButton.className).not.toMatch(/sessionButton/);
     const user = userEvent.setup();
     await user.click(nameButton);
     expect(screen.getByRole("button", { name: "로그아웃" })).toBeEnabled();
