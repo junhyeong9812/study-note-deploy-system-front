@@ -19,6 +19,8 @@ export interface RoadmapState {
   conversation: { progress: LearningProgress; messages: RoadmapMessage[]; ofCurrentVisitor: boolean } | null;
   /** 기능은 있는데 저장소 장애로 대화를 받지 못했다 */
   loadFailed: boolean;
+  /** 조회의 답(꺼짐 · 실패도)을 한 번은 받았다 — 받기 전에는 칸이 설지 모른다 */
+  settled: boolean;
   receivedAnswers: ReceivedAnswer[];
   /** 답을 기다리는 질문 */
   pendingQuestion: string | null;
@@ -37,7 +39,7 @@ export interface RoadmapState {
 export const ROADMAP_QUESTION_MAX_LENGTH = 1_000;
 
 const INITIAL_STATE: RoadmapState = {
-  open: false, conversation: null, loadFailed: false, receivedAnswers: [], pendingQuestion: null, disconnected: null, draft: "",
+  open: false, conversation: null, loadFailed: false, settled: false, receivedAnswers: [], pendingQuestion: null, disconnected: null, draft: "",
   notice: null, loadNotice: null, visitorChanged: false,
 };
 
@@ -171,7 +173,9 @@ export async function loadRoadmapConversation(options: { retried?: boolean; keep
   latestLoad += 1;
   const thisLoad = latestLoad;
   const load = await fetchConversation();
-  if (thisLoad === latestLoad) applyLoad(load, options);
+  if (thisLoad !== latestLoad) return;
+  applyLoad(load, options);
+  if (!state.settled) update({ settled: true });
 }
 
 /** "다시 불러오기" — 부르는 중과 또 실패했음을 알린다 */

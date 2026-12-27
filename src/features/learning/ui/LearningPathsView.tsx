@@ -160,8 +160,7 @@ export default function LearningPathsView({ data }: { data: LearningPathsData | 
             <h1 className={styles.title}>로드맵</h1>
             {data === null ? <LoadFailedNotice /> : <><StartRow data={data} /><ProgressNotice progress={data.progress} /></>}
           </div>
-          {/* 칸은 마운트 뒤에 선다 — 자리를 미리 두어 아래와 옆이 밀리지 않게 */}
-          {data && <div className={styles.side}><RoadmapAgentPanel progress={progressSummary(data)} firstPath={firstPathOf(data)} /></div>}
+          {data && <RoadmapAgentPanel progress={progressSummary(data)} firstPath={firstPathOf(data)} className={styles.side} />}
         </div>
         {data && (
           <div className={styles.page}>

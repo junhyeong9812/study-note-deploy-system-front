@@ -70,7 +70,7 @@ describe("경로의 목록", () => {
     }
   });
 
-  it("로드맵 칸의 자리를 미리 둔다 — 칸이 늦게 서도 아래가 밀리지 않게", () => {
+  it("로드맵 칸의 자리를 미리 둔다(좁은 화면은 접힌 높이) — 칸이 늦게 서도 아래가 밀리지 않게", () => {
     const styles = readFileSync("src/features/learning/ui/LearningPath.module.css", "utf8");
     expect(styles).toMatch(/\.side \{[^}]*min-height: 57px;/);
   });

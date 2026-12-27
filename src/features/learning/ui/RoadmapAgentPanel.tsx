@@ -166,7 +166,7 @@ function SentToClaude() {
 }
 
 /** 펼친 몸 — 기록이 있으면 대화와 질문 칸, 없으면 시작 안내, 읽지 못했으면 다시 불러오기만 */
-function PanelBody({ state, progress, firstPath }: { state: RoadmapState } & RoadmapAgentPanelProps) {
+function PanelBody({ state, progress, firstPath }: { state: RoadmapState } & Omit<RoadmapAgentPanelProps, "className">) {
   const recordProgress = state.conversation?.progress ?? "unavailable";
   const messages = shownMessages(state);
   const waiting = state.pendingQuestion !== null;
@@ -192,11 +192,12 @@ function PanelBody({ state, progress, firstPath }: { state: RoadmapState } & Roa
   );
 }
 
-interface RoadmapAgentPanelProps { progress: RoadmapProgressSummary | null; firstPath: { id: string; name: string } | null }
+interface RoadmapAgentPanelProps { progress: RoadmapProgressSummary | null; firstPath: { id: string; name: string } | null; className?: string }
 
 /** `/learn` 의 "로드맵에게 묻기" — 서버 렌더에는 없다. 마운트 뒤 대화를 물어 기능이 켜졌다는 답을 받은 뒤에만 접힌 칸으로 선다:
- *  꺼짐 · 이 주소가 없는 옛 backend · 닿지 못함이면 아무것도 그리지 않는다(쪽은 칸이 없던 때와 같다) */
-export default function RoadmapAgentPanel({ progress, firstPath }: RoadmapAgentPanelProps) {
+ *  꺼짐 · 이 주소가 없는 옛 backend · 닿지 못함이면 아무것도 그리지 않는다(쪽은 칸이 없던 때와 같다).
+ *  답을 받기 전에는 자리(`className`)만 비워 두어 칸이 서도 옆과 아래가 밀리지 않게 하고, 그릴 것이 없다고 알면 자리도 접는다 */
+export default function RoadmapAgentPanel({ progress, firstPath, className }: RoadmapAgentPanelProps) {
   const state = useRoadmapState();
   const account = useLatestAccount();
   const bodyId = useId();
@@ -218,17 +219,20 @@ export default function RoadmapAgentPanel({ progress, firstPath }: RoadmapAgentP
 
   useEffect(() => noteRoadmapAccount(account), [account]);
 
-  if (!shown) return null;
   return (
-    <section aria-label="로드맵에게 묻기" className={styles.panel}>
-      <h2 className={styles.title}>
-        <button type="button" aria-expanded={state.open} aria-controls={bodyId} className={styles.toggle} onClick={() => setRoadmapOpen(!state.open)}>
-          <span>로드맵에게 묻기</span><span aria-hidden="true">{state.open ? "접기" : "펼치기"}</span>
-        </button>
-      </h2>
-      <div id={bodyId} hidden={!state.open} className={styles.body}>
-        {state.open && <PanelBody state={state} progress={progress} firstPath={firstPath} />}
-      </div>
-    </section>
+    <div className={className} hidden={state.settled && !shown}>
+      {shown && (
+        <section aria-label="로드맵에게 묻기" className={styles.panel}>
+          <h2 className={styles.title}>
+            <button type="button" aria-expanded={state.open} aria-controls={bodyId} className={styles.toggle} onClick={() => setRoadmapOpen(!state.open)}>
+              <span>로드맵에게 묻기</span><span aria-hidden="true">{state.open ? "접기" : "펼치기"}</span>
+            </button>
+          </h2>
+          <div id={bodyId} hidden={!state.open} className={styles.body}>
+            {state.open && <PanelBody state={state} progress={progress} firstPath={firstPath} />}
+          </div>
+        </section>
+      )}
+    </div>
   );
 }
