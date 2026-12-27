@@ -178,11 +178,17 @@ describe("머리띠의 진행 단추 — progress 가 loaded 일 때", () => {
     expect(progressButton.textContent).toMatch(/os\s?9\/38/);
   });
 
-  it("지금 경로가 없으면(current_path null) 진행 단추는 막대만 — 경로의 글자가 없다", async () => {
-    historyReply = () => envelope(historyData({ current_path: null }));
-    const { progressButton } = await renderHeaderWithProgress();
-    expect(within(progressButton).getByRole("img", { name: "최근 30일의 공부량" })).toBeInTheDocument();
-    expect(progressButton.textContent).not.toMatch(/\d+\/\d+/);
+  it("지금 경로가 없으면(current_path null) 진행 단추는 막대와 '기록' — 최근 30일이 비어도 글자가 있고 접근 이름은 그대로다", async () => {
+    for (const days of [HISTORY_DAYS, []]) {
+      historyReply = () => envelope(historyData({ current_path: null, days }));
+      const { progressButton } = await renderHeaderWithProgress();
+      expect(within(progressButton).getByRole("img", { name: "최근 30일의 공부량" })).toBeInTheDocument();
+      expect(within(progressButton).getByText("기록")).toBeInTheDocument();
+      expect(progressButton.textContent).toBe("기록");
+      expect(progressButton).toHaveAccessibleName(PROGRESS_BUTTON_NAME);
+      expect(progressButton).not.toHaveAttribute("aria-describedby");
+      cleanup();
+    }
   });
 
   // 12-09(header-progress-review) — 사용자 표시는 진행 단추 옆이 아니라 헤더의 오른쪽 끝(자리의 단언은 HeaderReviewRoadmap.test.tsx) · 글자 "로드맵 보기"(12-27)

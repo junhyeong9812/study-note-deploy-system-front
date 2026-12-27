@@ -90,7 +90,7 @@ export function HeaderLearningRecord({ children }: { children: ReactNode }) {
   );
 }
 
-/** 머리띠의 진행 단추(최근 30일의 막대 · 지금 경로의 "os 9/38") — 누르면 공부 기록의 모달.
+/** 머리띠의 진행 단추(최근 30일의 막대 · 지금 경로의 "os 9/38" · 지금 경로가 없으면 "기록") — 누르면 공부 기록의 모달.
  *  기록이 없음(`none`)이 확인되면 막대 · 진행 수 대신 "공부 시작하기"(→ /learn). 응답 전 · 실패 · 꼴이 틀린 답은 아무것도 그리지 않는다. */
 export default function HeaderLearningProgress() {
   const { load, open } = useContext(HeaderLearningRecordContext);
@@ -109,12 +109,12 @@ export default function HeaderLearningProgress() {
             onClick={(event) => open("record", event.currentTarget)}>
       <HistoryBarChart bars={historyBars(history, HEADER_BAR_DAYS)} label="최근 30일의 공부량"
                        maxHeightPixels={16} className={styles.headerChart} />
-      {currentPath && (
+      {currentPath ? (
         <span id={progressTextId}>
           <span className={styles.pathName}>{currentPath.name} </span>
           {`${currentPath.topics_completed}/${currentPath.topics_total}`}
         </span>
-      )}
+      ) : <span>기록</span>}
     </button>
   );
 }
