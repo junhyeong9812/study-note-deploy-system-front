@@ -71,6 +71,7 @@ describe("저장하는 정보의 안내", () => {
     const notice = await openNotice();
     const text = textOf(notice);
     expect(text).toMatch(/연결했을 때만 해당합니다/);
+    expect(text).toContain("쓴 답과 채점, 예측과 대조의 설명, 연결해 쓴 글, 읽음 표시가 내 저장소의");
     expect(text).toMatch(/연결했을 때: 그 저장소의 이름/);
     expect(text).toMatch(/공개 저장소[^.]{0,20}누구나/);
     expect(text).toMatch(/비공개 저장소를 공개로 바꾸면[^.]{0,30}이력도 함께 공개/);

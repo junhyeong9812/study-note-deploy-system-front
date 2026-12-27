@@ -218,7 +218,7 @@ export default function GitRecordView() {
         {status?.kind === "on" && status.link === null && (
           <>
             <p>
-              퀴즈와 단계 학습에서 쓴 답과 채점, 읽음 표시를 내 GitHub 저장소의 <code>study-record</code> 폴더에 파일로 저장합니다.
+              쓴 답과 채점, 예측과 대조의 설명, 연결해 쓴 글, 읽음 표시를 내 GitHub 저장소의 <code>study-record</code> 폴더에 파일로 저장합니다.
               연결하면 한 번 저장하고, 그 뒤에는 &apos;지금 저장&apos;을 눌러 저장합니다. 커밋은 내 GitHub 계정의 이름으로 남습니다.
             </p>
             {steps}
