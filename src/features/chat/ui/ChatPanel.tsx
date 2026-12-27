@@ -45,7 +45,7 @@ function escalateMessage(body: { success?: unknown; data?: { answer?: unknown; t
 
 /** 우측 채팅 패널 — 현재 문서에 대해 묻는다. 스트림 타자 렌더 + 에스컬레이션 수동 트리거(주인에게만).
  *  주인 여부는 그려진 뒤 front 의 `/api/owner` 로 묻는다(판정은 backend) — 답을 받기 전 · 실패하면 주인이 아니다. 브라우저에 쥐어 두지 않는다.
- *  fillContainer: 높이를 부모 칸이 정한다(cs 주제 화면의 질문 칸) — 없으면 지금처럼 화면 높이에 붙는다(오른쪽 aside · 드로어 · 하단 시트).
+ *  fillContainer: 높이를 부모 칸이 정한다(모든 화면이 이것을 쓴다) — 없으면 머리띠 아래 화면 높이에 붙는다.
  *  companionDocPath: 함께 보는 글(분할 창의 왼쪽 글) — 있으면 질문 · 넘김의 본문에 `companion_doc_path` 로 싣고, 없으면 그 칸을 싣지 않는다. 기록은 docPath 에 붙는다.
  *  knowsProgress: 이 주제의 퀴즈 기록이 있다(cs 주제 화면이 퀴즈에서 받아 넘긴다) — 입력 칸의 안내 글자만 바꾼다. 요청의 꼴은 그대로(진행은 backend 가 싣는다).
  *  targetSection: 대상 절(cs 주제 화면의 "이 절에 질문") — 있으면 머리에 `대상: <제목>` 과 "대상 풀기"(onClearTargetSection), 질문 · 넘김의 본문에 `section_id`.
@@ -208,7 +208,7 @@ export default function ChatPanel({
   return (
     <div style={fillContainer
       ? { display: "flex", flexDirection: "column", height: "100%" }
-      : { display: "flex", flexDirection: "column", height: "calc(100vh - 53px)", position: "sticky", top: 53 }}>
+      : { display: "flex", flexDirection: "column", height: "calc(100vh - var(--header-h))", position: "sticky", top: "var(--header-h)" }}>
       <div style={{ padding: "0.7rem 1rem", borderBottom: "1px solid var(--line)",
                     fontWeight: 700, fontSize: "0.9rem" }}>
         문서에게 질문

@@ -136,7 +136,7 @@ describe("답의 안쪽 칸의 꼴이 틀리면 진행 단추 · 사용자 표�
     expect(callsTo(calls, HISTORY_PATHNAME)).toHaveLength(1);
     expect(screen.queryByRole("button", { name: PROGRESS_BUTTON_NAME })).toBeNull();
     expect(screen.queryByRole("button", { name: USER_BUTTON_NAME })).toBeNull();
-    expect(screen.getByRole("link", { name: "로드맵" })).toHaveAttribute("href", "/learn");
+    expect(screen.getByRole("link", { name: "로드맵 보기" })).toHaveAttribute("href", "/learn");
     expect(consoleError).not.toHaveBeenCalled();
   });
 });

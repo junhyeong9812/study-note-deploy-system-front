@@ -16,8 +16,10 @@
 .main { grid-column: 2; grid-row: 1; min-width: 0; padding: var(--space-8) 2.5rem; }
 .mainWide { grid-column: 2; grid-row: 1; min-width: 0; }
 .reading { max-width: var(--reading-width); }
+/* 챗의 높이는 이 칸(열 · 드로어 · 시트)이 정하고 안의 패널은 가득 채운다 — 어느 폭에서도 입력 줄이 칸 안에 있게 */
 .chat {
   grid-column: 3; grid-row: 1; min-width: 0;
+  position: sticky; top: var(--header-h); align-self: start; height: calc(100vh - var(--header-h));
   border-left: 1px solid var(--line); background: var(--bg);
 }
 
@@ -36,7 +38,7 @@
     overflow-y: auto; box-shadow: 0 4px 24px rgb(0 0 0 / 0.18);
   }
   .tree { left: 0; width: min(var(--tree-w), 85vw); }
-  .chat { right: 0; width: min(var(--chat-w), 92vw); }
+  .chat { height: auto; align-self: auto; right: 0; width: min(var(--chat-w), 92vw); }
   .shell:not([data-drawer="tree"]) .tree,
   .shell:not([data-drawer="chat"]) .chat { visibility: hidden; pointer-events: none; }
   .backdrop {
@@ -51,6 +53,7 @@
   .tree { width: 100vw; border-right: none; }
   .chat {
     top: auto; left: 0; right: 0; width: auto; height: 70vh; height: 70dvh;   /* dvh: iOS 툴바·키보드 반영, vh는 폴백 */
+    max-height: calc(100% - var(--header-h));   /* 낮은 화면(가로로 든 폰)에서도 머리띠 아래에 */
     border-left: none; border-top: 1px solid var(--line);
     border-radius: var(--radius-md) var(--radius-md) 0 0;
   }

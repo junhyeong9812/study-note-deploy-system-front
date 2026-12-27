@@ -19,9 +19,10 @@ import Header from "@/shared/ui/Header";
  * - "복습" 링크(→ /review) — 오늘 끝나지 않은(state ≠ DONE) 항목이 있으면 "복습 N" · 0 · 실패 · 꼴 어긋남 · 응답 전은 글자만 · 99 를 넘으면 "99+".
  * - 수의 출처는 front `GET /api/review/today`(브라우저 — 서버 렌더에서는 부르지 않는다) · 한 쪽에서 한 번(쥐어 둔다) · 복습을 내면 쥔 값을 버리고 다시 부른다.
  * - 응답의 질문 글 · 내 답 · 정답은 헤더의 DOM 에 없다(표본의 표지 글자로 본다).
- * - "학습 경로" 글자 → "로드맵"(→ /learn) · `/learn` 의 제목도 "로드맵"(그 테스트는 learnPage.test.tsx 등).
+ * 12-27(header-three-layer)이 자리와 글자를 바꾼다: 헤더는 두 줄이고 진행 · 복습 · "로드맵 보기" · 사용자 표시는 둘째 줄(nav "학습 메뉴")에 있다.
+ * - "학습 경로" 글자 → "로드맵 보기"(→ /learn) · `/learn` 의 제목도 "로드맵"(그 테스트는 learnPage.test.tsx 등).
  * - 기록이 없는 방문자에게 "공부 시작하기"(→ /learn) · 기록이 있으면 지금의 진행 단추 그대로.
- * - 사용자 표시("세션 …")는 진행 단추 옆이 아니라 헤더의 오른쪽 끝(테마 단추 앞 · 같은 묶음).
+ * - 사용자 표시("세션 …")는 진행 단추 옆이 아니라 헤더 둘째 줄의 오른쪽 끝.
  * - 폰 폭(<720)의 검색 칸 placeholder 는 빈 글자 · 접근 이름 "노트 검색"은 그대로(넓은 폭은 "노트 검색").
  * 고침 1(명세 끝 — 앞 절과 다른 곳은 고침 1 이 이긴다): "공부 시작하기"는 none 이 확인된 방문자에게만(실패 · 꼴 틀림 · 응답 전은 아무것도) ·
  * 복습을 낸 뒤의 수는 응답(POST 성공 · 409 뒤 다시 받기)의 목록에서 세어 헤더가 바로 바꾼다(헤더가 GET 을 더 부르지 않는다) ·
@@ -223,21 +224,21 @@ describe("헤더의 '복습' 링크 — 수", () => {
     await renderHeader();
     expect(callsTo(calls, REVIEW_TODAY_PATHNAME)).toHaveLength(1);
     expect(shownText(reviewLink())).toBe("복습");
-    expect(screen.getByRole("link", { name: "로드맵" })).toHaveAttribute("href", "/learn");
+    expect(screen.getByRole("link", { name: "로드맵 보기" })).toHaveAttribute("href", "/learn");
     expect(await screen.findByRole("button", { name: PROGRESS_BUTTON_NAME })).toBeInTheDocument();
     expect(consoleError).not.toHaveBeenCalled();
   });
 });
 
 describe("헤더의 복습 조회 — 브라우저에서 한 번 · 낸 뒤 다시", () => {
-  it("서버 렌더(HTML)에는 '복습' 링크(/review)와 '로드맵'(/learn)이 있고 복습을 부르지 않는다 · '학습 경로' 글자는 없다", async () => {
+  it("서버 렌더(HTML)에는 '복습' 링크(/review)와 '로드맵 보기'(/learn)가 있고 복습을 부르지 않는다 · '학습 경로' 글자는 없다", async () => {
     const serverModule = "react-dom/server";
     const { renderToString } = (await import(/* @vite-ignore */ serverModule)) as { renderToString: (node: ReactNode) => string };
     const html = renderToString(<Header />);
     expect(callsTo(calls, REVIEW_TODAY_PATHNAME)).toHaveLength(0);
     expect(html).toContain('href="/review"');
     expect(html).toContain("복습");
-    expect(html).toContain("로드맵");
+    expect(html).toContain("로드맵 보기");
     expect(html).not.toContain("학습 경로");
   });
 
@@ -349,18 +350,21 @@ describe("헤더의 DOM 에 복습의 질문 글 · 내 답 · 정답이 없다(
   });
 });
 
-describe("'로드맵' 링크 — '학습 경로' 글자는 없다", () => {
-  it("헤더에 '로드맵' 링크(→ /learn)가 있고 헤더의 글자 · 접근 이름 · 짧은 글자 어디에도 '학습 경로'가 없다", async () => {
+describe("'로드맵 보기' 링크 — '학습 경로' 글자는 없다", () => {
+  it("헤더에 '로드맵 보기' 링크(→ /learn)가 있고 헤더의 글자 · 접근 이름 · 짧은 글자 어디에도 '학습 경로'가 없다", async () => {
     await renderHeader();
-    expect(within(banner()).getByRole("link", { name: "로드맵" })).toHaveAttribute("href", "/learn");
+    expect(within(banner()).getByRole("link", { name: "로드맵 보기" })).toHaveAttribute("href", "/learn");
     expect(within(banner()).queryByRole("link", { name: "학습 경로" })).toBeNull();
     expect(banner().outerHTML).not.toContain("학습 경로");
   });
 
-  it("헤더의 차례 — 복습 · 로드맵 · 진행 단추 · 최근 바뀐 글(명세 ① 의 줄)", async () => {
+  it("헤더의 차례 — 첫 줄(최근 바뀐 글 · 스터디 레퍼런스 · 테마) 다음에 둘째 줄(진행 단추 · 복습 · 로드맵 보기 · 사용자 표시)", async () => {
     await renderHeader();
     const progressButton = await screen.findByRole("button", { name: PROGRESS_BUTTON_NAME });
-    const order = [reviewLink(), screen.getByRole("link", { name: "로드맵" }), progressButton, screen.getByRole("link", { name: "최근 바뀐 글" })];
+    const order = [
+      screen.getByRole("link", { name: "최근 바뀐 글" }), screen.getByRole("link", { name: "스터디 레퍼런스" }), screen.getByRole("button", { name: /^테마 / }),
+      progressButton, reviewLink(), screen.getByRole("link", { name: "로드맵 보기" }), screen.getByRole("button", { name: USER_BUTTON_NAME }),
+    ];
     for (let index = 1; index < order.length; index++) {
       expect(order[index - 1].compareDocumentPosition(order[index]) & Node.DOCUMENT_POSITION_FOLLOWING, `차례 ${index}`).toBeTruthy();
     }
@@ -387,7 +391,7 @@ describe("진행 단추 — 기록 없음(none)이 확인된 방문자에게만 
     ["응답 전(끝나지 않는 조회)", () => new Promise<Response>(() => {})],
   ];
 
-  it.each(NOT_KNOWN)("%s → 진행 단추도 '공부 시작하기'도 없고 '로드맵'(→ /learn)은 남는다", async (_label, reply) => {
+  it.each(NOT_KNOWN)("%s → 진행 단추도 '공부 시작하기'도 없고 '로드맵 보기'(→ /learn)는 남는다", async (_label, reply) => {
     historyReply = reply;
     await renderHeader();
     expect(callsTo(calls, HISTORY_PATHNAME)).toHaveLength(1);
@@ -396,7 +400,7 @@ describe("진행 단추 — 기록 없음(none)이 확인된 방문자에게만 
     expect(screen.queryByRole("button", { name: PROGRESS_BUTTON_NAME })).toBeNull();
     expect(screen.queryByRole("img", { name: "최근 30일의 공부량" })).toBeNull();
     expect(screen.queryByRole("button", { name: USER_BUTTON_NAME })).toBeNull();
-    expect(within(banner()).getByRole("link", { name: "로드맵" })).toHaveAttribute("href", "/learn");
+    expect(within(banner()).getByRole("link", { name: "로드맵 보기" })).toHaveAttribute("href", "/learn");
   });
 
   it("기록이 있으면 지금의 진행 단추(막대 · 'os 9/38' · 누르면 기록 모달) — '공부 시작하기'는 없다", async () => {
@@ -435,20 +439,21 @@ describe("모달이 열린 채 진행 조회가 실패로 바뀌면(고침 1 의
   });
 });
 
-describe("사용자 표시의 자리 — 헤더의 오른쪽 끝(테마 단추 앞)", () => {
-  it("'세션 a1b2c3'은 테마 단추와 같은 부모 · 테마 단추 앞 · 진행 단추 · '최근 바뀐 글' · '스터디 레퍼런스'보다 뒤", async () => {
+describe("사용자 표시의 자리 — 둘째 줄의 오른쪽 끝", () => {
+  it("'세션 a1b2c3'은 진행 단추 · 복습 · 로드맵 보기와 같은 줄(nav '학습 메뉴')의 마지막 단추 · 테마 단추는 그 줄에 없다", async () => {
     await renderHeader();
-    const progressButton = await screen.findByRole("button", { name: PROGRESS_BUTTON_NAME });
-    const userButton = screen.getByRole("button", { name: USER_BUTTON_NAME });
-    const themeButton = screen.getByRole("button", { name: /^테마 / });
+    const learningMenu = within(banner()).getByRole("navigation", { name: "학습 메뉴" });
+    const progressButton = await within(learningMenu).findByRole("button", { name: PROGRESS_BUTTON_NAME });
+    const userButton = within(learningMenu).getByRole("button", { name: USER_BUTTON_NAME });
     expect(userButton).toHaveTextContent("세션 a1b2c3");
-    expect(userButton.parentElement).toBe(themeButton.parentElement);
-    expect(userButton.compareDocumentPosition(themeButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    for (const before of [progressButton, screen.getByRole("link", { name: "최근 바뀐 글" }), screen.getByRole("link", { name: "스터디 레퍼런스" })]) {
+    expect(learningMenu).toContainElement(reviewLink());
+    expect(within(learningMenu).getAllByRole("button")).toEqual([progressButton, userButton]);
+    for (const before of [progressButton, reviewLink(), within(learningMenu).getByRole("link", { name: "로드맵 보기" })]) {
       expect(before.compareDocumentPosition(userButton) & Node.DOCUMENT_POSITION_FOLLOWING, shownText(before)).toBeTruthy();
+      expect(before.parentElement, shownText(before)).toBe(learningMenu);
     }
-    // 진행 단추의 묶음(진행 단추를 품은 가장 가까운 요소) 밖
-    expect(progressButton.parentElement!.contains(userButton) && progressButton.parentElement !== themeButton.parentElement).toBe(false);
+    // 오른쪽 끝으로 미는 묶음 안 — 왼쪽의 것들과 갈린다
+    expect(userButton.parentElement).toBe(learningMenu.lastElementChild);
   });
 
   it("사용자 표시를 누르면 지금처럼 공부 기록의 모달이 '나' 탭으로 열린다", async () => {

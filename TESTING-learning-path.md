@@ -14,7 +14,7 @@
   - `ol` 의 줄(`li`)마다 주제 이름의 링크(→ `/wiki/<topic>` — **상태와 무관하게 늘 링크**) · 상태 글자: 끝냄 · "진행 중 (<questions_total> 가운데 <questions_correct> 맞음)" · 시작 전 · 퀴즈 없음.
   - `next_topic` 의 줄(`li`)에만 `aria-current="step"`(모두 끝났으면 없음).
 - **홈**(`src/app/page.tsx`): 링크 "이어서 공부: <주제 이름>" · "학습 경로 전체 보기"(→ `/learn`)가 README 보다 앞. 경로를 가져오지 못하면(503 · 닿지 못함) 둘 다 없고 README · 사이드바는 그대로.
-- **머리띠**(`src/shared/ui/Header.tsx`): `/learn` 으로 가는 "학습 경로" 링크 하나.
+- **머리띠**(`src/shared/ui/Header.tsx`): `/learn` 으로 가는 "로드맵 보기" 링크 하나(둘째 줄).
 - **cs 주제 화면**(`/wiki/<cs 주제>`): 경로에 속한 주제면 제목(h1) 뒤에 `nav`(이름 "학습 경로") — "<경로 이름> 경로의 N 번째 (전체 M)"(N = 그 경로의 `topics` 에서의 차례 · M = 그 수) · 링크 "다음 주제: <이름>"(차례의 바로 다음 — 진행과 무관 · 마지막이면 없음) · 링크 "경로 보기"(→ `/learn/<경로 id>`). 옛 컬렉션 · playground · 경로의 목록에 없는 주제 · 경로 조회 실패(503 · 닿지 못함)면 nav 가 없고 정리 · 퀴즈는 그대로.
 
 ## 테스트
@@ -38,10 +38,10 @@
 - **중계** `GET /api/learning/history`(`src/app/api/learning/history/route.ts`): 기존 중계 둘과 같은 관례 — 질의(`days`) 그대로 · `cookie` · 들어온 추적의 ID · `X-Caller-Service: front` 만 · 상태 코드와 봉투 그대로(422 `invalid_request`) · 모든 응답에 `cache-control: private, no-store` · 닿지 못하면 503 `backend_unreachable` · GET 하나.
 - **머리띠의 진행 단추**: 마운트 뒤 **브라우저에서** `/api/learning/history?days=84` 를 한 번(서버 렌더의 HTML 에는 단추가 없고 조회도 없다). `progress === "loaded"` 일 때만 그린다.
   - `button`(이름 "공부 기록 열기") 안에 막대 그림 `role="img"`(이름 "최근 30일의 공부량") — 그림의 **바로 아래 요소가 날마다 막대 하나**(30개 · 왼쪽 = `today` 의 29일 앞 · 가장 오른쪽 = `today`) · 막대마다 `data-date="YYYY-MM-DD"` · 높이는 인라인 `style.height`(그날의 `answered` 에 비례 — 시도가 없는 날은 0). 오늘은 **답의 `today`**(브라우저의 시계가 아니다). 그리고 "<경로 이름> <끝낸 수>/<전체 수>"(예 "os 9/38" — `current_path` 가 null 이면 없음).
-  - 그 옆에 `button`(이름 "사용자 정보 열기") — 글자 "세션 <visitor_label>".
+  - 같은 줄의 오른쪽 끝에 `button`(이름 "사용자 정보 열기") — 글자 "세션 <visitor_label>".
   - `none` · `unavailable` · 실패(503 · fetch 가 던짐) · 꼴이 틀린 답(`days` 가 배열이 아님 · `data` null)이면 둘 다 없음 · 머리띠의 나머지는 그대로 · `console.error` 없음.
   - `QUIZ_RECORDS_DELETED_EVENT`(푸터의 "내 기록 지우기")를 받으면 다시 조회한다(기록이 없어졌으면 사라진다).
-  - 좁은 화면의 숨김(막대 · 사용자 표시 · "경로" 글자 링크)은 CSS — 단위 테스트로 보지 않는다(브라우저로 잰다).
+  - 좁은 화면의 숨김(세션 표시 · 막대)은 CSS — 단위 테스트로 보지 않는다(브라우저로 잰다).
 - **모달**: 진행 단추 → `role="dialog"`(`aria-modal="true"` · 이름 "공부 기록") — "기록" 탭으로. 사용자 표시 → 같은 모달의 "나" 탭으로.
   - `role="tablist"`(이름 "공부 기록의 보기") — 탭 "기록" · "경로" · "나"(`aria-selected`) · 보이는 `tabpanel` 은 고른 탭 하나.
   - 기록 탭: 막대 `role="img"`(이름 "최근 12주의 공부량" · 84개 · 같은 꼴) + 탭의 첫 목록 `ol` — 줄(`li`)마다 "MM-DD (요일)" · "<낸 수>문제 · <맞은 수> 맞음" · 주제 링크(이름 = 주제 이름 → `/wiki/<topic>`)와 "<낸 수> 가운데 <맞은 수> 맞음" · 끝낸 주제가 있으면 "끝냄: <이름>, <이름>". `days` 가 비면 "아직 기록이 없습니다."
