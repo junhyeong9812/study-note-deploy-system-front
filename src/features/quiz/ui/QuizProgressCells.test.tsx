@@ -17,14 +17,17 @@ const FRESH: QuestionStatus = { answered: false, awaiting_grade: false, stage: n
 const ANSWERED = { ...FRESH, answered: true };
 const envelope = (data: unknown) => backendResponse(200, { success: true, data });
 
-function renderQuiz(statuses: (QuestionStatus | null)[], options: { progress?: ProgressLoad; gradeFails?: boolean; answerArrives?: Promise<void>; beside?: ReactNode } = {}) {
+function renderQuiz(statuses: (QuestionStatus | null)[], options: { progress?: ProgressLoad; gradeFails?: boolean; answerArrives?: Promise<void>; gradeArrives?: Promise<void>; listArrives?: Promise<void>; beside?: ReactNode } = {}) {
   const loadQuestions = vi.fn(() => envelope({
     topic: TOPIC, content_sha: "a".repeat(40), quiz_available: true, unavailable_reason: null, unavailable_numbers: [], progress: options.progress ?? "loaded",
     questions: statuses.map((status, index) => ({ number: index + 1, group: null, text: `질문 글 ${index + 1}`, hash: "b".repeat(64), status })),
   }));
   fakeFrontRoutes((call) => {
-    if (call.url.pathname === "/api/quiz/questions") return loadQuestions();
-    if (call.url.pathname === "/api/quiz/grades") return options.gradeFails ? backendRejection(503, "storage_unavailable") : envelope({});
+    if (call.url.pathname === "/api/quiz/questions") return options.listArrives ? options.listArrives.then(loadQuestions) : loadQuestions();
+    if (call.url.pathname === "/api/quiz/grades") {
+      if (options.gradeFails) return backendRejection(503, "storage_unavailable");
+      return options.gradeArrives ? options.gradeArrives.then(() => envelope({})) : envelope({});
+    }
     if (call.url.pathname === "/api/quiz/answers") {
       const body = JSON.parse(call.body) as AnswerBody;
       const answer = () => envelope({
@@ -178,5 +181,48 @@ describe("답이 온 때의 초점", () => {
   it("시트가 열려 있으면 그 안의 단추에 있어도 옮기지 않는다", async () => {
     await submitAndWait(<div role="dialog" aria-modal="true"><button>닫기</button></div>, async () => { act(() => screen.getByRole("button", { name: "닫기" }).focus()); });
     expect(screen.getByRole("button", { name: "닫기" })).toHaveFocus();
+  });
+});
+
+describe("기록을 지우기 전에 보낸 요청의 늦은 응답", () => {
+  const deleteRecords = () => act(() => { window.dispatchEvent(new Event(QUIZ_RECORDS_DELETED_EVENT)); });
+  function gate() {
+    let open = () => {};
+    const opened = new Promise<void>((resolve) => { open = resolve; });
+    return { opened, open: () => act(async () => { open(); }) };
+  }
+
+  it("답 — 정답은 보이고 칸은 '아직' 그대로, 지운 뒤에 낸 다음 답은 센다", async () => {
+    const { opened, open } = gate();
+    renderQuiz([FRESH, FRESH], { answerArrives: opened });
+    await userEvent.type(await screen.findByRole("textbox", { name: "답" }), "내 답");
+    await userEvent.click(screen.getByRole("button", { name: "답 내기" }));
+    deleteRecords();
+    await open();
+    expect(await screen.findByRole("heading", { name: "정답" })).toBeVisible();
+    expect(await cellNames()).toEqual(["1번 아직, 지금", "2번 아직"]);
+    await next();
+    await answerCurrent();
+    expect(await cellNames()).toEqual(["1번 아직", "2번 채점 안 함, 지금"]);
+  });
+
+  it("채점 — 고른 단추는 그대로이고 칸은 칠하지 않는다", async () => {
+    const { opened, open } = gate();
+    renderQuiz([FRESH, FRESH], { gradeArrives: opened });
+    await answerCurrent();
+    await userEvent.click(screen.getByRole("button", { name: "맞음" }));
+    deleteRecords();
+    await open();
+    await vi.waitFor(() => expect(screen.getByRole("button", { name: "부분" })).toBeDisabled());
+    expect(screen.getByRole("button", { name: "맞음" })).toHaveAttribute("aria-pressed", "true");
+    expect(await cellNames()).toEqual(["1번 아직, 지금", "2번 아직"]);
+  });
+
+  it("질문 목록 — 지우기 전의 상태로 그리지 않는다", async () => {
+    const { opened, open } = gate();
+    renderQuiz([{ ...ANSWERED, last_grade: "CORRECT" }, FRESH], { listArrives: opened });
+    deleteRecords();
+    await open();
+    expect(await cellNames()).toEqual(["1번 아직", "2번 아직, 지금"]);
   });
 });

@@ -203,6 +203,18 @@ describe("좁은 화면의 아래 막대", () => {
     expect(currentInDock()).toEqual(["글 목차 1/2"]);
   });
 
+  it("읽던 자리를 쥔 뒤 정리를 가렸다가 '글'로 펴면 옛 자리로 건너뛰지 않는다", async () => {
+    placeSections({});
+    await renderTopic();
+    vi.stubGlobal("scrollY", 700);
+    await userEvent.click(dockButton(/^퀴즈/));
+    await userEvent.click(dockButton(/^글/));
+    await userEvent.click(screen.getByRole("button", { name: "정리 가리고 풀기" }));
+    await userEvent.click(dockButton(/^글/));
+    expect(screen.getByRole("region", { name: "정리" })).toBeVisible();
+    expect(window.scrollTo).toHaveBeenLastCalledWith(0, 0);
+  });
+
   it("질문할 문서가 없어도 시트에 초점이 갈 곳(닫기)이 있다", async () => {
     await renderTopic({ chatDocPath: null });
     await userEvent.click(dockButton(/^문서에게/));
