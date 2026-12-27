@@ -1,0 +1,10 @@
+/* 번호 칸 — 시작 전이 바탕이고 상태마다 채움이나 테두리의 모양이 다르다(색을 빼도 갈린다) */
+.cell {
+  display: inline-flex; flex: none; align-items: center; justify-content: center;
+  min-width: 24px; height: 24px; border: 1.5px solid var(--edge); border-radius: var(--radius-sm);
+  background: var(--bg); color: var(--muted); font-size: var(--text-2xs); font-weight: 700; line-height: 1;
+}
+.mark { min-width: 14px; height: 14px; border-radius: 2px; }
+.cell[data-state="done"] { border-color: var(--done); background: var(--done); color: var(--on-done); }
+.cell[data-state="part"] { border-color: var(--done); background: linear-gradient(to top, var(--soft) 50%, var(--bg) 50%); color: var(--fg); }
+.cell[data-state="noQuiz"] { border-style: dotted; }

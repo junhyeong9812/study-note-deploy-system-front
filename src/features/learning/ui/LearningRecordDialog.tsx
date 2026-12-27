@@ -7,6 +7,8 @@ import {
   HISTORY_DAYS, dayLabel, dayRecordText, forgetLearningHistory, historyBars, loadBrowserLearningPath, loadBrowserLearningPaths, type LearningHistoryData,
 } from "@/features/learning/lib/learningHistory";
 import type { LearningPathsData, LearningTopic, LearningTopicState } from "@/features/learning/lib/learningPaths";
+import NumberCell, { type NumberCellState } from "@/shared/ui/NumberCell";
+import button from "@/shared/ui/button.module.css";
 import HistoryBarChart from "./HistoryBarChart";
 import styles from "./LearningRecord.module.css";
 
@@ -134,10 +136,14 @@ export default function LearningRecordDialog({ history, account, initialTab, onC
 }
 
 function RecordTab({ history }: { history: LearningHistoryData }) {
+  const bars = historyBars(history, HISTORY_DAYS);
+  const [, firstMonth, firstDay] = bars[0].date.split("-").map(Number);
+  const today = bars[bars.length - 1];
   return (
     <>
-      <HistoryBarChart bars={historyBars(history, HISTORY_DAYS)} label="최근 12주의 공부량" maxHeightPixels={48}
-                       className={styles.dialogChart} />
+      <h3 className={styles.panelTitle}>최근 12주의 공부량</h3>
+      <HistoryBarChart bars={bars} label="최근 12주의 공부량" maxHeightPixels={48} className={styles.dialogChart} />
+      <p className={styles.chartEnds}><span>{`${firstMonth}월 ${firstDay}일`}</span><span>{`오늘 ${today.answered + today.read}개`}</span></p>
       {history.days.length === 0 ? (
         <p className={styles.quiet}>아직 기록이 없습니다.</p>
       ) : (
@@ -157,7 +163,7 @@ function RecordTab({ history }: { history: LearningHistoryData }) {
                 ))}
               </ul>
               {day.completed.length > 0 && (
-                <p className={styles.dayCompleted}>{`끝냄: ${day.completed.map((topic) => topic.name).join(", ")}`}</p>
+                <p className={styles.dayCompleted}><NumberCell state="done" />{`끝냄: ${day.completed.map((topic) => topic.name).join(", ")}`}</p>
               )}
             </li>
           ))}
@@ -197,18 +203,38 @@ function PathsTab() {
   );
 }
 
-const STATE_MARKS: Record<LearningTopicState, { mark: string; label: string }> = {
-  completed: { mark: "●", label: "끝냄" },
-  in_progress: { mark: "◐", label: "진행 중" },
-  not_started: { mark: "○", label: "시작 전" },
-  no_quiz: { mark: "–", label: "퀴즈 없음" },
+const TOPIC_CELLS: Record<LearningTopicState, { state: NumberCellState; word: string }> = {
+  completed: { state: "done", word: "끝냄" },
+  in_progress: { state: "part", word: "진행 중" },
+  not_started: { state: "left", word: "시작 전" },
+  no_quiz: { state: "noQuiz", word: "퀴즈 없음" },
 };
 
-/** 읽을 글(kind reading)의 단계 — 점은 같고 글자만 "읽음" · "읽기 전" */
-function stepMark(topic: LearningTopic): { mark: string; label: string } {
-  const state = STATE_MARKS[topic.state] ?? STATE_MARKS.not_started;
-  if (topic.kind !== "reading") return state;
-  return { mark: state.mark, label: topic.state === "completed" ? "읽음" : "읽기 전" };
+/** 주제의 칸 — 읽을 글(kind reading)은 모양은 같고 낱말만 "읽음" · "읽기 전" */
+function topicCell(topic: LearningTopic): { state: NumberCellState; word: string } {
+  const cell = TOPIC_CELLS[topic.state] ?? TOPIC_CELLS.not_started;
+  if (topic.kind !== "reading") return cell;
+  return { state: cell.state, word: topic.state === "completed" ? "읽음" : "읽기 전" };
+}
+
+/** 경로 하나의 주제마다 칸 하나 — 아래의 범례는 이 경로에 있는 상태만 */
+function TopicCells({ topics }: { topics: LearningTopic[] }) {
+  const cells = topics.map((topic) => ({ topic, ...topicCell(topic) }));
+  const legend = new Map(cells.map(({ state, word }) => [word, state]));
+  return (
+    <>
+      <ol className={styles.steps}>
+        {cells.map(({ topic, state, word }, index) => (
+          <li key={topic.topic} aria-label={`${topic.name}: ${word}`} title={topic.name}>
+            <NumberCell state={state} number={index + 1} word={word} />
+          </li>
+        ))}
+      </ol>
+      <p className={styles.legend}>
+        {[...legend].map(([word, state]) => <span key={word}><NumberCell state={state} />{word}</span>)}
+      </p>
+    </>
+  );
 }
 
 /** 경로 한 줄 — 이름 · "N 가운데 M" · 진행 막대 · "단계 보기"(처음 펼칠 때 그 경로의 주제를 부른다) */
@@ -246,17 +272,7 @@ function PathRow({ id, name, total, completed }: { id: string; name: string; tot
           ) : topics.kind === "failed" ? (
             <p className={styles.quiet}>불러오지 못했습니다.</p>
           ) : (
-            <ol className={styles.steps}>
-              {topics.data.map((topic) => {
-                const state = stepMark(topic);
-                return (
-                  <li key={topic.topic} aria-label={`${topic.name}: ${state.label}`} title={topic.name}
-                      data-state={topic.state} className={styles.step}>
-                    {state.mark}
-                  </li>
-                );
-              })}
-            </ol>
+            <TopicCells topics={topics.data} />
           )}
         </div>
       )}
@@ -322,7 +338,7 @@ function MeTab({ history, account, ...actions }: { history: LearningHistoryData 
               처음이면 가입을 신청하게 됩니다. 승인된 뒤에 쓸 수 있고, 대기가 다 찼으면 신청을 받지 못할 수 있습니다. 신청만 해도 GitHub 계정의 번호와 이름이 저장됩니다.
             </p>
           )}
-          <p><LoginLink applicationsOpen={applicationsOpen}>{applicationsOpen ? "GitHub 로 로그인 · 가입 신청" : "GitHub 로 로그인"}</LoginLink></p>
+          <p className={styles.login}><LoginLink className={button.primary} applicationsOpen={applicationsOpen}>{applicationsOpen ? "GitHub 로 로그인 · 가입 신청" : "GitHub 로 로그인"}</LoginLink></p>
           {applicationsOpen && <p className={styles.quiet}><DataNoticeLink onFollowLink={actions.onFollowLink} /></p>}
         </>
       ) : (
