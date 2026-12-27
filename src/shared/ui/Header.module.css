@@ -36,5 +36,6 @@
 }
 
 @media (max-width: 359px) {
+  .siteRow { gap: var(--space-1); }   /* 트리 · 챗 단추까지 서면 검색 단추가 옆의 링크를 덮는다 — 틈을 줄여 자리를 만든다 */
   .learningRow { gap: var(--space-2); }
 }
