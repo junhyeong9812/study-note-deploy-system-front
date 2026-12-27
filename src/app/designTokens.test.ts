@@ -87,7 +87,9 @@ describe("맞음 · 틀림의 색은 결과를 아는 자리에만", () => {
   });
 
   it("그 화면들은 번호 칸으로도 맞음 · 부분 · 틀림을 그리지 않는다 — 채점을 모르는 상태는 써도 된다", () => {
-    const places = styleSources.filter(({ path, text }) => /^features\/(quiz|review|study|chat)\//.test(path) && text.includes("NumberCell"));
+    // 결과를 받는 두 자리는 빼고 본다 — 아는 값일 때만 그리는지는 그 파일 곁의 시험이 본다(복습 = 응답의 grade · 단계 학습 = 네 단계를 거친 절)
+    const knowsResult = ["features/review/lib/reviewCells.ts", "features/study/lib/sectionCells.ts"];
+    const places = styleSources.filter(({ path, text }) => /^features\/(quiz|review|study|chat)\//.test(path) && !knowsResult.includes(path) && text.includes("NumberCell"));
     expect(places.filter(({ text }) => /["'](done|part|bad)["']/.test(text)).map(({ path }) => path)).toEqual([]);
   });
 

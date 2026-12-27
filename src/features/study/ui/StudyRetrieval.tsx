@@ -4,6 +4,7 @@ import {
   HINT_SLOTS, codePointLength, hasForbiddenCharacter, lengthWithoutSpaces,
   type StudyGrade, type StudyIntegration, type StudyQuizQuestion, type StudyTopicData,
 } from "@/features/study/lib/studyTopic";
+import { stagedCount, workingSection } from "@/features/study/lib/sectionCells";
 import Markdown from "@/features/wiki/ui/Markdown";
 import styles from "./StudyTopicView.module.css";
 
@@ -90,10 +91,10 @@ export function GiveUp({ question, actions, label = "포기하고 정답 보기"
   return confirming ? (
     <>
       <button type="button" className={styles.verdict} disabled={actions.saving} onClick={giveUp}>확인: {label}</button>
-      <button type="button" className={styles.verdict} onClick={() => setConfirming(false)}>취소</button>
+      <button type="button" className={styles.textButton} onClick={() => setConfirming(false)}>취소</button>
     </>
   ) : (
-    <button type="button" className={styles.verdict} onClick={() => setConfirming(true)}>{label}</button>
+    <button type="button" className={styles.textButton} onClick={() => setConfirming(true)}>{label}</button>
   );
 }
 
@@ -143,10 +144,10 @@ function AnswerForm({ question, assisted, actions }: { question: StudyQuizQuesti
           : "이번에는 힌트와 정답 없이 씁니다."}
       </p>
       <div className={styles.actions}>
+        <button type="button" className={styles.submit} disabled={!answerReady || actions.saving} onClick={submitAnswer}>답 내기</button>
         {assisted && (
           <button type="button" className={styles.verdict} disabled={!hintReady || actions.saving} onClick={openHint}>힌트 보기</button>
         )}
-        <button type="button" className={styles.submit} disabled={!answerReady || actions.saving} onClick={submitAnswer}>답 내기</button>
         <GiveUp question={question} actions={actions} />
       </div>
     </div>
@@ -296,11 +297,11 @@ function ConnectForm({ questions, actions }: { questions: string[]; actions: Qui
 }
 
 /** 통합(모든 네 단계 절 뒤) — 잠겨 있으면 그리지 않는다 · CONNECT = 연결 쓰기 · QUIZ · DONE = 내 연결과 통합 퀴즈 */
-export function IntegrationPanel({ integration, actions }: { integration: StudyIntegration; actions: QuizActions }) {
+export function IntegrationPanel({ integration, actions, working }: { integration: StudyIntegration; actions: QuizActions; working: boolean }) {
   if (integration.state === "LOCKED") return null;
   return (
-    <section aria-label="통합" className={styles.section}>
-      <h2 className={styles.stepTitle}>통합</h2>
+    <section aria-label="통합" className={styles.section} data-working={working ? "" : undefined}>
+      <h2 className={styles.integrationTitle}>통합</h2>
       {integration.state === "CONNECT" ? (
         <ConnectForm questions={integration.connecting_questions} actions={actions} />
       ) : (
@@ -324,7 +325,7 @@ const STAGES = ["① 예측", "② 대조", "③ 인출", "④ 통합"] as const
 
 /** 지금 단계 — 처음으로 끝나지 않은(CONTRASTED 가 아닌) 네 단계 절의 차례 · 모두 끝났으면 통합 */
 function currentStageOf(data: StudyTopicData): number {
-  const working = data.sections.find((section) => section.kind === "STAGED" && section.state !== "CONTRASTED");
+  const working = workingSection(data);
   if (working === undefined) return 3;
   if (working.state === "CONTRAST") return 1;
   if (working.state === "QUIZ") return 2;
@@ -333,17 +334,16 @@ function currentStageOf(data: StudyTopicData): number {
 
 /** 화면 위 단계 표시 — ① 예측 ② 대조 ③ 인출 ④ 통합(지금 단계 하나에 aria-current) · 네 단계를 거친 절의 수 */
 export function StageProgress({ data }: { data: StudyTopicData }) {
-  const staged = data.sections.filter((section) => section.kind === "STAGED");
-  const passed = staged.filter((section) => section.state === "CONTRASTED").length;
+  const { total, done } = stagedCount(data);
   const current = currentStageOf(data);
   return (
     <div className={styles.stages}>
       <ol aria-label="학습 단계" className={styles.stageList}>
         {STAGES.map((stage, index) => (
-          <li key={stage} className={styles.stage} aria-current={index === current ? "step" : undefined}>{stage}</li>
+          <li key={stage} aria-current={index === current ? "step" : undefined}>{stage}</li>
         ))}
       </ol>
-      <p className={styles.hint}>네 단계 절 {staged.length} 가운데 {passed} 끝</p>
+      <p className={styles.hint}>네 단계 절 {total} 가운데 {done} 끝</p>
     </div>
   );
 }

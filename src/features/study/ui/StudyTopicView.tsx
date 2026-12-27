@@ -14,7 +14,14 @@ import {
 import {
   CONNECT_STEP, GRADE_WORDS, IntegrationPanel, QuestionText, QuizList, StageProgress, questionStep, type QuizActions, type SubmitOutcome,
 } from "./StudyRetrieval";
+import { sectionCell, workingSection } from "@/features/study/lib/sectionCells";
+import { nameWithoutNumber } from "@/features/learning/lib/topicCell";
+import NumberCell, { type NumberCellState } from "@/shared/ui/NumberCell";
+import { useCompact } from "@/shared/ui/useCompact";
+import { useSheet } from "@/shared/ui/useSheet";
+import StudyDock, { type StudySheet } from "./StudyDock";
 import styles from "./StudyTopicView.module.css";
+import layout from "./StudyTopicLayout.module.css";
 
 /** 단계 학습 화면(`/study/<주제>`) — 절마다 예측 → 대조 → 인출(3b) · 모든 절 뒤 통합. 화면은 `initialData` 로 서고, 낸 뒤에는 응답의 주제 상태로 다시 그린다
  *  (스스로 다음 상태를 짐작하지 않는다). 받은 상태는 쪽과 같은 규칙(`studyTopicOf`)으로 닫힌 절을 거른다.
@@ -114,10 +121,36 @@ function withSuggestion(data: StudyTopicData, name: string, attemptId: string, s
   return changed ? { ...data, sections, ...(integration ? { integration } : {}) } : data;
 }
 
+/** 목차 — 열린 절은 제목의 링크, 제목을 받지 못한 절은 "절 N". 넓은 화면은 왼쪽 열에 늘 펴 있고(css), 좁은 화면은 아래 막대가 여는 시트다.
+ *  처음은 접힘 — 서버의 HTML 부터 같다. 머리말은 넣지 않는다 */
+function StudyContents({ topicName, data, open, onToggle }: { topicName: string; data: StudyTopicData; open: boolean; onToggle: () => void }) {
+  const listId = useId();
+  const rows = data.sections.filter((section) => section.id !== INTRO_SECTION_ID).map((section) => ({ section, ...sectionCell(section, data) }));
+  const legend = new Map<string, NumberCellState>(rows.map(({ word, state }) => [word, state]));
+  return (
+    <nav aria-label="목차" className={layout.contents}>
+      <p className={layout.contentsTitle}>{nameWithoutNumber(topicName)}</p>
+      <button type="button" className={layout.contentsToggle} aria-expanded={open} aria-controls={listId} onClick={onToggle}>
+        목차{open && <span aria-hidden="true">닫기</span>}
+      </button>
+      <ul id={listId} hidden={!open}>
+        {rows.map(({ section, state, word }) => (
+          <li key={section.order} aria-current={state === "now" ? "step" : undefined}>
+            <NumberCell state={state} number={section.order} silent />
+            {isClosedSection(section) ? `절 ${section.order}`
+              : <a href={`#s-${section.id}`} aria-label={`${section.title} (${word})`}>{section.title}</a>}
+          </li>
+        ))}
+      </ul>
+      <p className={layout.legend}>{[...legend].map(([word, state]) => <span key={word}><NumberCell state={state} />{word}</span>)}</p>
+    </nav>
+  );
+}
+
 /** 받지 못함 · 학습 콘텐츠 없음의 안내 — 원래 주제 화면으로 가는 링크 */
 function StudyUnavailable({ topic, message }: { topic: string; message: string }) {
   return (
-    <main className={styles.page}>
+    <main className={`${styles.page} ${layout.unavailable}`}>
       <p className={styles.notice}>{message}</p>
       <p><Link href={`/wiki/${topic}`}>주제 화면으로 가기</Link></p>
     </main>
@@ -240,8 +273,16 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
   const savingRef = useRef(false);   // 같은 순간에 두 번 눌러도 요청은 하나(그리기 전의 두 번째 누름)
   const [chatTarget, setChatTarget] = useState<ChatTargetSection | null>(null);
   const [chatFocusRequest, setChatFocusRequest] = useState(0);
-  const [contentsOpen, setContentsOpen] = useState(false);   // 목차는 처음 접힘 — 서버의 HTML 부터 같다
-  const contentsListId = useId();
+  // 편 목차 · 연 질문 칸 — 좁은 화면에서는 아래에서 올라오는 시트. 폭이 바뀌면 닫는다(칸들은 그대로라 쓰던 답은 남는다)
+  const [opened, setOpened] = useState<StudySheet | null>(null);
+  const compact = useCompact();
+  useEffect(() => { setOpened(null); }, [compact]);
+  const sheet = compact ? opened : null;
+  const closeSheet = useCallback(() => setOpened(null), []);
+  const contentsRef = useRef<HTMLDivElement>(null);
+  const chatRef = useRef<HTMLElement>(null);
+  useSheet(contentsRef, sheet === "contents", closeSheet);
+  useSheet(chatRef, sheet === "chat", closeSheet);
   // 낸 뒤 · 다시 받은 뒤 초점을 줄 곳 — 새 상태(`focusTargetOf`)로 정하고, 그 상태를 그린 뒤에 준다(BODY 에 남지 않게)
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const mainRef = useRef<HTMLElement>(null);
@@ -414,7 +455,14 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
 
   const askSection = (section: ChatTargetSection) => {
     setChatTarget(section);
+    if (compact) setOpened("chat");
     setChatFocusRequest((count) => count + 1);
+  };
+  const pickInDock = (target: "study" | StudySheet) => {
+    if (target !== "study") { setOpened((current) => (current === target ? null : target)); return; }
+    // 시트를 닫으면 보던 자리로 돌아간다 — 학습을 보는 중에 다시 누르면 지금 할 곳으로
+    if (sheet === null) mainRef.current?.querySelector("[data-working]")?.scrollIntoView?.({ block: "start" });
+    setOpened(null);
   };
   const clearChatTarget = useCallback(() => setChatTarget(null), []);
   const openDoc = useCallback((docPath: string) => router.push(`/wiki/${docPath.replace(/\.md$/, "")}`), [router]);
@@ -423,6 +471,7 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
   if (!data.available) return <StudyUnavailable topic={topic} message="이 주제는 아직 단계로 공부할 수 없습니다." />;
 
   const topicName = topic.split("/").pop() ?? topic;
+  const working = workingSection(data);
   // 인출 중인 절의 글은 그리지 않는다 — 받은 상태에 실려 와도(쪽 · 응답은 `studyTopicOf` 가 이미 거른다 · 같은 규칙을 그리기에서도)
   const integrationRetrieving = data.integration?.state === "QUIZ" && isRetrieving(data.integration.quiz);
   const bodyHidden = (section: StudySection) =>
@@ -434,42 +483,40 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
     ...(integrationRetrieving ? ["integration"] : []),
   ].join(",");
   return (
-    <main ref={mainRef} className={styles.page}>
-      <div className={styles.head}>
-        <h1 className={styles.title}>단계로 공부하기: {topicName}</h1>
+    <main ref={mainRef} className={`${styles.page} ${layout.page}`} data-sheet={sheet ?? undefined}>
+      <div className={layout.head}>
+        <div className={layout.titleLine}>
+          <h1 className={layout.title}>단계로 공부하기: {topicName}</h1>
+          <p className={styles.back}><Link href={`/wiki/${topic}`}>주제 화면으로 가기</Link></p>
+        </div>
         <StageProgress data={data} />
-        <p className={styles.back}><Link href={`/wiki/${topic}`}>주제 화면으로 가기</Link></p>
         <p role="status" ref={statusRef} tabIndex={-1} className={styles.status}>{notice}</p>
         {reviewPending && <p className={styles.back}><Link href="/review">오늘의 복습 먼저 하기</Link></p>}
       </div>
-      <div className={styles.columns}>
-        <div className={styles.study}>
-          <nav aria-label="목차" className={styles.contents}>
-            <button type="button" className={styles.contentsToggle} aria-expanded={contentsOpen} aria-controls={contentsListId}
-                    onClick={() => setContentsOpen((open) => !open)}>
-              <span aria-hidden="true">{contentsOpen ? "▾ " : "▸ "}</span>목차
-            </button>
-            <ul id={contentsListId} hidden={!contentsOpen}>
-              {data.sections.filter((section) => section.id !== INTRO_SECTION_ID).map((section) => (
-                <li key={section.order}>
-                  {isClosedSection(section) ? `절 ${section.order}` : <a href={`#s-${section.id}`}>{section.title}</a>}
-                </li>
-              ))}
-            </ul>
-          </nav>
+      <div className={layout.columns}>
+        <div ref={contentsRef} className={layout.contentsPlace} role={sheet === "contents" ? "dialog" : undefined}
+             aria-modal={sheet === "contents" ? true : undefined} aria-label={sheet === "contents" ? "목차" : undefined}
+             onClick={(event) => { if (compact && (event.target as Element).closest("a")) closeSheet(); }}>
+          <StudyContents topicName={topicName} data={data} open={opened === "contents"}
+                         onToggle={() => setOpened((current) => (current === "contents" ? null : "contents"))} />
+        </div>
+        <div className={layout.study}>
           {data.sections.map((section) => {
             const closed = isClosedSection(section);
             const intro = section.id === INTRO_SECTION_ID;
+            const cell = <NumberCell state={sectionCell(section, data).state} number={section.order} word={sectionCell(section, data).word} />;
             return (
               <section key={section.order} id={closed ? undefined : `s-${section.id}`} className={styles.section}
+                       data-working={section === working ? "" : undefined}
                        aria-label={closed ? `절 ${section.order}` : intro ? undefined : `절 ${section.order}: ${section.title}`}>
                 {closed ? (
                   <>
-                    <p className={styles.number}>절 {section.order}</p>
+                    <p className={styles.number}>{cell} 절 {section.order}</p>
                     {section.state === "REVIEW_LOCKED" && <ReviewLockedNotice pending={data.review_gate?.pending ?? null} />}
                   </>
                 ) : (
                   <>
+                    {!intro && <span className={styles.sectionCell}>{cell}</span>}
                     {!intro && (
                       <button type="button" className={styles.askButton} aria-label={`이 절에 질문: ${section.title}`}
                               onClick={() => askSection({ id: section.id!, title: section.title! })}>
@@ -478,7 +525,7 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
                     )}
                     {bodyHidden(section) ? (
                       <>
-                        <h3 className={styles.stepTitle}>{section.title}</h3>
+                        <h3 className={styles.sectionTitle}>{section.title}</h3>
                         <p className={styles.notice}>떠올려 쓰는 동안 이 절의 글은 가려 둡니다.</p>
                       </>
                     ) : (
@@ -495,13 +542,17 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
               </section>
             );
           })}
-          {data.integration && <IntegrationPanel integration={data.integration} actions={quizActions} />}
+          {data.integration && <IntegrationPanel working={working === undefined} integration={data.integration} actions={quizActions} />}
         </div>
-        <section aria-label="문서에게 질문" className={styles.chat}>
+        <section ref={chatRef} aria-label="문서에게 질문" className={layout.chat}
+                 role={sheet === "chat" ? "dialog" : undefined} aria-modal={sheet === "chat" ? true : undefined}>
           <ChatPanel key={retrievalPhase} docPath={summaryPath} studyTopic={topic}
-                     targetSection={chatTarget} onClearTargetSection={clearChatTarget} focusRequest={chatFocusRequest} />
+                     targetSection={chatTarget} onClearTargetSection={clearChatTarget} focusRequest={chatFocusRequest}
+                     onClose={sheet === "chat" ? closeSheet : undefined} />
         </section>
       </div>
+      {sheet !== null && <div className={layout.backdrop} onClick={closeSheet} />}
+      <StudyDock data={data} sheet={sheet} onPick={pickInDock} />
     </main>
   );
 }
