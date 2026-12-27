@@ -2,20 +2,28 @@
    테마: data-theme 없음 = 자동(OS), "light"/"dark" = 수동 고정 */
 :root {
   color-scheme: light;
-  /* 색 */
-  --bg: #ffffff; --fg: #1a1a1a; --muted: #6b7280; --line: #e5e7eb;
-  --accent: #2563eb; --accent-bg: #eff6ff; --code-bg: #f6f8fa;
+  /* 색 — 뜻은 넷뿐이다: 초록(done) = 끝낸 것 · 주황(now) = 지금 할 것 · 회색 = 남은 것 · 빨강(fail) = 틀림 · 실패.
+     링크 = 글자색 + --edge 밑줄 / 주된 단추 = --now(한 구역에 하나) / 초점 = --now-ring / 고른 것 = --fg 의 굵은 테두리나 줄.
+     라이트의 --now 는 바탕과 3:1 이 되지 않는다 — 칸에는 --now-ring 테두리를 두르고, 주황 글자는 쓰지 않는다 */
+  --bg: #ffffff; --band: #eef2f0; --fg: #16211d; --muted: #55625c;
+  --line: #d3dbd7; --edge: #7c8983;   /* 나누는 선 · 누르거나 쓰는 것(칸 · 단추 · 입력)의 테두리 */
+  --done: #0f6a55; --on-done: #ffffff; --soft: #cfe3dc;   /* 끝냄 · 그 위의 글자 · 부분의 아래 절반 */
+  --now: #f2a93b; --on-now: #16211d; --now-ring: #16211d; --now-band: #fdf1dc;
+  --fail: #b3261e; --fail-band: #fbecea;
+  --code-bg: #f4f7f5; --code-key: #8a2f6b; --code-type: #1c5a8a; --code-note: #5a6862;
   /* 여백 */
   --space-1: 0.25rem; --space-2: 0.5rem; --space-3: 0.75rem;
   --space-4: 1rem; --space-6: 1.5rem; --space-8: 2rem;
   /* 글자 */
-  --text-xs: 0.78rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.25rem; --text-xl: 1.6rem;
+  --font-ui: "Pretendard Variable", -apple-system, "Pretendard", "Noto Sans KR", sans-serif;
+  --text-2xs: 0.75rem; --text-xs: 0.8125rem; --text-sm: 0.875rem; --text-md: 1rem;
+  --text-lg: 1.25rem; --text-xl: 1.625rem; --text-2xl: 2rem;   /* 12 · 13 · 14 · 16 · 20 · 26 · 32px */
   --reading-width: 860px;   /* 현재 본문 폭 유지(72ch는 한글에서 ≈630px로 급격히 좁아짐 — 화면 확인 후 조정) */
   /* 모양 */
-  --radius-sm: 6px; --radius-md: 8px; --radius-pill: 20px;
+  --radius-sm: 3px; --radius-md: 3px; --radius-pill: 3px;
   /* 레이아웃 (브레이크포인트: mobile <720 ≤ tablet <1200 ≤ desktop — 미디어쿼리 상수) */
   --header-h: 93px;   /* 머리띠 두 줄(53 + 40)의 높이 — 붙는 칸이 모두 이 값을 따른다. CsTopicView 가 수로 읽으므로 calc() 없이 px 하나 */
-  --tree-w: 260px; --chat-w: 340px;
+  --tree-w: 236px; --chat-w: 340px;
   /* 레이어 */
   --z-header: 10; --z-overlay: 40; --z-drawer: 50;
 }
@@ -23,36 +31,57 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #111418; --fg: #e5e7eb; --muted: #9ca3af; --line: #2d333b;
-    --accent: #60a5fa; --accent-bg: #1a2536; --code-bg: #1c2128;
+    --bg: #111715; --band: #19211e; --fg: #e4ebe7; --muted: #a2b0a9;
+    --line: #2d3834; --edge: #70807a;
+    --done: #56b89d; --on-done: #0c1512; --soft: #23463c;
+    --now: #f0ad48; --on-now: #16211d; --now-ring: #f7e3c0; --now-band: #30271a;
+    --fail: #ff9388; --fail-band: #38201e;
+    --code-bg: #19211e; --code-key: #e9a3cd; --code-type: #8fc4ec; --code-note: #98a69f;
   }
 }
 /* 다크 팔레트 ② 수동 다크 — ①과 값 동기화 필수 */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #111418; --fg: #e5e7eb; --muted: #9ca3af; --line: #2d333b;
-  --accent: #60a5fa; --accent-bg: #1a2536; --code-bg: #1c2128;
+  --bg: #111715; --band: #19211e; --fg: #e4ebe7; --muted: #a2b0a9;
+  --line: #2d3834; --edge: #70807a;
+  --done: #56b89d; --on-done: #0c1512; --soft: #23463c;
+  --now: #f0ad48; --on-now: #16211d; --now-ring: #f7e3c0; --now-band: #30271a;
+  --fail: #ff9388; --fail-band: #38201e;
+  --code-bg: #19211e; --code-key: #e9a3cd; --code-type: #8fc4ec; --code-note: #98a69f;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
-body { background: var(--bg); color: var(--fg);
-  font-family: -apple-system, "Pretendard", "Noto Sans KR", sans-serif; line-height: 1.65;
-  overflow-wrap: break-word; }   /* 긴 주소 · 식별자가 칸 밖으로 나가지 않게 */
-a { color: var(--accent); text-decoration: none; }
-a:hover { text-decoration: underline; }
-code { background: var(--code-bg); padding: 0.15em 0.35em; border-radius: 4px; font-size: 0.9em; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-ui); line-height: 1.75;
+  word-break: keep-all; overflow-wrap: break-word; }   /* 한글은 낱말에서 줄을 바꾸되, 긴 주소 · 식별자는 칸 밖으로 나가지 않게 꺾는다 */
+button, input, textarea, select { font-family: inherit; }   /* 브라우저는 이것들에 제 글꼴을 쓴다 */
+h1, h2, h3 { line-height: 1.4; }
+a { color: var(--fg); text-decoration: underline 1px var(--edge); text-underline-offset: 4px; }
+a:hover { text-decoration-color: currentColor; }
+:focus-visible { outline: 3px solid var(--now-ring); outline-offset: 2px; }
+code { background: var(--code-bg); padding: 0.15em 0.35em; border-radius: var(--radius-sm); font-size: 0.9em; }
 pre { background: var(--code-bg); padding: var(--space-4); border-radius: var(--radius-md); overflow-x: auto; }
 pre code { background: none; padding: 0; }
-/* 색을 입힌 코드 블록(github-dark — 바탕과 여백을 스스로 갖는다)은 그 상자 하나만 보인다. 다크에서는 쪽의 바탕과 비슷해 테두리로 가른다 */
-pre:has(> code.hljs) { padding: 0; border: 1px solid var(--line); }
 img { max-width: 100%; height: auto; }
+
+.markdown pre { padding: var(--space-3) var(--space-4); border: solid var(--line); border-width: 1px 0; border-radius: 0;
+  font-size: var(--text-sm); line-height: 1.5; }
+.markdown pre code { font-size: inherit; }
+/* 코드의 색 — rehype-highlight 가 붙이는 이름. 예약어 · 형과 이름 · 주석만 가르고 나머지는 글자색 그대로 */
+.hljs-keyword, .hljs-literal, .hljs-built_in, .hljs-selector-tag, .hljs-meta { color: var(--code-key); }
+.hljs-type, .hljs-title, .hljs-attr, .hljs-attribute, .hljs-name, .hljs-section { color: var(--code-type); }
+.hljs-comment, .hljs-quote { color: var(--code-note); }
+.hljs-addition { color: var(--done); }
+.hljs-deletion { color: var(--fail); }
 
 /* 마크다운 표 — 분할선이 보이도록 (이슈: 표 구조는 잡히나 경계선 없음) */
 .markdown table { border-collapse: collapse; margin: var(--space-4) 0; display: block; overflow-x: auto; }
 .markdown th, .markdown td { border: 1px solid var(--line); padding: 0.45rem 0.8rem; font-size: 0.92rem;
   min-width: 5rem; }   /* 좁은 열이 한두 글자씩 접히지 않게 — 모자라면 표가 가로로 스크롤된다 */
-.markdown th { background: var(--code-bg); font-weight: 700; word-break: keep-all; }
+.markdown th { background: var(--code-bg); font-weight: 700; }
 .markdown tr:nth-child(even) td { background: color-mix(in srgb, var(--code-bg) 40%, transparent); }
-.markdown blockquote { border-left: 3px solid var(--line); padding-left: var(--space-4); color: var(--muted); margin: 0.8rem 0; }
+.markdown blockquote { border-left: 2px solid var(--edge); padding-left: var(--space-4); margin: 0.8rem 0; }
 .markdown h1, .markdown h2, .markdown h3 { margin: 1.4rem 0 0.6rem; }
+.markdown h1 { font-size: var(--text-2xl); }
+.markdown h2 { font-size: var(--text-xl); }
+.markdown h3 { font-size: var(--text-lg); }
 .markdown p, .markdown ul, .markdown ol { margin: 0.55rem 0; }
 .markdown ul, .markdown ol { padding-left: 1.4rem; }

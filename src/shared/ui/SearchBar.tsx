@@ -61,8 +61,8 @@ export default function SearchBar() {
         else submitSearch();
       }}>
         <div style={{ display: "flex", alignItems: "center", gap: 0,
-                      border: "1px solid var(--line)", borderRadius: 8,
-                      background: "var(--code-bg)" }}>
+                      border: "1px solid var(--edge)", borderRadius: "var(--radius-sm)",
+                      background: "var(--bg)" }}>
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -86,14 +86,15 @@ export default function SearchBar() {
       </form>
       {items.length > 0 && (
         <ul style={{ listStyle: "none", position: "absolute", top: "112%", left: 0, right: 0,
-                     background: "var(--bg)", border: "1px solid var(--line)", borderRadius: 10,
-                     boxShadow: "0 10px 30px rgba(0,0,0,0.14)", zIndex: 30, overflow: "hidden" }}>
+                     background: "var(--bg)", border: "1px solid var(--edge)", borderRadius: "var(--radius-sm)",
+                     zIndex: 30, overflow: "hidden" }}>
           {items.map((item, index) => (
             <li key={item.path} style={{ borderTop: index ? "1px solid var(--line)" : "none" }}>
               <button onMouseDown={() => goItem(item)}
                 style={{ display: "block", width: "100%", padding: "0.55rem 0.9rem",
                          border: "none", cursor: "pointer", textAlign: "left",
-                         background: index === active ? "var(--accent-bg)" : "transparent",
+                         background: index === active ? "var(--band)" : "transparent",
+                         boxShadow: index === active ? "inset 3px 0 0 var(--fg)" : "none",
                          color: "var(--fg)" }}>
                 <div style={{ fontSize: "0.88rem", fontWeight: 600, marginBottom: 2 }}>
                   {renderMarked(item.title)}

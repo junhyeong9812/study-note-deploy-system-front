@@ -94,16 +94,16 @@ async function buildKit(): Promise<PracticeEditorKit> {
   // 색은 CSS 변수로만 — 사이트의 밝은/어두운 테마(globals.css 의 변수 · CodeEditor.module.css 의 강조색)를 그대로 따른다
   const theme = EditorView.theme({
     "&": { height: "100%", color: "var(--fg)", backgroundColor: "var(--bg)", fontSize: "var(--text-sm)" },
-    "&.cm-focused": { outline: "2px solid var(--accent)", outlineOffset: "-2px" },
+    "&.cm-focused": { outline: "3px solid var(--now-ring)", outlineOffset: "-3px" },
     ".cm-scroller": { fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace", lineHeight: "1.55" },
     ".cm-content": { caretColor: "var(--fg)" },
     ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--fg)" },
     "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection":
-      { backgroundColor: "color-mix(in srgb, var(--accent) 30%, transparent)" },
+      { backgroundColor: "color-mix(in srgb, var(--edge) 35%, transparent)" },
     ".cm-gutters": { backgroundColor: "var(--code-bg)", color: "var(--muted)", borderRight: "1px solid var(--line)" },
-    ".cm-activeLine": { backgroundColor: "color-mix(in srgb, var(--accent-bg) 70%, transparent)" },
-    ".cm-activeLineGutter": { backgroundColor: "var(--accent-bg)" },
-    ".cm-matchingBracket": { backgroundColor: "var(--accent-bg)", outline: "1px solid var(--accent)" },
+    ".cm-activeLine": { backgroundColor: "color-mix(in srgb, var(--band) 70%, transparent)" },
+    ".cm-activeLineGutter": { backgroundColor: "var(--band)", color: "var(--fg)" },
+    ".cm-matchingBracket": { backgroundColor: "var(--band)", outline: "1px solid var(--fg)" },
   });
   const highlight = HighlightStyle.define([
     { tag: [tags.keyword, tags.controlKeyword, tags.operatorKeyword, tags.definitionKeyword, tags.moduleKeyword], color: "var(--code-keyword)" },

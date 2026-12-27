@@ -20,7 +20,7 @@ export default function OldRevisionView({ currentHref, revision, markdown }: {
   return (
     <div>
       <aside aria-label="옛 판"
-             style={{ border: "1px solid var(--accent)", background: "var(--accent-bg)", borderRadius: 8,
+             style={{ borderLeft: "2px solid var(--fg)", background: "var(--band)",
                       padding: "0.6rem 1rem", marginBottom: "1.5rem", fontSize: "0.9rem" }}>
         <strong>옛 판을 보고 있습니다</strong>{" "}
         <time dateTime={revision.at}>{seoul ? `${seoul.date} ${seoul.time}` : ""}</time>{" "}

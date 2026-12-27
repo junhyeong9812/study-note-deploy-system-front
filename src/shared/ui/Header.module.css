@@ -11,6 +11,11 @@
   padding: 0 var(--space-6);
   border-bottom: 1px solid var(--line);
 }
+.learningRow { background: var(--band); }
+.siteRow a, .learningRow a { text-decoration: none; }   /* 띠에 늘어선 길 — 밑줄은 글 속의 링크에만 */
+.siteRow a:hover, .learningRow a:hover { text-decoration: underline; }
+/* 검색 칸은 입력이 아니라 입력과 단추를 감싼 상자가 테두리를 갖는다 — 초점도 그 상자에 */
+.header form > div:has(input:focus-visible) { outline: 3px solid var(--now-ring); outline-offset: 2px; }
 .brand { font-weight: 700; color: var(--fg); white-space: nowrap; }
 .navLink { color: var(--fg); font-size: var(--text-sm); white-space: nowrap; }
 /* 둘째 줄의 오른쪽 끝 — 자리가 모자라면 GitHub 이름이 줄어든다 */

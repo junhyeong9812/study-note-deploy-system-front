@@ -13,7 +13,7 @@
   border-right: 1px solid var(--line); background: var(--bg);
   min-height: calc(100vh - var(--header-h));
 }
-.main { grid-column: 2; grid-row: 1; min-width: 0; padding: var(--space-8) 2.5rem; }
+.main { grid-column: 2; grid-row: 1; min-width: 0; padding: var(--space-6) 2.5rem var(--space-8); }
 .mainWide { grid-column: 2; grid-row: 1; min-width: 0; }
 .reading { max-width: var(--reading-width); }
 /* 챗의 높이는 이 칸(열 · 드로어 · 시트)이 정하고 안의 패널은 가득 채운다 — 어느 폭에서도 입력 줄이 칸 안에 있게 */
@@ -35,7 +35,7 @@
   .main { padding: var(--space-6) var(--space-6); }
   .tree, .chat {
     position: fixed; top: var(--header-h); bottom: 0; z-index: var(--z-drawer);
-    overflow-y: auto; box-shadow: 0 4px 24px rgb(0 0 0 / 0.18);
+    overflow-y: auto;
   }
   .tree { left: 0; width: min(var(--tree-w), 85vw); }
   .chat { height: auto; align-self: auto; right: 0; width: min(var(--chat-w), 92vw); }
@@ -43,7 +43,7 @@
   .shell:not([data-drawer="chat"]) .chat { visibility: hidden; pointer-events: none; }
   .backdrop {
     display: block; position: fixed; inset: var(--header-h) 0 0 0;
-    z-index: var(--z-overlay); background: rgb(0 0 0 / 0.35);
+    z-index: var(--z-overlay); background: rgb(10 18 15 / 0.55);
   }
 }
 

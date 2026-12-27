@@ -13,7 +13,7 @@
   display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2);
   font-size: var(--text-sm); min-width: 0;
 }
-.link { min-height: 24px; color: var(--accent); overflow-wrap: anywhere; }
+.link { min-height: 24px; overflow-wrap: anywhere; }
 .language { color: var(--muted); font-size: var(--text-xs); }
 
 /* 마지막 제출 — 색만으로 뜻을 전하지 않게 글이 함께 있다 */
@@ -22,4 +22,4 @@
   border: 1px solid var(--line); border-radius: var(--radius-pill);
   padding: 0 var(--space-2); font-size: var(--text-xs); color: var(--muted);
 }
-.latest[data-latest="passed"] { border-color: var(--accent); background: var(--accent-bg); color: var(--fg); font-weight: 600; }
+.latest[data-latest="passed"] { border-color: var(--done); color: var(--done); font-weight: 600; }

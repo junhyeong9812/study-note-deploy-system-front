@@ -221,7 +221,7 @@ export default function ChatPanel({
           </div>
         )}
         {targetSection && (
-          <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 400, fontSize: "0.72rem", color: "var(--accent)" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 400, fontSize: "0.72rem", color: "var(--fg)" }}>
             <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               대상: {targetSection.title}
             </span>
@@ -242,13 +242,14 @@ export default function ChatPanel({
         {messages.map((message, index) => (
           <div key={index} style={{
             alignSelf: message.role === "user" ? "flex-end" : "flex-start",
-            maxWidth: "92%", padding: "0.5rem 0.75rem", borderRadius: 10,
+            maxWidth: "92%", padding: "0.5rem 0.75rem", borderRadius: "var(--radius-md)",
             fontSize: "0.84rem", whiteSpace: "pre-wrap", overflowWrap: "anywhere", lineHeight: 1.55,
-            background: message.role === "user" ? "var(--accent-bg)" : "var(--code-bg)",
-            border: message.source === "claude" ? "1px solid var(--accent)" : "none",
+            background: message.role === "user" ? "var(--bg)" : "var(--code-bg)",
+            // 내 말 = 테두리 · 모델의 답 = 바탕색 · Claude 의 답 = 바탕색과 짙은 테두리(이름도 함께)
+            border: message.role === "user" ? "1px solid var(--edge)" : message.source === "claude" ? "1px solid var(--fg)" : "none",
           }}>
             {message.source === "claude" && (
-              <div style={{ fontSize: "0.68rem", color: "var(--accent)", marginBottom: 3 }}>Claude</div>
+              <div style={{ fontSize: "var(--text-2xs)", fontWeight: 700, marginBottom: 3 }}>Claude</div>
             )}
             {message.content}
             {busy && index === messages.length - 1 && message.role === "assistant" && "▌"}
@@ -256,8 +257,8 @@ export default function ChatPanel({
         ))}
         {owner && lastIsAnswer && (
           <button onClick={escalate}
-            style={{ alignSelf: "flex-start", fontSize: "0.75rem", color: "var(--accent)",
-                     background: "none", border: "1px solid var(--line)", borderRadius: 6,
+            style={{ alignSelf: "flex-start", fontSize: "0.75rem", color: "var(--fg)",
+                     background: "none", border: "1.5px solid var(--edge)", borderRadius: "var(--radius-sm)",
                      padding: "0.25rem 0.6rem", cursor: "pointer" }}>
             더 정확한 답변 (Claude)
           </button>
@@ -269,12 +270,12 @@ export default function ChatPanel({
         <input ref={inputRef} value={input} onChange={(event) => setInput(event.target.value)}
           placeholder={busy ? "답변 생성 중…" : knowsProgress ? "이 주제의 내 답과 진행을 알고 답합니다" : "질문 입력"}
           disabled={busy}
-          style={{ flex: 1, padding: "0.5rem 0.8rem", borderRadius: 8,
-                   border: "1px solid var(--line)", background: "var(--code-bg)",
-                   color: "var(--fg)", fontSize: "0.85rem", outline: "none" }} />
+          style={{ flex: 1, minWidth: 0, padding: "0.5rem 0.8rem", borderRadius: "var(--radius-sm)",
+                   border: "1px solid var(--edge)", background: "var(--bg)",
+                   color: "var(--fg)", fontSize: "0.85rem" }} />
         <button type="submit" disabled={busy} aria-label="보내기"
-          style={{ border: "none", borderRadius: 8, cursor: busy ? "default" : "pointer",
-                   background: "var(--accent)", color: "#fff", width: 38, fontSize: "1rem" }}>
+          style={{ border: "1.5px solid var(--edge)", borderRadius: "var(--radius-sm)", cursor: busy ? "default" : "pointer",
+                   background: "var(--bg)", color: "var(--fg)", flex: "none", width: 38, fontSize: "1rem" }}>
           →
         </button>
       </form>

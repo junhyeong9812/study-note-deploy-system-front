@@ -41,7 +41,7 @@ export default function DocHistory({ docPath }: { docPath: string }) {
   return (
     <div>
       <button type="button" aria-expanded={open} aria-controls={regionId} onClick={toggle}
-              style={{ border: "1px solid var(--line)", borderRadius: "var(--radius-sm)", background: "var(--bg)",
+              style={{ border: "1.5px solid var(--edge)", borderRadius: "var(--radius-sm)", background: "var(--bg)",
                        color: "var(--fg)", cursor: "pointer", padding: "var(--space-1) var(--space-3)", fontSize: "var(--text-sm)" }}>
         <span aria-hidden="true">{open ? "▾ " : "▸ "}</span>변경 이력
       </button>
