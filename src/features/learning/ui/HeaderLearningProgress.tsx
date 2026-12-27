@@ -37,6 +37,7 @@ export function HeaderLearningRecord({ children }: { children: ReactNode }) {
     let latestLoad = 0;
     const loadHistory = () => {
       const thisLoad = ++latestLoad;
+      shareLearningHistory(null);   // 앞 화면이나 지우기 전의 답을 나눠 쓰지 않게
       void loadLearningHistory().then((loaded) => {
         if (thisLoad !== latestLoad) return;
         keepLearningHistory(loaded);
@@ -50,17 +51,21 @@ export function HeaderLearningRecord({ children }: { children: ReactNode }) {
       forgetLearningHistory();
       loadHistory();
     };
+    const clearAfterDeletion = () => {
+      setLoad(null);   // 지운 기록을 새 답이 올 때까지 남겨 두지 않는다
+      reloadAfterChange();
+    };
     const cached = cachedLearningHistory();
     if (cached === null) loadHistory();
     else {
       setLoad(cached);
       shareLearningHistory(cached);
     }
-    window.addEventListener(QUIZ_RECORDS_DELETED_EVENT, reloadAfterChange);
+    window.addEventListener(QUIZ_RECORDS_DELETED_EVENT, clearAfterDeletion);
     window.addEventListener(LEARNING_HISTORY_CHANGED_EVENT, reloadAfterChange);
     return () => {
       latestLoad = -1;
-      window.removeEventListener(QUIZ_RECORDS_DELETED_EVENT, reloadAfterChange);
+      window.removeEventListener(QUIZ_RECORDS_DELETED_EVENT, clearAfterDeletion);
       window.removeEventListener(LEARNING_HISTORY_CHANGED_EVENT, reloadAfterChange);
     };
   }, []);
@@ -98,7 +103,8 @@ export function HeaderLearningRecord({ children }: { children: ReactNode }) {
 /** 칸을 하나씩 그리는 경로의 주제 수 — 더 많으면 줄이 넘쳐 채운 비율의 막대 하나로 */
 const MAX_METER_CELLS = 60;
 
-/** 지금 경로의 칸 막대 — 주제마다 작은 칸 하나, 끝낸 수만큼 채운다. 곁의 "9/38"과 같은 말이라 읽지 않는다(넓은 화면에서만 — css) */
+/** 지금 경로의 칸 막대 — 주제마다 작은 칸 하나, 끝낸 수만큼 왼쪽부터 채운다. 수의 막대다: 건너뛰어 끝낸 주제가 있을 수 있어 "지금"의 자리는 이 답으로 알 수 없다(그리지 않는다).
+ *  곁의 "9/38"과 같은 말이라 읽지 않는다(넓은 화면에서만 — css) */
 function PathMeter({ completed, total }: { completed: number; total: number }) {
   if (total > MAX_METER_CELLS) {
     return (
@@ -110,7 +116,7 @@ function PathMeter({ completed, total }: { completed: number; total: number }) {
   return (
     <span className={styles.meter} aria-hidden="true">
       {Array.from({ length: total }, (_unused, index) => (
-        <span key={index} data-state={index < completed ? "done" : index === completed ? "now" : "left"} />
+        <span key={index} data-state={index < completed ? "done" : "left"} />
       ))}
     </span>
   );

@@ -9,6 +9,7 @@ import {
   PREDICTION_OF_2, STUDY_SUMMARY_PATH, STUDY_TOPIC, THINKING_PROMPTS, closedMarksAt, predictionTargetOf, studyTopicAt, submittedStudyTopic, truthOf,
   type StudyStep,
 } from "@/features/study/lib/studyFixtures.testing";
+import { HISTORY_CACHE_KEY } from "@/features/learning/lib/learningHistoryCache";
 import StudyTopicView from "./StudyTopicView";
 
 /*
@@ -983,5 +984,16 @@ describe("리뷰 3회차 — already 의 초점 · ## 절의 제목", () => {
     await waitFor(() => expect(within(sectionRegion(2)).getByRole("heading", { name: /^대조/ })).toBeInTheDocument(), WAIT);
     await waitFor(() => expectFocusOnSectionTitle(2), WAIT);
     expect(document.activeElement!.tagName).toBe("H2");
+  });
+});
+
+describe("쥔 공부 기록", () => {
+  it("첫 예측을 저장하면 쥔 '기록 없음'을 버린다 — 공부 기록을 부르지는 않는다", async () => {
+    window.localStorage.setItem(HISTORY_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), history: null }));
+    const user = userEvent.setup();
+    renderStudyView();
+    await predictSection2(user);
+    await waitFor(() => expect(window.localStorage.getItem(HISTORY_CACHE_KEY)).toBeNull(), WAIT);
+    expect(getsTo("/api/learning/history")).toHaveLength(0);
   });
 });

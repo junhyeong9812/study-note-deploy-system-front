@@ -1,3 +1,4 @@
+import { forgetAbsentLearningHistory } from "@/features/learning/lib/learningHistoryCache";
 import type { QuizApi, QuizApiResponse } from "./quizFlow";
 
 /** front 의 퀴즈 경로를 부르고 상태 코드와 읽은 본문을 돌려준다 — 2xx 가 아니어도 던지지 않는다(JSON 이 아닌 본문은 null).
@@ -17,6 +18,10 @@ function postJson(path: string, body: unknown): Promise<QuizApiResponse> {
 /** 브라우저에서 front 의 `/api/quiz/…` 를 부르는 `QuizApi` */
 export const browserQuizApi: QuizApi = {
   loadQuestions: (topic) => callQuizRoute(`/api/quiz/questions?topic=${encodeURIComponent(topic)}`),
-  submitAnswer: (body) => postJson("/api/quiz/answers", body),
+  submitAnswer: async (body) => {
+    const response = await postJson("/api/quiz/answers", body);
+    if ((response.body as { data?: { saved?: unknown } } | null)?.data?.saved === true) forgetAbsentLearningHistory();
+    return response;
+  },
   submitGrade: (body) => postJson("/api/quiz/grades", body),
 };

@@ -3,6 +3,7 @@
  *  브라우저에서 부른다(front 의 중계) — 서버 쪽 모듈(`backend.ts`)을 끌어오지 않는다(답의 꼴은 `learningShapes.ts`). */
 import { useSyncExternalStore } from "react";
 import { callQuizRoute } from "@/features/quiz/lib/browserQuizApi";
+import { HISTORY_CACHE_KEY } from "@/features/learning/lib/learningHistoryCache";
 import type { LearningPathData, LearningPathsData, LearningProgress, LearningTopicRef } from "@/features/learning/lib/learningPaths";
 import { isLearningHistoryData, isLearningPathData, isLearningPathsData } from "@/features/learning/lib/learningShapes";
 
@@ -48,7 +49,6 @@ export async function loadLearningHistory(): Promise<HistoryLoad> {
 
 /** 쥔 조회 — 머리띠는 쪽마다 다시 마운트된다. 마지막 조회의 답(기록 있음 · 없음)을 60초 쥐어 그 안의 마운트는 부르지 않는다.
  *  쪽을 새로 읽어도 남게 localStorage 에 둔다(같은 출처 · 이 브라우저의 방문자 것). 실패는 쥐지 않는다 · 기록을 지우면 버린다. */
-const HISTORY_CACHE_KEY = "learning-history";
 export const HISTORY_CACHE_MILLISECONDS = 60_000;
 
 export function cachedLearningHistory(): HistoryLoad | null {
@@ -83,7 +83,7 @@ export function announceLearningHistoryChanged(): void {
   window.dispatchEvent(new Event(LEARNING_HISTORY_CHANGED_EVENT));
 }
 
-/** 머리띠가 마지막으로 받은 조회 — 같은 화면의 다른 칸(홈의 "최근 30일의 공부량")이 다시 부르지 않고 나눠 쓴다. 받기 전은 null */
+/** 머리띠가 마지막으로 받은 조회 — 같은 화면의 다른 칸(홈의 "최근 30일의 공부량")이 다시 부르지 않고 나눠 쓴다. 받기 전(다시 부르는 동안 포함)은 null */
 let latestHistory: HistoryLoad | null = null;
 const historyListeners = new Set<() => void>();
 
