@@ -12,6 +12,7 @@ import {
 } from "@/features/study/ui/StudyRetrieval";
 import button from "@/shared/ui/button.module.css";
 import NumberCell from "@/shared/ui/NumberCell";
+import { useRecordDeletions } from "@/shared/ui/useRecordDeletions";
 import pageTitle from "@/shared/ui/pageTitle.module.css";
 import styles from "@/features/study/ui/StudyTopicView.module.css";
 import review from "./ReviewTodayView.module.css";
@@ -223,6 +224,7 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
   const [notice, setNotice] = useState("");
   const [submittedHere, setSubmittedHere] = useState(false);   // 이 화면에서 낸 것이 있다 — 목록이 비어도 "오늘 복습 끝"
   const [saving, setSaving] = useState(false);
+  const deletionsRef = useRecordDeletions();
   const savingRef = useRef(false);   // 같은 순간에 두 번 눌러도 요청은 하나
   const [contentChangedAttempts, setContentChangedAttempts] = useState<ReadonlySet<string>>(new Set());
   const requestedSuggestions = useRef(new Set<string>());
@@ -243,9 +245,14 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
   /** 409 — 지금 목록과 서버가 어긋났다. 목록을 다시 받아 끝내지 않은 첫 문제부터 */
   const reload = useCallback(async () => {
     try {
-      const response = await fetch("/api/review/today", { cache: "no-store" });
-      const envelope = await response.json().catch(() => null);
-      const next = response.ok && envelope?.success === true ? reviewTodayOf(envelope.data) : null;
+      let next: ReturnType<typeof reviewTodayOf>;
+      let deletionsWhenSent: number;
+      do {   // 받는 사이에 기록을 지웠으면 지우기 전의 것이다 — 한 번 더 받는다
+        deletionsWhenSent = deletionsRef.current;
+        const response = await fetch("/api/review/today", { cache: "no-store" });
+        const envelope = await response.json().catch(() => null);
+        next = response.ok && envelope?.success === true ? reviewTodayOf(envelope.data) : null;
+      } while (deletionsWhenSent !== deletionsRef.current);
       if (next === null) {
         setNotice(NOTICE.retryLater);
         return;
@@ -258,7 +265,7 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
     } catch {
       setNotice(NOTICE.retryLater);
     }
-  }, [showData]);
+  }, [deletionsRef, showData]);
 
   /** 답 · 포기 · 확정 · 스스로 채점을 낸다 — 성공이면 응답의 목록으로 다시 그리고 그 문제를 따라간다(끝났으면 결과를 보인다).
    *  실패면 알림만(쓴 글은 칸에 남는다) · 목록이 어긋난 409 는 목록을 다시 받는다 · 확정의 content_changed 는 그 확정 칸에 포기의 길 */
@@ -266,6 +273,7 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
     if (savingRef.current) return "failed";
     savingRef.current = true;
     setSaving(true);
+    const deletionsWhenSent = deletionsRef.current;
     try {
       let response: Response;
       try {
@@ -276,6 +284,10 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
       }
       const envelope = await response.json().catch(() => null);
       if (response.ok && envelope?.success === true) {
+        if (deletionsWhenSent !== deletionsRef.current) {   // 이미 지운 기록 — 칸을 칠하지 않고 지금 것을 다시 받는다
+          await reload();
+          return "failed";
+        }
         const next = reviewTodayOf(envelope.data);
         if (next === null) {   // 저장은 되었을 수 있다 — 지금 목록을 다시 받는다
           await reload();
@@ -306,7 +318,7 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
       savingRef.current = false;
       setSaving(false);
     }
-  }, [reload, showData]);
+  }, [deletionsRef, reload, showData]);
 
   /** 채점 제안을 청한다(시도마다 한 번) — 오면 그 시도가 아직 확정 전일 때만 얹는다. 실패(429 · 503 · 닿지 못함 · 꼴이 틀림 · manual)면 직접 고르기 */
   const requestSuggestion = useCallback(async (_question: string, attemptId: string) => {

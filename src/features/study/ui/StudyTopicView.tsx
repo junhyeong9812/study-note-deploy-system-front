@@ -17,6 +17,7 @@ import {
 import { sectionCell, workingSection } from "@/features/study/lib/sectionCells";
 import { nameWithoutNumber } from "@/features/learning/lib/topicCell";
 import NumberCell, { type NumberCellState } from "@/shared/ui/NumberCell";
+import { useRecordDeletions } from "@/shared/ui/useRecordDeletions";
 import { useCompact } from "@/shared/ui/useCompact";
 import { useSheet } from "@/shared/ui/useSheet";
 import StudyDock, { type StudySheet } from "./StudyDock";
@@ -270,6 +271,7 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
   const [data, setData] = useState<StudyTopicData | null>(initialData);
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
+  const deletionsRef = useRecordDeletions();
   const savingRef = useRef(false);   // 같은 순간에 두 번 눌러도 요청은 하나(그리기 전의 두 번째 누름)
   const [chatTarget, setChatTarget] = useState<ChatTargetSection | null>(null);
   const [chatFocusRequest, setChatFocusRequest] = useState(0);
@@ -326,9 +328,14 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
   /** 409 not_current — 다른 탭 · 판의 변화로 지금 절이 바뀌었다. 지금 상태를 다시 받아 그린다 */
   const reload = useCallback(async () => {
     try {
-      const response = await fetch(`/api/study/topic?topic=${encodeURIComponent(topic)}`, { cache: "no-store" });
-      const envelope = await response.json().catch(() => null);
-      const next = response.ok && envelope?.success === true ? studyTopicOf(envelope.data) : null;
+      let next: ReturnType<typeof studyTopicOf>;
+      let deletionsWhenSent: number;
+      do {   // 받는 사이에 기록을 지웠으면 지우기 전의 것이다 — 한 번 더 받는다
+        deletionsWhenSent = deletionsRef.current;
+        const response = await fetch(`/api/study/topic?topic=${encodeURIComponent(topic)}`, { cache: "no-store" });
+        const envelope = await response.json().catch(() => null);
+        next = response.ok && envelope?.success === true ? studyTopicOf(envelope.data) : null;
+      } while (deletionsWhenSent !== deletionsRef.current);
       if (next === null) {
         setNotice(NOTICE.retryLater);
         return;
@@ -339,7 +346,7 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
     } catch {
       setNotice(NOTICE.retryLater);
     }
-  }, [topic, showData]);
+  }, [deletionsRef, topic, showData]);
 
   /** 예측 · 대조 · 힌트 · 답 · 확정 · 연결 쓰기를 낸다 — 성공이면 응답의 주제 상태로 다시 그리고 `after` 가 정한 알림 · 초점(null 이면 초점을 옮기지 않는다).
    *  실패면 알림만(쓴 글은 칸에 남는다) · 409 not_current · content_changed 는 지금 상태를 다시 받는다 */
@@ -349,6 +356,7 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
     if (savingRef.current) return "failed";
     savingRef.current = true;
     setSaving(true);
+    const deletionsWhenSent = deletionsRef.current;
     try {
       let response: Response;
       try {
@@ -361,6 +369,10 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
       }
       const envelope = await response.json().catch(() => null);
       if (response.ok && envelope?.success === true) {
+        if (deletionsWhenSent !== deletionsRef.current) {   // 이미 지운 기록 — 칸을 칠하지 않고 지금 것을 다시 받는다
+          await reload();
+          return "failed";
+        }
         forgetAbsentLearningHistory();   // 첫 예측만으로도 기록이 있는 방문자가 된다
         const next = studyTopicOf(envelope.data);
         if (next === null) {   // 저장은 되었을 수 있다 — 지금 상태를 다시 받는다
@@ -392,7 +404,7 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
       savingRef.current = false;
       setSaving(false);
     }
-  }, [reload, showData]);
+  }, [deletionsRef, reload, showData]);
 
   const submitPrediction = useCallback((body: Record<string, unknown>) =>
     submit("/api/study/predictions", { ...body, topic },

@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { backendRejection, backendResponse, fakeFrontRoutes } from "@/shared/api/fakeBackend.testing";
-import { STUDY_TOPIC, studyTopicAt, truthOf } from "@/features/study/lib/studyFixtures.testing";
+import { STUDY_TOPIC, studyTopicAt, submittedStudyTopic, truthOf } from "@/features/study/lib/studyFixtures.testing";
+import { QUIZ_RECORDS_DELETED_EVENT } from "@/shared/ui/SiteFooter";
 import StudyTopicView from "./StudyTopicView";
 
 /* 단계 학습의 배치 — 왼쪽의 목차 · 좁은 화면의 아래 막대와 시트 */
@@ -108,5 +109,33 @@ describe("좁은 화면의 시트", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(question).toHaveValue("쓰던 질문");
     expect(screen.getByRole("textbox", { name: "내 예측" })).toHaveValue("쓰던 예측");
+  });
+});
+
+describe("기록을 지우기 전에 보낸 요청의 늦은 응답", () => {
+  const cellStates = () => [...screen.getByRole("navigation", { name: "목차", hidden: true }).querySelectorAll("[data-number]")].map((cell) => cell.getAttribute("data-state"));
+  const deleteRecords = () => act(() => { window.dispatchEvent(new Event(QUIZ_RECORDS_DELETED_EVENT)); });
+
+  it.each<["낸 대조" | "다시 받던 상태", number]>([["낸 대조", 1], ["다시 받던 상태", 2]])("%s — 지운 기록으로 절을 끝냄으로 칠하지 않고 지금 상태를 다시 받는다", async (late, topicCalls) => {
+    let open = () => {};
+    const opened = new Promise<void>((resolve) => { open = resolve; });
+    let deleted = false, received = 0;
+    const beforeDeletion = () => opened.then(() => backendResponse(200, { success: true, data: submittedStudyTopic(studyTopicAt("contrasted2")) }));
+    fakeFrontRoutes((call) => {
+      if (call.url.pathname === "/api/study/contrasts") return late === "낸 대조" ? beforeDeletion() : backendRejection(409, "not_current");
+      if (call.url.pathname !== "/api/study/topic") return backendRejection(503, "backend_unreachable");
+      received += 1;
+      return deleted ? backendResponse(200, { success: true, data: studyTopicAt("start") }) : beforeDeletion();
+    });
+    render(<StudyTopicView topic={STUDY_TOPIC} initialData={studyTopicAt("predicted2")} />);
+    await userEvent.click(screen.getByRole("button", { name: "방향은 같았다" }));
+    await userEvent.click(screen.getByRole("button", { name: "대조 내기" }));
+    await waitFor(() => expect(received).toBe(topicCalls - 1));
+    deleted = true;
+    deleteRecords();
+    await act(async () => { open(); });
+    await waitFor(() => expect(received).toBe(topicCalls));
+    expect(await screen.findByRole("heading", { name: /^예측/ })).toBeInTheDocument();
+    expect(cellStates()).toEqual(["noQuiz", "now", "left", "left"]);
   });
 });

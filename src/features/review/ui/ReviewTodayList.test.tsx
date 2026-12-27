@@ -2,10 +2,13 @@
 import "@testing-library/jest-dom/vitest";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { backendRejection, backendResponse, fakeFrontRoutes } from "@/shared/api/fakeBackend.testing";
 import { REVIEW_TRUTHS, reviewItemAt, reviewTodayData, submittedReviewToday } from "@/features/review/lib/reviewFixtures.testing";
+import { forgetReviewTodayCount } from "@/features/review/lib/reviewTodayCount";
+import { QUIZ_RECORDS_DELETED_EVENT } from "@/shared/ui/SiteFooter";
+import HeaderReviewLink from "./HeaderReviewLink";
 import ReviewTodayView from "./ReviewTodayView";
 
 /* 오늘의 복습의 왼쪽 목록 · 제목 옆의 번호 칸 · 끝난 뒤의 결과 */
@@ -52,5 +55,61 @@ describe("오늘 복습할 것", () => {
     const styles = readFileSync("src/features/review/ui/ReviewTodayView.module.css", "utf8");
     expect(styles).toMatch(/\.list \{ display: none; \}/);
     expect(styles).toMatch(/@media \(min-width: 1200px\) \{[\s\S]*\.list \{[^}]*display: block;/);
+  });
+});
+
+describe("기록을 지우기 전에 보낸 요청의 늦은 응답", () => {
+  const start = [reviewItemAt("elements", "ANSWER"), reviewItemAt("self", "ANSWER")];
+  const beforeDeletion = () => backendResponse(200, { success: true, data: submittedReviewToday(reviewTodayData([start[1], reviewItemAt("elements", "DONE", { grade: "WRONG" })])) });
+  const afterDeletion = () => backendResponse(200, { success: true, data: reviewTodayData([]) });
+  const deleteRecords = () => act(() => { window.dispatchEvent(new Event(QUIZ_RECORDS_DELETED_EVENT)); });
+  function gate(reply: () => Response) {
+    let open = () => {};
+    const opened = new Promise<void>((resolve) => { open = resolve; });
+    return { reply: () => opened.then(reply), open: () => act(async () => { open(); }) };
+  }
+  async function giveUp() {
+    forgetReviewTodayCount();
+    render(<><HeaderReviewLink /><ReviewTodayView initialData={reviewTodayData(start)} /></>);
+    await screen.findByRole("link", { name: "복습 2" });
+    await userEvent.click(screen.getByRole("button", { name: "포기하고 정답 보기" }));
+    await userEvent.click(screen.getByRole("button", { name: "확인: 포기하고 정답 보기" }));
+  }
+  const expectNothingLeft = async () => {
+    expect(await screen.findByText("오늘 복습할 것이 없습니다.")).toBeVisible();
+    expect(screen.queryAllByRole("img")).toEqual([]);
+    expect(screen.getByRole("link", { name: "복습" })).toBeVisible();
+  };
+
+  it("낸 답 — 지운 기록으로 칸을 칠하거나 머리띠의 수를 되살리지 않고 지금 목록을 다시 받는다", async () => {
+    const answer = gate(beforeDeletion);
+    let deleted = false;
+    fakeFrontRoutes(async (call) => {
+      if (call.url.pathname === "/api/review/give-ups") return answer.reply();
+      return deleted ? afterDeletion() : backendResponse(200, { success: true, data: reviewTodayData(start) });
+    });
+    await giveUp();
+    deleted = true;
+    deleteRecords();
+    await answer.open();
+    await expectNothingLeft();
+  });
+
+  it("다시 받던 목록 — 지우기 전의 것은 버리고 한 번 더 받는다", async () => {
+    const list = gate(beforeDeletion);
+    let deleted = false, listCalls = 0;
+    fakeFrontRoutes(async (call) => {
+      if (call.url.pathname === "/api/review/give-ups") return backendRejection(409, "not_in_today");
+      listCalls += 1;
+      if (deleted) return afterDeletion();
+      return listCalls === 1 ? backendResponse(200, { success: true, data: reviewTodayData(start) }) : list.reply();
+    });
+    await giveUp();
+    await vi.waitFor(() => expect(listCalls).toBe(2));
+    deleted = true;
+    deleteRecords();
+    await list.open();
+    await expectNothingLeft();
+    expect(listCalls).toBe(3);
   });
 });
