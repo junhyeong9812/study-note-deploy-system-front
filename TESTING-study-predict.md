@@ -89,7 +89,7 @@
 | 기록 중계 | `GET /api/chat/history?study_topic=x` → backend 질의 `study_topic=x` 하나(둘 다 와도) · `doc_path` 만이면 지금처럼 | `src/app/api/chat/history/studyHistoryRoute.test.ts` 4 |
 | 검색 칸 없는 머리띠 | `/study` 의 모든 응답(학습 화면 · 안내)에 사이트 머리띠 `<header>`(banner — 링크 "study-note" → `/`)가 본문 `<main>` 앞에. 검색 칸(placeholder "노트 검색")과 "검색" 단추 · `/api/suggest` 호출이 없다. 권장: `Header({ search = true }: { search?: boolean })` → `<Header search={false} />`(기존 `Header()` 의 호출은 그대로) | `studyPage.test.tsx` 3 |
 | 학습 본문 | 학습 화면 · 안내 모두 `<main>` 하나 안 — 학습 칸(textbox)은 그 안에서 찾는다 | 기존 셋을 `main` 으로 좁힘 |
-| 목차 | `nav "목차"` 안의 button(이름에 "목차") · `aria-expanded` · 처음 `false`(서버 HTML 부터) · 접으면 링크가 접근성 트리에 없다(`hidden`) · 펼치면 열린 절만 링크 | `StudyTopicView.test.tsx` 새 1 + 기존 2 를 펼쳐 두고 보게 고침 |
+| 목차 | `nav "목차"` 안의 button(이름에 "목차") · `aria-expanded` · 처음 `false`(서버 HTML 부터) · 접으면 링크가 접근성 트리에 없다(`hidden`) · 펼치면 열린 절만 링크. 넓은 화면(≥1200)은 스타일이 접힘을 이겨 늘 펴 있고 단추를 감춘다 · 좁은 화면은 아래 막대가 여는 시트(`StudyTopicLayout.test.tsx`) | `StudyTopicView.test.tsx` 새 1 + 기존 2 를 펼쳐 두고 보게 고침 |
 | 초점 | 예측 저장 → 그 절의 heading "대조…"(`tabIndex=-1` 로 초점) · 대조 저장 → 다음 절의 heading "예측…" (`document.activeElement`) | 2 |
 | 예측 칸의 열쇠 | 쓰던 글과 요청 id 는 절의 `id` 에 묶는다(예: `<PredictionForm key={section.id}>`) — 다시 받은 상태에서 같은 차례의 PREDICT 절 id 가 바뀌면 칸이 비고 다음 제출은 새 `prediction_id` · 새 `section_id`. id 가 같으면 쓰던 글이 남는다 | 2 |
 | 채팅 대상 | 상태가 바뀔 때(다시 받음 포함) 대상 절의 id 가 열린 절에 없으면 대상을 푼다(머리의 `대상:` 이 사라지고 본문에 `section_id` 없음) · 여전히 열려 있으면 남는다 | 2 |
