@@ -15,7 +15,7 @@ import styles from "./LearningPath.module.css";
 export function ProgressBar({ name, completed, total }: { name: string; completed: number; total: number }) {
   return (
     <div role="progressbar" aria-label={`${name} 진행`} aria-valuemin={0} aria-valuemax={total} aria-valuenow={completed}
-         aria-valuetext={`${total} 가운데 ${completed}`} className={styles.bar}>
+         aria-valuetext={`${total} 가운데 ${completed}`}>
       <PathMeter completed={completed} total={total} wide />
     </div>
   );
