@@ -89,3 +89,5 @@
   .solving .submit, .solving .alone, .actions .gradeButton, .actions .next { min-height: 44px; }
   .answerBox { font-size: var(--text-md); line-height: 24px; }   /* 16px 아래면 iOS 가 누를 때 화면을 키운다 */
 }
+/* 가장 좁은 폰 — 고른 단추의 표와 ✓ 가 테두리에 닿지 않게 */
+@media (max-width: 359px) { .actions .gradeButton { gap: 3px; } }

@@ -110,19 +110,22 @@ export default function QuizPanel({ topic }: QuizPanelProps) {
   const nextButtonRef = useRef<HTMLButtonElement>(null);
   const finishedRef = useRef<HTMLParagraphElement>(null);
   const [changes, setChanges] = useState<RecordChanges>(NO_CHANGES);
+  /** 기록을 지운 수 — 지우기 전에 보낸 요청의 응답은 이미 지운 기록이라 칸에 겹치지 않는다 */
+  const deletionsRef = useRef(0);
   const answerBoxId = useId();
   const correctAnswerHeadingId = useId();
 
   // 아래 두 함수는 ref 와 setState 만 쓴다 — 어느 그리기의 것을 불러도 같게 돈다
   function runEffects(flow: object, effects: QuizEffect[]) {
+    const deletionsWhenSent = deletionsRef.current;
     for (const effect of effects) {
       void runQuizEffect(effect, browserQuizApi).then((event) => {
-        if (flowRef.current === flow) dispatchInFlow(flow, event);
+        if (flowRef.current === flow) dispatchInFlow(flow, event, deletionsWhenSent !== deletionsRef.current);
       });
     }
   }
 
-  function dispatchInFlow(flow: object, event: QuizEvent) {
+  function dispatchInFlow(flow: object, event: QuizEvent, sentBeforeDeletion = false) {
     const before = stateRef.current;
     const step = quizTransition(before, event, deps);
     stateRef.current = step.state;
@@ -130,7 +133,8 @@ export default function QuizPanel({ topic }: QuizPanelProps) {
     setState(step.state);
     // 칸에 이번에 낸 답을 겹친다 — 목록을 다시 받으면 그 상태가 최신이라 비운다
     const number = before.turn[0];
-    if (step.state.questions !== before.questions) setChanges(NO_CHANGES);
+    if (step.state.questions !== before.questions) setChanges({ ...NO_CHANGES, statusForgotten: sentBeforeDeletion });
+    else if (sentBeforeDeletion) { /* 지운 기록 — 칸은 그대로 */ }
     else if (before.answerResult === null && step.state.answerResult?.saved) setChanges((previous) => ({ ...previous, saved: { ...previous.saved, [number]: null } }));
     else if (before.phase === "grading" && step.state.phase === "graded") setChanges((previous) => ({ ...previous, saved: { ...previous.saved, [number]: step.state.grade } }));
     runEffects(flow, step.effects);
@@ -160,6 +164,7 @@ export default function QuizPanel({ topic }: QuizPanelProps) {
   const [recordsDeleted, setRecordsDeleted] = useState<{ topic: string; attemptId: string | null } | null>(null);
   useEffect(() => {
     const forget = () => {
+      deletionsRef.current += 1;
       setRecordsDeleted({ topic: stateRef.current.topic, attemptId: stateRef.current.attemptId });
       setChanges({ saved: {}, statusForgotten: true });
     };

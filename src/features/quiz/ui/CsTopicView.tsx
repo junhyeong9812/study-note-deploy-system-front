@@ -223,6 +223,7 @@ export default function CsTopicView({ title, summary, sections, quiz, chatDocPat
   const toggleSummary = () => {
     const next = !summaryOpen;
     setSummaryOpen(next);
+    if (!next) readingPlaceRef.current = null;   // 다시 펴면 글의 처음부터 — 막대의 "글"로 펴도 제목 옆 단추로 편 것과 같게
     saveSummaryOpen(browserStorage(), next);
   };
 
