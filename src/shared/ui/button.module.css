@@ -1,6 +1,8 @@
-/* 주된 단추 — 지금 할 것 하나. 한 구역에 하나만 둔다 */
-.primary {
-  display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 var(--space-4);
-  border-radius: var(--radius-sm); background: var(--now); color: var(--on-now);
-  font-size: var(--text-sm); font-weight: 700; line-height: 1.2; text-decoration: none;
+/* 단추 — 주된 단추(지금 할 것 하나, 한 구역에 하나만)와 보통 단추 */
+.primary, .secondary {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); min-height: 40px; padding: 0 var(--space-4);
+  border: 1.5px solid var(--now); border-radius: var(--radius-sm); background: var(--now); color: var(--on-now);
+  font-size: var(--text-sm); font-weight: 700; line-height: 1.2; text-decoration: none; cursor: pointer;
 }
+.secondary { border-color: var(--edge); background: var(--bg); color: var(--fg); }
+.primary:disabled, .secondary:disabled { border-color: var(--line); background: var(--band); color: var(--muted); cursor: default; }
