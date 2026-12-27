@@ -1,61 +1,59 @@
 /* 학습 경로 — `/learn` · `/learn/<경로>` · 주제 화면의 경로 줄 · 읽을 글의 "다 읽음". 색은 기존 토큰만(다크 모드는 토큰이 바꾼다). */
-.page { max-width: 1200px; margin: 0 auto; padding: var(--space-8) var(--space-6); }
-body:has(.page) { --page-width: 1200px; }   /* 푸터가 본문과 같은 자리에서 시작한다(SiteFooter) */
-.title { font-size: var(--text-xl); margin-bottom: var(--space-4); }
+.page { padding: var(--space-6) 2.5rem var(--space-8); }
+body:has(.page) { --page-width: calc(100% - 2rem); }   /* 푸터가 본문과 같은 자리(왼쪽 2.5rem)에서 시작한다(SiteFooter) */
+.title { font-size: var(--text-2xl); line-height: 42px; letter-spacing: -0.02em; overflow-wrap: anywhere; }
 .quiet { color: var(--muted); font-size: var(--text-sm); }
-.notice { color: var(--muted); font-size: var(--text-sm); margin-bottom: var(--space-4); }
-.back { font-size: var(--text-sm); margin-bottom: var(--space-2); }
+.notice { color: var(--muted); font-size: var(--text-sm); }
 /* 글자가 작은 링크 — 줄의 높이는 그대로 두고 누르는 자리만 24px 넘게 */
 .back a, .topicLine a { padding: 4px 0; }
 
-/* 맨 위의 이어서 공부 · 처음부터 시작 */
-.start {
-  display: inline-block; margin-bottom: var(--space-6); padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius-md); background: var(--now); color: var(--on-now);
-  font-weight: 700; text-decoration: none; overflow-wrap: anywhere;
-}
+/* `/learn` 의 맨 위 — 왼쪽에 제목과 이어서 공부, 오른쪽에 로드맵에게 묻기. 바탕색과 선으로 나눈다 */
+.top { display: flex; border-bottom: 1px solid var(--line); background: var(--band); }
+.tasks { flex: 1; min-width: 0; padding: var(--space-6) var(--space-8) var(--space-6) 2.5rem; }
+.tasks > .title { margin-bottom: var(--space-3); }
+.startLabel { font-weight: 700; }
+.side { flex: 0 0 380px; min-width: 0; padding: var(--space-6) 2.5rem var(--space-6) var(--space-6); }
+.side:not(:empty) { border-left: 1px solid var(--line); }
 
-/* 갈래(CS 커리큘럼 · 변천사 · Playground) — 묶음 제목보다 한 단계 큰 제목 · 위 여백 · 아래 얇은 선 */
+/* 갈래(CS 커리큘럼 · 변천사 · Playground) */
 .section + .section { margin-top: var(--space-8); }
-.sectionTitle {
-  font-size: var(--text-xl); margin-top: var(--space-6); margin-bottom: var(--space-4);
-  padding-bottom: var(--space-2); border-bottom: 1px solid var(--line);
-}
+.sectionTitle { margin-bottom: var(--space-2); font-size: var(--text-lg); line-height: 28px; }
 
-/* 묶음(Part) — 제목과 카드 격자(넓은 화면 3열 · <1200 2열 · <720 1열) */
-.group { margin-bottom: var(--space-8); }
-.groupTitle { font-size: var(--text-lg); margin-bottom: var(--space-1); }
-.groupHint { color: var(--muted); font-size: var(--text-sm); margin-bottom: var(--space-2); }
-.cards {
-  list-style: none; margin-top: var(--space-3);
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4);
-}
-.card {
-  display: grid; gap: var(--space-2); align-content: start; min-width: 0;
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg);
-}
-.cardTitle { font-size: var(--text-md); overflow-wrap: anywhere; }
-.cardTitle a { display: block; }   /* 줄 높이(26px) 전체가 눌린다 */
-.count { color: var(--muted); font-size: var(--text-sm); }
-.next { font-size: var(--text-sm); overflow-wrap: anywhere; padding: 1px 0; }
-.done { color: var(--done); font-size: var(--text-sm); font-weight: 600; }
+/* 묶음(Part) — 넓은 화면 두 열 · <1200 한 열. 갈래와 같은 이름의 묶음 하나뿐이면 경로의 줄이 두 열 */
+.groups, .onlyGroup > .paths { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 3rem; }
+.group, .onlyGroup { min-width: 0; padding: var(--space-3) 0 var(--space-4); border-top: 1px solid var(--line); }
+.groupTitle { display: inline-block; margin-right: var(--space-3); font-size: var(--text-sm); line-height: 24px; }
+.groupHint { display: inline-block; color: var(--muted); font-size: var(--text-xs); line-height: 24px; }
+.paths { list-style: none; }
 
-/* 진행 막대 — 끝낸 비율만큼 채운 얇은 막대 */
-.bar { height: 6px; border-radius: var(--radius-pill); background: var(--line); overflow: hidden; }
-.barFill { height: 100%; background: var(--done); }
+/* 경로 한 줄 — 이름 | 칸 막대 | 수, 막대 아래에 다음 주제 */
+.pathRow {
+  display: grid; grid-template-columns: 148px minmax(0, 1fr) auto; align-items: center; gap: 0 var(--space-3);
+  min-width: 0; margin: 0 -8px; padding: 5px 8px;
+}
+.pathRow[data-current] { background: var(--now-band); }
+.pathName { font-size: var(--text-sm); line-height: 24px; overflow-wrap: anywhere; }
+.pathName a { display: block; text-decoration-color: transparent; }   /* 줄 높이(24px) 전체가 눌린다 */
+.pathName a:hover { text-decoration-color: currentColor; }
+.count { font-size: var(--text-sm); line-height: 24px; white-space: nowrap; }
+.nextLine { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); min-width: 0; font-size: var(--text-xs); line-height: 24px; }
+.next { min-width: 0; color: var(--muted); overflow-wrap: anywhere; text-decoration: none; }
+.next:hover { text-decoration: underline; }
+.next { display: inline-block; min-height: 24px; }
+.done { color: var(--done); font-weight: 600; }
+.nowPath { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
 
-/* 경로 쪽 — 머리(진행) · 번호가 보이는 주제 목록 */
-.pathHead { display: grid; gap: var(--space-2); max-width: var(--reading-width); margin-bottom: var(--space-6); }
-.topics { max-width: var(--reading-width); padding-left: 2.5rem; display: grid; gap: var(--space-1); }
-.topic { padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); }
-.topicRow { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: var(--space-3); }
-.topicRow a { overflow-wrap: anywhere; min-width: 0; }
-.state { color: var(--muted); font-size: var(--text-xs); white-space: nowrap; }
-.state[data-state="completed"] { color: var(--done); font-weight: 600; }
-/* 다음 주제의 줄 — 강조 */
-.topic[aria-current="step"] { background: var(--now-band); }
-.topic[aria-current="step"] a { font-weight: 600; }
+/* 경로 하나 — 이름 · 칸 막대 · 수 · 이어서 공부, 굵은 줄 아래 범례와 지도 */
+.back { margin-bottom: var(--space-2); font-size: var(--text-xs); font-weight: 700; }
+.pathHead {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-3); padding-bottom: var(--space-3); border-bottom: 2px solid var(--fg);
+}
+.pathHead > .title { min-width: 0; }
+.pathProgress { flex: 1 1 280px; display: grid; grid-template-columns: minmax(0, 384px) auto; align-items: center; justify-content: start; gap: var(--space-4); }
+.pathCount { font-weight: 700; line-height: 24px; white-space: nowrap; }
+.pathStart { max-width: 100%; margin-left: auto; padding-block: var(--space-2); overflow-wrap: anywhere; }
+.legend { margin: var(--space-2) 0 var(--space-3); }
 
 /* 주제 화면의 경로 줄(cs · playground · languages 의 주제 · history 의 편) */
 .topicLine {
@@ -83,11 +81,25 @@ body:has(.page) { --page-width: 1200px; }   /* 푸터가 본문과 같은 자리
 /* 안내가 없을 때는 자리를 차지하지 않는다 — 알림 영역(role=status)은 그대로 남겨 읽어 주게 한다 */
 .readingNotice:empty { flex-basis: 0; }
 
+@media (max-width: 1399px) {
+  .side { flex-basis: 340px; }
+}
 @media (max-width: 1199px) {
-  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .page { padding-inline: var(--space-6); }
+  body:has(.page) { --page-width: 100%; }
+  .top { display: block; }
+  .tasks { padding: var(--space-6); }
+  .side { min-height: 57px; padding: var(--space-3) var(--space-6); }   /* 접힌 칸의 높이 — 칸이 선 뒤 아래가 밀리지 않게 */
+  .side:not(:empty) { border-top: 1px solid var(--line); border-left: 0; }
+  .groups, .onlyGroup > .paths { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 719px) {
-  .page { padding: var(--space-6) var(--space-4); }
-  .cards { grid-template-columns: minmax(0, 1fr); }
-  .topics { padding-left: 2rem; }
+  .page { padding: var(--space-4) var(--space-4) var(--space-8); }
+  .title { font-size: var(--text-xl); line-height: 35px; }
+  .tasks { padding: var(--space-4) var(--space-4) 0; }
+  .side { padding: var(--space-3) var(--space-4); }
+  .pathRow { grid-template-columns: minmax(0, 1fr) auto; padding-block: var(--space-2); }
+  .pathRow > [role="progressbar"] { grid-column: 1 / -1; grid-row: 2; margin: 3px 0; }
+  .nextLine { grid-column: 1 / -1; }
+  .pathStart { width: 100%; min-height: 48px; font-size: var(--text-md); }
 }

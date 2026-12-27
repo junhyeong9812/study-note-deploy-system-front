@@ -34,6 +34,9 @@
 .meter > [data-state="done"] { border-color: var(--done); background: var(--done); }
 .meterBar { display: inline-block; width: 190px; height: 12px; margin-left: var(--space-2); border: 1px solid var(--edge); vertical-align: middle; }
 .meterBar > span { display: block; height: 100%; background: var(--done); }
+.meter[data-wide] { display: flex; width: 100%; margin: 0; }
+.meter[data-wide] > span { flex: 0 1 9px; width: auto; min-width: 0; }
+.meterBar[data-wide] { display: block; width: 100%; margin: 0; }
 
 /* 모달 — 화면 가운데 · 안에서 스크롤 · 뒤는 반투명한 막 */
 .backdrop {
@@ -126,7 +129,7 @@
 
 /* 머리띠의 둘째 줄이 좁아지면 — 막대를 가늘게, 더 좁으면 세션 표시를 감춘다(진행 단추로 여는 모달의 "나" 탭에 있다) */
 @media (max-width: 1199px) {
-  .meter, .meterBar { display: none; }
+  .meter:not([data-wide]), .meterBar:not([data-wide]) { display: none; }
 }
 @media (max-width: 719px) {
   .headerChart .chartBar { width: 2px; }

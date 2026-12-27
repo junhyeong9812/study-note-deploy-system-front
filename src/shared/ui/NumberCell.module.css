@@ -11,6 +11,9 @@
 .cell[data-state="noQuiz"] { border-style: dotted; }
 .cell[data-state="answered"] { border-color: var(--done); background: linear-gradient(to top, var(--done) 4px, var(--bg) 4px); color: var(--fg); }
 .cell[data-state="awaiting"] { border-color: var(--done); border-style: dashed; color: var(--fg); }
+.cell[data-state="bad"] { border: 2px solid var(--fail); background: var(--fail-band); color: var(--fail); }
+.cell[data-state="bad"]::after { content: ""; position: absolute; top: 0; right: 0; width: 8px; height: 8px; background: var(--fail); clip-path: polygon(0 0, 100% 0, 100% 100%); }
+.cell[data-number]::before { content: attr(data-number); }
 /* 오늘 복습 — 상태에 겹치는 왼쪽 위의 표 */
 .cell[data-due]::before {
   content: ""; position: absolute; top: -4px; left: -4px; width: 10px; height: 10px;
@@ -25,6 +28,8 @@
   .cell[data-state="part"] { border-color: CanvasText; background: linear-gradient(to top, CanvasText 25%, Canvas 25%); color: CanvasText; }
   .cell[data-state="answered"] { border-color: CanvasText; background: linear-gradient(to top, CanvasText 4px, Canvas 4px); }
   .cell[data-state="awaiting"] { border-color: CanvasText; }
+  .cell[data-state="bad"] { border-color: CanvasText; background: Canvas; color: CanvasText; }
+  .cell[data-state="bad"]::after { background: CanvasText; }
   .cell[data-due]::before { border-color: CanvasText; background: Highlight; }
   .mark[data-state="part"] { background: linear-gradient(to top, CanvasText 50%, Canvas 50%); }
 }

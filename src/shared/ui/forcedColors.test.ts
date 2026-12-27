@@ -12,6 +12,7 @@ describe("강제 색 모드", () => {
     expect(rules).toMatch(/\[data-state="done"\] \{[^}]*background: CanvasText;/);
     expect(rules).toMatch(/\.cell\[data-state="part"\] \{[^}]*linear-gradient\(to top, CanvasText 25%, Canvas 25%\)/);
     expect(rules).toMatch(/\[data-state="answered"\] \{[^}]*linear-gradient\(to top, CanvasText 4px, Canvas 4px\)/);
+    expect(rules).toMatch(/\[data-state="bad"\]::after \{ background: CanvasText; \}/);
     expect(rules).toMatch(/\[data-due\]::before \{[^}]*background: Highlight;/);
     expect(rules).toMatch(/\[data-state="now"\] \{[^}]*background: Highlight;/);
   });
@@ -21,6 +22,10 @@ describe("강제 색 모드", () => {
     expect(rules).toMatch(/\.chartBar, \.meter > span, \.meterBar > span[^{]*\{ forced-color-adjust: none; \}/);
     expect(rules).toMatch(/\.chartBar:not\(\.chartBarEmpty\)[^{]*\.meter > \[data-state="done"\] \{ background: CanvasText; \}/);
     expect(rules).toMatch(/\.tab\[aria-selected="false"\] \{ border-bottom-color: Canvas; \}/);
+  });
+
+  it("단계 학습 — 굵은 줄은 지금 단계에만 있다", () => {
+    expect(forcedRules("src/features/study/ui/StudyTopicView.module.css")).toMatch(/li:not\(\[aria-current\]\) \{ border-bottom-color: Canvas; \}/);
   });
 
   it("주제 화면 — 목차의 지금 절은 차고, 아래 막대의 굵은 줄은 지금 것에만 있다", () => {
