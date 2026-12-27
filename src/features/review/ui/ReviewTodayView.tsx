@@ -12,6 +12,7 @@ import {
 } from "@/features/study/ui/StudyRetrieval";
 import button from "@/shared/ui/button.module.css";
 import NumberCell from "@/shared/ui/NumberCell";
+import { mayTakeFocus } from "@/shared/ui/mayTakeFocus";
 import { useRecordDeletions } from "@/shared/ui/useRecordDeletions";
 import pageTitle from "@/shared/ui/pageTitle.module.css";
 import styles from "@/features/study/ui/StudyTopicView.module.css";
@@ -232,7 +233,7 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
   const [focusRequest, setFocusRequest] = useState(0);
   const mainRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (focusRequest === 0) return;
+    if (focusRequest === 0 || !mayTakeFocus(mainRef.current)) return;
     mainRef.current?.querySelector<HTMLElement>("[data-step]")?.focus();
   }, [focusRequest]);
 

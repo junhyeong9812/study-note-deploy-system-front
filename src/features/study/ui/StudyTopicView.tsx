@@ -17,6 +17,7 @@ import {
 import { sectionCell, workingSection } from "@/features/study/lib/sectionCells";
 import { nameWithoutNumber } from "@/features/learning/lib/topicCell";
 import NumberCell, { type NumberCellState } from "@/shared/ui/NumberCell";
+import { mayTakeFocus } from "@/shared/ui/mayTakeFocus";
 import { useRecordDeletions } from "@/shared/ui/useRecordDeletions";
 import { useCompact } from "@/shared/ui/useCompact";
 import { useSheet } from "@/shared/ui/useSheet";
@@ -288,10 +289,12 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
   // 낸 뒤 · 다시 받은 뒤 초점을 줄 곳 — 새 상태(`focusTargetOf`)로 정하고, 그 상태를 그린 뒤에 준다(BODY 에 남지 않게)
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const mainRef = useRef<HTMLElement>(null);
+  const studyRef = useRef<HTMLDivElement>(null);
   const statusRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (focusTarget === null) return;
     setFocusTarget(null);
+    if (!mayTakeFocus(studyRef.current)) return;   // 시트를 열었거나 채팅에 쓰고 있다 — 알림(role=status)만 읽힌다
     let element: HTMLElement | null = null;
     if (focusTarget !== "status" && "sectionId" in focusTarget) {
       // 열린 그 절의 제목(마크다운의 머리 줄) — 글의 첫머리가 보이게. 초점을 받을 수 있게 tabindex=-1 을 단다
@@ -512,7 +515,7 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
           <StudyContents topicName={topicName} data={data} open={opened === "contents"}
                          onToggle={() => setOpened((current) => (current === "contents" ? null : "contents"))} />
         </div>
-        <div className={layout.study}>
+        <div ref={studyRef} className={layout.study}>
           {data.sections.map((section) => {
             const closed = isClosedSection(section);
             const intro = section.id === INTRO_SECTION_ID;

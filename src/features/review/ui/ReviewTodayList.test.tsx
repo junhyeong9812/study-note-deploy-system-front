@@ -113,3 +113,25 @@ describe("기록을 지우기 전에 보낸 요청의 늦은 응답", () => {
     expect(listCalls).toBe(3);
   });
 });
+
+it("응답이 늦게 와도 다른 입력 칸이나 연 대화 상자의 초점을 빼앗지 않는다 — 기다리고 있었으면 결과의 제목으로", async () => {
+  const data = submittedReviewToday(reviewTodayData([reviewItemAt("elements", "DONE", { grade: "WRONG" })]));
+  for (const place of ["input", "dialog", "none"]) {
+    let open = () => {};
+    const opened = new Promise<void>((resolve) => { open = resolve; });
+    fakeFrontRoutes(() => opened.then(() => backendResponse(200, { success: true, data })));
+    render(<>
+      {place === "input" && <input aria-label="다른 칸" />}
+      {place === "dialog" && <div role="dialog" aria-modal="true"><button type="button" aria-label="다른 칸" /></div>}
+      <ReviewTodayView initialData={reviewTodayData([reviewItemAt("elements", "ANSWER")])} />
+    </>);
+    await userEvent.click(screen.getByRole("button", { name: "포기하고 정답 보기" }));
+    await userEvent.click(screen.getByRole("button", { name: "확인: 포기하고 정답 보기" }));
+    if (place !== "none") screen.getByLabelText("다른 칸").focus();
+    await act(async () => { open(); });
+    const heading = await screen.findByRole("heading", { name: /^결과/ });
+    if (place === "none") expect(heading).toHaveFocus();
+    else expect(screen.getByLabelText("다른 칸")).toHaveFocus();
+    cleanup();
+  }
+});

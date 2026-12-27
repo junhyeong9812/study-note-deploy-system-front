@@ -10,6 +10,7 @@ import { GRADE_CELLS, NO_CHANGES, questionCells, type QuestionCell, type RecordC
 import QuizOpinion from "./QuizOpinion";
 import { useQuizRecordReport } from "./QuizRecordContext";
 import { QUIZ_RECORDS_DELETED_EVENT } from "@/shared/ui/SiteFooter";
+import { mayTakeFocus } from "@/shared/ui/mayTakeFocus";
 import NumberCell, { type NumberCellState } from "@/shared/ui/NumberCell";
 import button from "@/shared/ui/button.module.css";
 import styles from "./QuizPanel.module.css";
@@ -84,13 +85,6 @@ function noticeText(notice: QuizNotice, phase: QuizState["phase"]): string {
         ? "답이 너무 깁니다 — 4,000자까지 낼 수 있습니다."
         : "답을 낼 수 없습니다. 잠시 뒤 다시 시도해 주세요.";
   }
-}
-
-/** 답이 온 때 초점을 정답으로 옮겨도 되는가 — 그 사이 시트(채팅 · 목차)를 열었거나 퀴즈 밖의 입력 칸에 쓰고 있으면 빼앗지 않는다 */
-function mayTakeFocus(panel: HTMLElement | null): boolean {
-  if (document.querySelector('[role="dialog"][aria-modal="true"]') !== null) return false;
-  const focused = document.activeElement;
-  return focused === null || panel?.contains(focused) === true || !focused.matches("input, textarea, select, [contenteditable]");
 }
 
 /** cs 주제의 퀴즈 — 답 쓰기 → 내기 → 정답 보기 → 스스로 채점 → 다음 질문(`quizFlow` 의 상태 전이를 그린다).

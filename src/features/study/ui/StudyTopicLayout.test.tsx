@@ -139,3 +139,48 @@ describe("기록을 지우기 전에 보낸 요청의 늦은 응답", () => {
     expect(cellStates()).toEqual(["noQuiz", "now", "left", "left"]);
   });
 });
+
+describe("응답이 늦게 온 때의 초점", () => {
+  async function submitContrast() {
+    let open = () => {};
+    const opened = new Promise<void>((resolve) => { open = resolve; });
+    fakeFrontRoutes((call) => {
+      if (call.url.pathname === "/api/study/contrasts") return opened.then(() => backendResponse(200, { success: true, data: submittedStudyTopic(studyTopicAt("contrasted2")) }));
+      if (call.url.pathname === "/api/chat/history") return backendResponse(200, { success: true, data: { messages: [] } });
+      return backendRejection(503, "backend_unreachable");
+    });
+    render(<StudyTopicView topic={STUDY_TOPIC} initialData={studyTopicAt("predicted2")} />);
+    await userEvent.click(screen.getByRole("button", { name: "방향은 같았다" }));
+    await userEvent.click(screen.getByRole("button", { name: "대조 내기" }));
+    return async () => {
+      await act(async () => { open(); });
+      await waitFor(() => expect(screen.queryByRole("button", { name: "대조 내기" })).toBeNull());
+    };
+  }
+
+  it("기다리고 있었으면 다음 할 일의 제목으로 간다", async () => {
+    const arrive = await submitContrast();
+    await arrive();
+    await waitFor(() => expect(document.activeElement).toHaveAttribute("data-step"));
+  });
+
+  it.each([["목차", /목차/], ["질문", /질문/]])("%s 시트를 열었으면 시트에 남는다", async (_, name) => {
+    const arrive = await submitContrast();
+    await pick(name);
+    const sheet = screen.getByRole("dialog");
+    await waitFor(() => expect(sheet).toContainElement(document.activeElement as HTMLElement));
+    const focused = document.activeElement;
+    await arrive();
+    expect(focused).toHaveFocus();
+  });
+
+  it("넓은 화면에서 채팅에 쓰고 있으면 이어 친 글이 그 칸에 들어간다", async () => {
+    narrow = false;
+    const arrive = await submitContrast();
+    const box = screen.getByPlaceholderText("질문 입력");
+    await userEvent.type(box, "쓰던 ");
+    await arrive();
+    await userEvent.keyboard("질문");
+    expect(box).toHaveValue("쓰던 질문");
+  });
+});
