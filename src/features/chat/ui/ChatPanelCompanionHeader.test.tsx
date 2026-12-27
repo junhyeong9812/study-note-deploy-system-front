@@ -29,14 +29,14 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("채팅 머리의 함께 보는 글", () => {
   it("함께 보는 글이 있으면 경로 줄 아래에 그 글의 경로(.md 뗀 것)를 한 줄로 보인다", () => {
-    render(<ChatPanel docPath={DOC_PATH} companionDocPath={COMPANION_DOC_PATH} fillContainer />);
+    render(<ChatPanel docPath={DOC_PATH} companionDocPath={COMPANION_DOC_PATH} />);
     const docLine = screen.getByText(DOC_PATH);
     const companionLine = screen.getByText("함께 보는 글: cs/distributed/14-two-phase/2-summary");
     expect(docLine.compareDocumentPosition(companionLine) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("함께 보는 글이 없으면 그 줄이 없다", () => {
-    render(<ChatPanel docPath={DOC_PATH} fillContainer />);
+    render(<ChatPanel docPath={DOC_PATH} />);
     expect(screen.getByText(DOC_PATH)).toBeInTheDocument();
     expect(screen.queryByText(/함께 보는 글/)).toBeNull();
   });

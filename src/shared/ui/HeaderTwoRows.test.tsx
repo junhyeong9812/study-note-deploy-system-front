@@ -306,8 +306,4 @@ describe("머리띠 높이의 출처는 --header-h 하나", () => {
     const written = new RegExp(`((?<![\\w-])(top|inset|scroll-margin-top|scrollMarginTop)["']?\\s*:\\s*["']?|-\\s+)${height}(px)?(?![\\w.%-])`, "g");
     expect(placesOf(written, outsideHeader)).toEqual([]);
   });
-
-  it("글 옆의 챗 칸은 --header-h 를 따라 붙는다", () => {
-    expect(placesOf(/var\(--header-h\)/g, SOURCES.filter(({ path }) => path.startsWith("features/chat/ui/")))).not.toEqual([]);
-  });
 });

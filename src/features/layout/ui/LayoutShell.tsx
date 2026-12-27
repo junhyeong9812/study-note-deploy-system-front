@@ -144,7 +144,7 @@ export default function LayoutShell({ header, sidebar, chatDocPath, wide, childr
             <aside id="layout-chat" ref={chatRef} tabIndex={-1} className={styles.chat}
                    hidden={!chatVisible} aria-label="문서 질문 챗">
               {/* 닫힘 = 미마운트 → 이력 fetch 없음 (데스크톱 열림은 SSR 포함 — 2단계와 동일) */}
-              {chatVisible && <ChatPanel docPath={chatDoc} fillContainer />}
+              {chatVisible && <ChatPanel docPath={chatDoc} />}
             </aside>
           )}
         </div>

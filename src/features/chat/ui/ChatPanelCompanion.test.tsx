@@ -40,12 +40,9 @@ const postedBody = (pathname: string) => {
   return call === undefined ? undefined : JSON.parse(call.body);
 };
 
-describe.each([
-  ["오른쪽 열", false],
-  ["칸을 채우는 채팅(cs 주제 화면)", true],
-])("함께 보는 글이 없는 채팅 — %s", (_label, fillContainer) => {
+describe("함께 보는 글이 없는 채팅", () => {
   it("질문의 본문은 doc_path · question 뿐이다 — companion_doc_path 칸이 없다", async () => {
-    render(<ChatPanel docPath={DOC_PATH} fillContainer={fillContainer} />);
+    render(<ChatPanel docPath={DOC_PATH} />);
     const user = userEvent.setup();
     await user.type(screen.getByRole("textbox"), "프로세스란?");
     await user.click(screen.getByRole("button", { name: "보내기" }));
@@ -56,7 +53,7 @@ describe.each([
   });
 
   it("Claude 넘김의 본문도 doc_path · question 뿐이다", async () => {
-    render(<ChatPanel docPath={DOC_PATH} fillContainer={fillContainer} />);
+    render(<ChatPanel docPath={DOC_PATH} />);
     const user = userEvent.setup();
     await user.type(screen.getByRole("textbox"), "프로세스란?");
     await user.click(screen.getByRole("button", { name: "보내기" }));
