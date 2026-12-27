@@ -43,6 +43,7 @@ pre { background: var(--code-bg); padding: var(--space-4); border-radius: var(--
 pre code { background: none; padding: 0; }
 /* 색을 입힌 코드 블록(github-dark — 바탕과 여백을 스스로 갖는다)은 그 상자 하나만 보인다. 다크에서는 쪽의 바탕과 비슷해 테두리로 가른다 */
 pre:has(> code.hljs) { padding: 0; border: 1px solid var(--line); }
+img { max-width: 100%; height: auto; }
 
 /* 마크다운 표 — 분할선이 보이도록 (이슈: 표 구조는 잡히나 경계선 없음) */
 .markdown table { border-collapse: collapse; margin: var(--space-4) 0; display: block; overflow-x: auto; }
