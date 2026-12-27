@@ -56,6 +56,9 @@ const REFUSAL_TEXTS = new Map<string, string>([
 export const refusalText = (code: string) => REFUSAL_TEXTS.get(code) ?? "처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.";
 export const saveRefusalText = (code: string) => REFUSAL_TEXTS.get(code) ?? "저장하지 못했습니다.";
 
+/** 409 `saving` 뒤 다시 읽으니 저장 중이 아닐 때 — 그 저장은 이미 끝났다 */
+export const OTHER_SAVE_FINISHED_TEXT = "다른 저장이 먼저 시작되어 이번에는 저장하지 않았습니다.";
+
 /** 화면이 옛것이라는 뜻의 거절 — 상태를 다시 읽는다 */
 export const STALE_SCREEN_REFUSALS = ["not_linked", "saving", "too_soon", "link_changed"];
 

@@ -14,6 +14,7 @@ const NOW = new Date("2026-12-26T03:00:00Z");
 const INSTALL_URL = "https://github.com/apps/study-note/installations/new";
 const SETTINGS_URL = "https://github.com/settings/installations/42";
 const LINK_ID = "11111111-1111-4111-8111-111111111111";
+const OTHER_LINK_ID = "22222222-2222-4222-8222-222222222222";
 const LINK = {
   link_id: LINK_ID, repository_name: "octocat/study", private: true, state: "linked", reason: null, saving: false,
   last_success_at: "2026-12-25T20:00:00Z", last_attempt_at: "2026-12-25T20:00:00Z", next_manual_save_at: null, settings_url: SETTINGS_URL,
@@ -88,12 +89,17 @@ describe("상태마다의 화면", () => {
     ["503", () => backendRejection(503, "storage_unavailable")],
     ["이 경로가 없는 옛 backend 의 404", () => backendRejection(404, "not_found")],
     ["닿지 못함", () => { throw new TypeError("fetch failed"); }],
+    ["연결의 번호가 없는 답", on({ ...LINK, link_id: undefined })],
+    ["success 가 참이 아닌 200", () => backendResponse(200, { success: false, data: { available: false, install_url: null, link: null } })],
     ["꼴이 틀린 답", on({ ...LINK, private: undefined })],
     ["모르는 상태", on({ ...LINK, state: "paused" })],
   ])("상태를 받지 못하면 꺼졌다거나 연결이 없다고 말하지 않고 다시 확인하게 한다: %s", async (_label, answer) => {
     await open(answer);
-    expect(panel()).toHaveTextContent("지금의 상태를 확인하지 못했습니다");
+    expect(screen.getByRole("alert")).toHaveTextContent("지금의 상태를 확인하지 못했습니다");
     expect(panel()).not.toHaveTextContent(/준비 중|저장소 연결하기/);
+    await press("다시 확인");
+    expect(screen.getByRole("alert")).toHaveTextContent("지금의 상태를 확인하지 못했습니다");
+    expect(panel()).toHaveFocus();
     statusAnswer = on(LINK);
     await press("다시 확인");
     expect(panel()).toHaveTextContent("octocat/study");
@@ -128,6 +134,7 @@ describe("상태마다의 화면", () => {
     await open(on({ ...LINK, state: "stopped", reason: "became_public" }));
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("저장이 멈췄습니다");
     expect(panel()).toHaveTextContent("공개 여부공개로 바뀜");
+    expect(screen.getByRole("alert")).toHaveTextContent("이미 올린 답과 그 이력은 누구나 볼 수 있습니다");
     expect(button("지금 저장")).toBeEnabled();
   });
 
@@ -209,6 +216,8 @@ describe("답을 받지 못한 일 — 되었다고도 안 되었다고도 말�
     ["엣지의 오류 화면", () => new Response("<html>502</html>", { status: 502 })],
     ["닿지 못함", () => { throw new TypeError("fetch failed"); }],
     ["꼴이 틀린 200", () => succeeded({})],
+    ["success 가 참이 아닌 200", () => backendResponse(200, { success: false, data: { link: LINK, unlinked: true } })],
+    ["모르는 낱말의 503", () => backendRejection(503, "brand_new")],
   ];
   const ACTIONS: [string, string, unknown, () => Promise<void>][] = [
     ["연결", "link", null, async () => { await press("연결 확인"); await press("연결"); }],
@@ -275,7 +284,7 @@ describe("지금 저장", () => {
     expect(button("지금 저장")).toBeEnabled();
   });
 
-  it.each([[429, "too_soon", "5분에 한 번"], [409, "not_linked", "연결된 저장소가 없어"], [409, "saving", "이미 저장하는 중"]])(
+  it.each([[429, "too_soon", "5분에 한 번"], [409, "not_linked", "연결된 저장소가 없어"]])(
     "거절 %i %s 는 까닭을 말하고 상태를 다시 읽는다", async (status, code, text) => {
       actionAnswers.save = () => backendRejection(status, code);
       await open(on(LINK));
@@ -283,6 +292,14 @@ describe("지금 저장", () => {
       expect(screen.getByRole("alert")).toHaveTextContent(text);
       expect(callsTo("")).toHaveLength(2);
     });
+});
+
+it("저장의 409 saving 은 다시 읽은 상태가 저장 중이면 이미 저장하는 중이라고 말한다", async () => {
+  actionAnswers.save = () => backendRejection(409, "saving");
+  await open(on(LINK));
+  statusAnswer = on(SAVING);
+  await press("지금 저장");
+  expect(screen.getByRole("alert")).toHaveTextContent("이미 저장하는 중입니다.");
 });
 
 describe("하지 못한 것이 확실한 거절", () => {
@@ -428,4 +445,220 @@ it("이 쪽에서 기록을 지워 로그아웃되면 상태를 다시 읽는다
   await settle();
   expect(panel()).toHaveTextContent("로그인이 필요합니다");
   expect(panel()).not.toHaveTextContent("octocat/study");
+});
+
+describe("공개 저장소와 올라가는 것", () => {
+  it.each([[true, "비공개 · 마지막으로 확인한 때 기준"], [false, "공개(쓴 답이 누구에게나 보입니다) · 마지막으로 확인한 때 기준"]])(
+    "연결된 저장소의 공개 여부 — 비공개 %s", async (isPrivate, text) => {
+      await open(on({ ...LINK, private: isPrivate }));
+      expect(screen.getByText("공개 여부").nextElementSibling?.textContent).toBe(text);
+    });
+
+  it("확인 묶음은 저장소 이름과 공개 경고로, 확인 칸은 경고로 설명된다", async () => {
+    actionAnswers.check = () => succeeded({ repository: { ...REPOSITORY, private: false } });
+    await open();
+    await press("연결 확인");
+    const confirmation = screen.getByRole("group", { name: "연결할 저장소 확인" });
+    expect(confirmation).toHaveAccessibleDescription(/octocat\/study \(공개\).*쓴 답이 누구에게나 보입니다/);
+    expect(screen.getByRole("checkbox")).toHaveAccessibleDescription(/쓴 답이 누구에게나 보입니다/);
+  });
+
+  it("비공개 저장소의 확인 묶음은 이름과 비공개로 설명된다", async () => {
+    await open();
+    await press("연결 확인");
+    expect(screen.getByRole("group", { name: "연결할 저장소 확인" })).toHaveAccessibleDescription("octocat/study (비공개)");
+  });
+
+  it("무엇이 올라가는지 빠짐없이 말한다", async () => {
+    await open();
+    expect(panel()).toHaveTextContent("쓴 답과 채점, 예측과 대조의 설명, 연결해 쓴 글, 읽음 표시");
+  });
+});
+
+const deleteRecords = async () => {
+  act(() => { window.dispatchEvent(new Event(QUIZ_RECORDS_DELETED_EVENT)); });
+  await settle();
+};
+const OTHER_LINK = { ...LINK, link_id: OTHER_LINK_ID };
+/** 부르는 쪽이 답할 때까지 기다리는 답 */
+function held(): { answer: Answer; reply: (answer: Answer) => Promise<void> } {
+  let resolve: (response: Response) => void = () => {};
+  return {
+    answer: () => new Promise((done) => { resolve = done; }),
+    reply: async (answer) => { resolve(await answer()); await settle(); },
+  };
+}
+
+describe("화면이 본 연결과 지금의 연결이 다를 때", () => {
+  it("끊기의 409 link_changed 는 끊지 않았다고 알리고 상태를 다시 읽는다", async () => {
+    actionAnswers.unlink = () => backendRejection(409, "link_changed");
+    await open(on(LINK));
+    statusAnswer = on({ ...OTHER_LINK, repository_name: "octocat/other" });
+    await press("연결 끊기");
+    await press("연결 끊기 확인");
+    expect(callsTo("")).toHaveLength(2);
+    expect(panel()).toHaveTextContent("octocat/other");
+    expect(screen.getByRole("alert")).toHaveTextContent("연결이 바뀌어 처리하지 않았습니다");
+  });
+
+  it("연결의 409 link_changed 도 상태를 다시 읽고 확인한 저장소를 비운다", async () => {
+    actionAnswers.link = () => backendRejection(409, "link_changed");
+    await open();
+    await press("연결 확인");
+    statusAnswer = on(OTHER_LINK);
+    await press("연결");
+    expect(callsTo("")).toHaveLength(2);
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("연결된 저장소");
+    expect(screen.getByRole("alert")).toHaveTextContent("연결이 바뀌어 처리하지 않았습니다");
+  });
+
+  it("저장이 끝난 것이 다른 연결이면 저장했다고도 저장하지 않았다고도 말하지 않는다", async () => {
+    await open(on(SAVING));
+    statusAnswer = on({ ...OTHER_LINK, last_success_at: "2026-12-26T03:00:02Z" });
+    await settle(3_000);
+    expect(panel()).not.toHaveTextContent(/저장했습니다|저장하지 않고 끝났습니다/);
+  });
+
+  it("저장소 이름이 같아도 연결이 바뀌면 앞 연결에게 물은 끊기의 확인이 닫히고 초점은 칸에 남는다", async () => {
+    await open(on(LINK));
+    await press("연결 끊기");
+    statusAnswer = on(OTHER_LINK);
+    await deleteRecords();
+    expect(screen.queryByRole("group", { name: "연결을 끊기 전 확인" })).toBeNull();
+    expect(panel()).toHaveFocus();
+  });
+});
+
+describe("앞선 일의 글과 확인해 둔 저장소", () => {
+  it("화면의 종류가 바뀌면 앞선 글을 비우고, 초점이 칸 안에 있었으면 칸에 둔다", async () => {
+    actionAnswers.check = () => backendRejection(409, "no_repository");
+    await open();
+    await press("연결 확인");
+    act(() => button("연결 확인").focus());
+    statusAnswer = () => backendRejection(401, "login_required");
+    await deleteRecords();
+    expect(panel()).toHaveTextContent("로그인이 필요합니다");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(panel()).toHaveFocus();
+  });
+
+  it("칸 밖에 있던 초점은 옮기지 않는다", async () => {
+    await open(on(LINK));
+    const outside = screen.getByRole("link", { name: "저장하는 정보와 지우는 법" });
+    act(() => outside.focus());
+    statusAnswer = () => backendRejection(401, "login_required");
+    await deleteRecords();
+    expect(outside).toHaveFocus();
+  });
+
+  it("앞선 글이 있어도 상태를 확인하지 못했으면 그렇게 말한다", async () => {
+    actionAnswers.save = () => backendRejection(503, "busy");
+    await open(on(LINK));
+    await press("지금 저장");
+    statusAnswer = () => backendRejection(503, "storage_unavailable");
+    await deleteRecords();
+    expect(screen.getByRole("alert")).toHaveTextContent(/^지금의 상태를 확인하지 못했습니다/);
+  });
+
+  it("거절의 글이 있어도 다시 읽기에 실패했으면 둘 다 말한다", async () => {
+    actionAnswers.unlink = () => backendRejection(409, "link_changed");
+    await open(on(LINK));
+    statusAnswer = () => backendRejection(503, "storage_unavailable");
+    await press("연결 끊기");
+    await press("연결 끊기 확인");
+    expect(screen.getByRole("alert")).toHaveTextContent(/연결이 바뀌어 처리하지 않았습니다.*지금의 상태를 확인하지 못했습니다/);
+    expect(button("다시 확인")).toBeEnabled();
+  });
+
+  it.each([["repository_changed"], ["github_unavailable"]])("연결을 거절당하면 확인해 둔 저장소를 비운다: %s", async (code) => {
+    actionAnswers.link = () => backendRejection(409, code);
+    await open();
+    await press("연결 확인");
+    await press("연결");
+    expect(screen.queryByRole("group", { name: "연결할 저장소 확인" })).toBeNull();
+    expect(button("연결 확인")).toBeEnabled();
+  });
+
+  const STOPPED = { ...LINK, state: "stopped", reason: "became_public" };
+  it.each<[string, () => Promise<void>]>([
+    ["저장을 시작하면", async () => { actionAnswers.save = () => backendRejection(503, "busy"); await press("지금 저장"); }],
+    ["끊기를 시작하면", async () => { actionAnswers.unlink = () => backendRejection(503, "storage_unavailable"); await press("연결 끊기"); await press("연결 끊기 확인"); }],
+    ["연결이 바뀌면", async () => { statusAnswer = on({ ...STOPPED, link_id: OTHER_LINK_ID }); await deleteRecords(); }],
+  ])("%s 확인해 둔 저장소를 비운다", async (_label, run) => {
+    await open(on(STOPPED));
+    await press("연결 확인");
+    expect(screen.getByRole("group", { name: "연결할 저장소 확인" })).toBeInTheDocument();
+    await run();
+    expect(screen.queryByRole("group", { name: "연결할 저장소 확인" })).toBeNull();
+  });
+
+  it("확인을 그만두면 초점이 칸에 남는다", async () => {
+    await open();
+    await press("연결 확인");
+    await press("그만두기");
+    expect(panel()).toHaveFocus();
+  });
+});
+
+describe("된 것보다 많이 말하지 않는다", () => {
+  it("연결의 답이 저장 중이 아니면 연결했다고만 말한다 — 첫 저장이 이미 끝났을 수 있다", async () => {
+    actionAnswers.link = () => succeeded({ link: LINK });
+    await open();
+    await press("연결 확인");
+    await press("연결");
+    expect(screen.getByRole("status").textContent).toBe("연결했습니다.");
+  });
+
+  it.each([["연결 없음", null], ["다시 연결하는 중", { ...LINK, state: "stopped", reason: "repository_gone" }]])(
+    "확인의 답이 없으면 연결이 바뀌지 않았다고 말한다: %s", async (_label, link) => {
+      actionAnswers.check = () => { throw new TypeError("fetch failed"); };
+      await open(on(link));
+      await press("연결 확인");
+      expect(panel()).toHaveTextContent("저장소를 확인하지 못했습니다. 연결은 바뀌지 않았습니다.");
+      expect(panel()).not.toHaveTextContent("아직 연결하지 않았습니다");
+    });
+
+  it("409 saving 뒤 다시 읽으니 끝나 있으면 저장하는 중이라고 말하지 않는다", async () => {
+    actionAnswers.save = () => backendRejection(409, "saving");
+    await open(on(LINK));
+    await press("지금 저장");
+    expect(panel()).not.toHaveTextContent("저장하는 중");
+    expect(screen.getByRole("alert")).toHaveTextContent("다른 저장이 먼저 시작되어");
+  });
+});
+
+describe("늦게 온 답과 겹친 일", () => {
+  it("일하는 동안 기록을 지웠으면 답을 그린 뒤 상태를 한 번 더 읽는다", async () => {
+    const saving = held();
+    actionAnswers.save = saving.answer;
+    await open(on(LINK));
+    await press("지금 저장");
+    statusAnswer = () => backendRejection(401, "login_required");
+    await deleteRecords();
+    await saving.reply(() => succeeded({ link: SAVING }, 202));
+    expect(panel()).toHaveTextContent("로그인이 필요합니다");
+    expect(panel()).not.toHaveTextContent("octocat/study");
+  });
+
+  it("일을 시작하기 전에 나간 물음의 답은 일하는 동안 와도 그리지 않는다", async () => {
+    await open(on(LINK));
+    const early = held();
+    statusAnswer = early.answer;
+    await deleteRecords();
+    actionAnswers.save = held().answer;
+    await press("지금 저장");
+    await early.reply(on(null));
+    expect(panel()).toHaveTextContent("octocat/study");
+  });
+
+  it("먼저 나간 물음의 늦은 답이 나중 물음의 답을 덮지 않는다", async () => {
+    await open(on(LINK));
+    const early = held();
+    statusAnswer = early.answer;
+    await deleteRecords();
+    statusAnswer = () => backendRejection(401, "login_required");
+    await deleteRecords();
+    await early.reply(on(LINK));
+    expect(panel()).toHaveTextContent("로그인이 필요합니다");
+  });
 });

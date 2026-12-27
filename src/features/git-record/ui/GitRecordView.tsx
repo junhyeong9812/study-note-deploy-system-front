@@ -6,7 +6,7 @@ import {
   checkRepository, linkRepository, loadGitRecord, saveNow, unlinkRepository,
   type CheckedRepository, type GitRecordLink, type GitRecordReply, type GitRecordStatus,
 } from "@/features/git-record/lib/gitRecord";
-import { RELINK_REASONS, STALE_SCREEN_REFUSALS, koreanTime, refusalText, saveFailureText, saveRefusalText } from "@/features/git-record/lib/gitRecordTexts";
+import { OTHER_SAVE_FINISHED_TEXT, RELINK_REASONS, STALE_SCREEN_REFUSALS, koreanTime, refusalText, saveFailureText, saveRefusalText } from "@/features/git-record/lib/gitRecordTexts";
 import { useLatestAccount } from "@/shared/lib/account";
 import { QUIZ_RECORDS_DELETED_EVENT } from "@/shared/ui/SiteFooter";
 import styles from "./GitRecordView.module.css";
@@ -30,11 +30,17 @@ function GitHubLink({ href, children }: { href: string; children: string }) {
   return <a href={href} target="_blank" rel="noopener noreferrer">{children}<span className={styles.newTab}> (새 탭)</span></a>;
 }
 
-/** 저장이 끝난 것을 알리는 글 — 실패의 까닭은 화면이 따로 보인다. 성공 시각이 그대로면 저장했다고 말하지 않는다 */
-function finishedMessage(before: GitRecordLink | null, after: GitRecordLink): Message {
-  if (after.reason !== null || (before !== null && after.linkId !== before.linkId)) return null;
-  if (after.lastSuccessAt !== null && after.lastSuccessAt !== before?.lastSuccessAt) return { role: "status", text: "저장했습니다." };
+/** 저장이 끝난 것을 알리는 글 — 실패의 까닭은 화면이 따로 보인다. 성공 시각이 그대로면 저장했다고 말하지 않고, 다른 연결이 되었으면 견줄 수 없어 아무 말도 하지 않는다 */
+function finishedMessage(before: GitRecordLink, after: GitRecordLink): Message {
+  if (after.reason !== null || after.linkId !== before.linkId) return null;
+  if (after.lastSuccessAt !== null && after.lastSuccessAt !== before.lastSuccessAt) return { role: "status", text: "저장했습니다." };
   return { role: "alert", text: "저장하지 않고 끝났습니다. 저장하는 동안 기록을 지웠거나 연결이 바뀌었을 수 있습니다." };
+}
+
+/** 화면의 종류와 연결 — 이것이 바뀌면 앞선 일의 글 · 확인해 둔 저장소 · 칸 안의 초점은 지금 화면의 것이 아니다 */
+function screenOf(status: GitRecordStatus | null | undefined): string {
+  if (status === undefined || status === null) return "unknown";
+  return status.kind === "on" && status.link !== null ? `linked ${status.link.linkId}` : status.kind;
 }
 
 /** 깃 저장의 쪽 — 상태를 묻고, 저장소를 확인해 연결하고, 지금 저장하고, 연결을 끊는다.
@@ -52,12 +58,20 @@ export default function GitRecordView() {
   /** 마지막 물음 · 일의 차례 — 늦게 온 앞의 답이 뒤의 것을 덮지 않게. 쪽을 떠나면 모든 답을 버린다 */
   const latestTurn = useRef(0);
   const statusRef = useRef<GitRecordStatus | null | undefined>(undefined);
+  const working = useRef(false);
+  /** 일하는 동안 기록이 지워졌음(로그아웃된다) — 일의 답을 그린 뒤 상태를 한 번 더 읽는다 */
+  const recordsDeletedWhileWorking = useRef(false);
 
   const applyStatus = useCallback((next: GitRecordStatus | null) => {
     const previous = statusRef.current;
     statusRef.current = next;
     setStatus(next);
     if (next !== null) setPollingStopped(false);
+    if (screenOf(previous) !== screenOf(next)) {
+      setMessage(null);
+      setRepository(null);
+      if (panelRef.current?.contains(document.activeElement)) panelRef.current.focus();   // 초점이 있던 것이 사라진다
+    }
     if (previous?.kind === "on" && previous.link?.saving && next?.kind === "on" && next.link !== null && !next.link.saving) {
       setMessage(finishedMessage(previous.link, next.link));
     }
@@ -75,12 +89,15 @@ export default function GitRecordView() {
   useEffect(() => {
     // GitHub 이 붙여 보낸 질의(설치 번호 등)는 쓰지 않는다 — 남겨 두면 로그인 링크가 돌아올 경로에 싣는다
     if (window.location.search !== "") window.history.replaceState(window.history.state, "", window.location.pathname);
-    const read = () => { void readStatus(); };
-    read();
-    window.addEventListener(QUIZ_RECORDS_DELETED_EVENT, read);   // 로그인한 채 기록을 지우면 로그아웃된다
+    const readAfterDeletion = () => {   // 로그인한 채 기록을 지우면 로그아웃된다
+      if (working.current) recordsDeletedWhileWorking.current = true;
+      else void readStatus();
+    };
+    void readStatus();
+    window.addEventListener(QUIZ_RECORDS_DELETED_EVENT, readAfterDeletion);
     return () => {
       latestTurn.current += 1;
-      window.removeEventListener(QUIZ_RECORDS_DELETED_EVENT, read);
+      window.removeEventListener(QUIZ_RECORDS_DELETED_EVENT, readAfterDeletion);
     };
   }, [readStatus]);
 
@@ -124,20 +141,32 @@ export default function GitRecordView() {
     };
   }, [polling, applyStatus]);
 
-  /** 일 하나를 보낸다. 끝났으면 `onDone`, 꺼짐 · 로그아웃이면 그 화면으로, 거절이나 모름이면 `onFailed` */
-  const perform = async <T,>(text: string, send: () => Promise<GitRecordReply<T>>, onDone: (value: T) => void, onFailed: (refusedCode: string | null) => Promise<void> | void) => {
-    latestTurn.current += 1;
+  const startWork = (text: string) => {
+    working.current = true;
     panelRef.current?.focus();
     setBusyText(text);
     setMessage(null);
+  };
+  const finishWork = async () => {
+    while (recordsDeletedWhileWorking.current) {
+      recordsDeletedWhileWorking.current = false;
+      await readStatus();
+    }
+    working.current = false;
+    setBusyText(null);
+  };
+
+  /** 일 하나를 보낸다. 끝났으면 `onDone`, 꺼짐 · 로그아웃이면 그 화면으로, 거절이나 모름이면 `onFailed` */
+  const perform = async <T,>(text: string, send: () => Promise<GitRecordReply<T>>, onDone: (value: T) => void, onFailed: (refusedCode: string | null) => Promise<void> | void) => {
+    latestTurn.current += 1;   // 앞서 나간 물음의 답은 옛것이다 — 일하는 동안에는 새 물음이 나가지 않는다
+    startWork(text);
     const reply = await send();
     if (panelRef.current === null) return;   // 쪽을 떠났다
-    latestTurn.current += 1;   // 일하는 동안 나간 물음의 답은 옛것이다
     if (reply.kind === "done") onDone(reply.value);
     else if (reply.kind === "refused") await onFailed(reply.code);
     else if (reply.kind === "unconfirmed") await onFailed(null);
     else applyStatus(reply);
-    setBusyText(null);
+    await finishWork();
   };
 
   /** 연결 · 저장 · 끊기를 거절당했거나 되었는지 모를 때 — 모르거나 화면이 옛것이면 상태를 다시 읽고 알린다 */
@@ -149,9 +178,14 @@ export default function GitRecordView() {
     }
     setBusyText("상태를 다시 읽는 중입니다…");
     const next = await readStatus();
-    const unknown = next === null ? "지금의 상태도 확인하지 못했습니다. 잠시 뒤 '다시 확인'을 눌러 주세요."
-      : "상태를 다시 읽었습니다. 요청이 늦게 처리될 수 있으니 잠시 뒤 '다시 확인'을 눌러 주세요.";
-    setMessage(refusal ?? { role: "alert", text: `${action}에 대한 답을 받지 못했습니다. ${unknown}`, recheck: true });
+    if (next?.kind === "off" || next?.kind === "login_required") return;
+    if (refusedCode === "saving" && next && next.link?.saving !== true) {
+      setMessage({ role: "alert", text: OTHER_SAVE_FINISHED_TEXT });
+      return;
+    }
+    // 상태를 읽지 못했음은 화면이 이 글에 이어 말한다
+    const reread = next === null ? "" : " 상태를 다시 읽었습니다. 요청이 늦게 처리될 수 있으니 잠시 뒤 '다시 확인'을 눌러 주세요.";
+    setMessage(refusal ?? { role: "alert", text: `${action}에 대한 답을 받지 못했습니다.${reread}`, recheck: true });
   };
 
   const setLink = (next: GitRecordLink | null) =>
@@ -159,7 +193,7 @@ export default function GitRecordView() {
 
   const check = () => perform("GitHub 에서 저장소를 확인하는 중입니다…", checkRepository, setRepository, (refusedCode) => {
     setRepository(null);
-    setMessage({ role: "alert", text: refusedCode !== null ? refusalText(refusedCode) : "저장소를 확인하지 못했습니다. 아직 연결하지 않았습니다. 잠시 뒤 다시 시도해 주세요." });
+    setMessage({ role: "alert", text: refusedCode !== null ? refusalText(refusedCode) : "저장소를 확인하지 못했습니다. 연결은 바뀌지 않았습니다. 잠시 뒤 다시 시도해 주세요." });
   });
   const connect = (publicConfirmed: boolean) => {
     if (repository === null) return;
@@ -167,32 +201,42 @@ export default function GitRecordView() {
     void perform("저장소를 연결하는 중입니다…", () => linkRepository(id, publicConfirmed), (next) => {
       setRepository(null);
       setLink(next);
-      setMessage({ role: "status", text: next.saving ? "연결했습니다. 첫 저장을 시작했습니다." : "연결했습니다. 저장은 아직 시작하지 않았습니다." });
+      // 저장 중이 아니면 시작하지 못했는지 이미 끝났는지 모른다
+      setMessage({ role: "status", text: next.saving ? "연결했습니다. 첫 저장을 시작했습니다." : "연결했습니다." });
     }, async (refusedCode) => {
       setRepository(null);
       await reportFailure("연결")(refusedCode);
     });
   };
-  const save = () => perform("저장을 시작하는 중입니다…", saveNow, (next) => {
-    setLink(next);
-    if (!next.saving) setMessage(finishedMessage(link, next));
-  }, reportFailure("저장", saveRefusalText));
-  const unlink = (shown: GitRecordLink) => perform("연결을 끊는 중입니다…", () => unlinkRepository(shown.linkId), (existed) => {
-    setLink(null);
-    setMessage({ role: "status", text: existed ? "연결을 끊었습니다. 저장소에 올라간 파일은 그대로 남아 있습니다." : "이미 끊겨 있었습니다." });
-  }, reportFailure("연결 끊기"));
+  const save = (shown: GitRecordLink) => {
+    setRepository(null);
+    void perform("저장을 시작하는 중입니다…", saveNow, (next) => {
+      setLink(next);
+      if (!next.saving) setMessage(finishedMessage(shown, next));
+    }, reportFailure("저장", saveRefusalText));
+  };
+  const unlink = (shown: GitRecordLink) => {
+    setRepository(null);
+    void perform("연결을 끊는 중입니다…", () => unlinkRepository(shown.linkId), (existed) => {
+      setLink(null);
+      setMessage({ role: "status", text: existed ? "연결을 끊었습니다. 저장소에 올라간 파일은 그대로 남아 있습니다." : "이미 끊겨 있었습니다." });
+    }, reportFailure("연결 끊기"));
+  };
   const recheck = async () => {
-    panelRef.current?.focus();
-    setMessage(null);
-    setBusyText("상태를 확인하는 중입니다…");
+    startWork("상태를 확인하는 중입니다…");
     await readStatus();
-    setBusyText(null);
+    await finishWork();
   };
 
   const busy = busyText !== null;
   const savingUnknown = pollingStopped && link?.saving === true;
   const statusText = busyText ?? (status === undefined ? "상태를 확인하는 중입니다…" : null)
     ?? (message?.role === "status" ? message.text : null) ?? (link?.saving && !savingUnknown ? "저장하는 중입니다. 끝나면 여기에 알립니다." : "");
+  const alertText = [
+    message?.role === "alert" ? message.text : null,
+    status === null ? "지금의 상태를 확인하지 못했습니다. 잠시 뒤 다시 확인해 주세요." : null,
+    savingUnknown ? "저장이 끝났는지 확인하지 못했습니다. '다시 확인'을 눌러 주세요." : null,
+  ].filter((text) => text !== null).join(" ");
   const steps = status?.kind === "on" && (
     <ConnectSteps key={repository?.id} installUrl={status.installUrl} repository={repository} relinking={status.link !== null} busy={busy}
                   onCheck={check} onConnect={connect} onCancel={() => { setRepository(null); panelRef.current?.focus(); }} />
@@ -204,9 +248,7 @@ export default function GitRecordView() {
       <section ref={panelRef} tabIndex={-1} aria-labelledby={headingId} className={styles.panel}>
         <h2 id={headingId}>{panelHeading(status)}</h2>
         <p role="status" className={styles.status}>{statusText}</p>
-        {message?.role === "alert" && !busy && <p role="alert" className={styles.alert}>{message.text}</p>}
-        {status === null && !busy && message === null && <p>지금의 상태를 확인하지 못했습니다. 잠시 뒤 다시 확인해 주세요.</p>}
-        {savingUnknown && !busy && <p role="alert" className={styles.alert}>저장이 끝났는지 확인하지 못했습니다. &apos;다시 확인&apos;을 눌러 주세요.</p>}
+        {alertText !== "" && !busy && <p role="alert" className={styles.alert}>{alertText}</p>}
         {!busy && (status === null || savingUnknown || message?.recheck === true) && (
           <p><button type="button" className={styles.button} onClick={recheck}>다시 확인</button></p>
         )}
@@ -263,21 +305,22 @@ function ConnectSteps({ installUrl, repository, relinking, busy, onCheck, onConn
 }) {
   const [publicConfirmed, setPublicConfirmed] = useState(false);
   const confirmationRef = useRef<HTMLDivElement>(null);
+  const nameId = useId();
   const warningId = useId();
   useEffect(() => { if (repository !== null) confirmationRef.current?.focus(); }, [repository]);
 
   if (repository !== null) {
     return (
-      <div role="group" aria-label="연결할 저장소 확인" ref={confirmationRef} tabIndex={-1} className={styles.confirmation}>
+      <div role="group" aria-label="연결할 저장소 확인" aria-describedby={repository.private ? nameId : `${nameId} ${warningId}`} ref={confirmationRef} tabIndex={-1} className={styles.confirmation}>
         <p>이 저장소를 연결할까요?</p>
-        <p><strong className={styles.repositoryName}>{repository.name}</strong> ({repository.private ? "비공개" : "공개"})</p>
+        <p id={nameId}><strong className={styles.repositoryName}>{repository.name}</strong> ({repository.private ? "비공개" : "공개"})</p>
         {!repository.private && (
           <>
             <p id={warningId} className={styles.alert}>
               <strong>공개 저장소입니다. 쓴 답이 누구에게나 보입니다.</strong> 비공개로 저장하려면 GitHub 에서 저장소를 비공개로 바꾼 뒤 다시 확인해 주세요.
             </p>
             <label className={styles.publicConfirmation}>
-              <input type="checkbox" checked={publicConfirmed} disabled={busy} onChange={(event) => setPublicConfirmed(event.target.checked)} />
+              <input type="checkbox" aria-describedby={warningId} checked={publicConfirmed} disabled={busy} onChange={(event) => setPublicConfirmed(event.target.checked)} />
               공개 저장소에 올라가는 것을 알고 있습니다
             </label>
           </>
@@ -327,7 +370,7 @@ function useWaiting(until: string | null): boolean {
 }
 
 function LinkedPanel({ link, savingUnknown, busy, onSave, onUnlink }: {
-  link: GitRecordLink; savingUnknown: boolean; busy: boolean; onSave: () => void; onUnlink: (shown: GitRecordLink) => void;
+  link: GitRecordLink; savingUnknown: boolean; busy: boolean; onSave: (shown: GitRecordLink) => void; onUnlink: (shown: GitRecordLink) => void;
 }) {
   const [unlinkAsked, setUnlinkAsked] = useState(false);
   const confirmationRef = useRef<HTMLDivElement>(null);
@@ -354,7 +397,7 @@ function LinkedPanel({ link, savingUnknown, busy, onSave, onUnlink }: {
       </dl>
       <p className={styles.actions}>
         <button type="button" className={styles.button} disabled={busy || waiting || (link.saving && !savingUnknown)}
-                aria-describedby={waiting ? waitingTextId : undefined} onClick={onSave}>지금 저장</button>
+                aria-describedby={waiting ? waitingTextId : undefined} onClick={() => onSave(link)}>지금 저장</button>
         <button type="button" ref={unlinkButtonRef} className={styles.button} disabled={busy} onClick={() => setUnlinkAsked(true)}>연결 끊기</button>
       </p>
       {waiting && !link.saving && link.nextManualSaveAt !== null && (
