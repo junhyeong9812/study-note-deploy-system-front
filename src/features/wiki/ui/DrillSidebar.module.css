@@ -5,6 +5,7 @@
   position: sticky; top: var(--header-h);
   max-height: calc(100vh - var(--header-h));
   overflow-y: auto; overflow-x: hidden;
+  overflow-wrap: anywhere;   /* 긴 이름은 줄을 바꾼다 — 개수와 › 가 밀려 잘리지 않게 */
 }
 @media (max-width: 1199px) {
   .nav { position: static; max-height: none; }
