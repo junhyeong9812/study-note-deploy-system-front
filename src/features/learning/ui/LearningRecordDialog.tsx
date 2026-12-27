@@ -268,10 +268,10 @@ function PathRow({ id, name, total, completed }: { id: string; name: string; tot
 const loginAddress = () => `/api/account/login?return_to=${encodeURIComponent(window.location.pathname + window.location.search)}`;
 
 /** "로그인" 링크 — 브라우저에서 로그인 상태를 받은 뒤에만 그린다(서버 렌더에는 없다). 라우트로 가는 링크라 `Link` 를 쓰지 않는다(미리 불러오면 로그인이 시작된다).
- *  신청을 받는 중(`applicationsOpen`)이면 누르는 것이 가입 신청이 될 수 있음을 설명에 적는다. 좁은 화면에서 글자를 CSS 로 그리는 모양(`startLink`)이라 접근 이름을 따로 둔다. 누르면 쥔 공부 기록을 버린다 — 돌아온 뒤 로그인 앞의 기록을 보이지 않게 */
+ *  신청을 받는 중(`applicationsOpen`)이면 누르는 것이 가입 신청이 될 수 있음을 설명에 적는다. 누르면 쥔 공부 기록을 버린다 — 돌아온 뒤 로그인 앞의 기록을 보이지 않게 */
 export function LoginLink({ className, applicationsOpen = false, children }: { className?: string; applicationsOpen?: boolean; children: string }) {
   return (
-    <a href={loginAddress()} className={className} aria-label={children} data-short-label={children}
+    <a href={loginAddress()} className={className}
        title={applicationsOpen
          ? "처음이면 가입을 신청하게 됩니다. 승인된 뒤 로그인하면 이 브라우저의 기록이 계정으로 합쳐집니다"
          : "GitHub 로 로그인하면 이 브라우저의 기록이 계정으로 합쳐집니다"}
