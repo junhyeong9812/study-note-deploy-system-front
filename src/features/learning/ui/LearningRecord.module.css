@@ -93,6 +93,7 @@
 .step[data-state="completed"], .step[data-state="in_progress"] { color: var(--accent); }
 
 /* 나 탭 */
+.quiet a, .confirmation a { padding: 4px 0; }   /* 줄의 높이는 그대로 두고 누르는 자리만 24px 넘게 */
 .meLabel { font-weight: 600; margin-bottom: var(--space-2); }
 .accountActions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
 .dialogHead button:disabled, .tab:disabled, .accountActions button:disabled { cursor: default; color: var(--muted); }
