@@ -10,7 +10,7 @@ import { GRADE_CELLS, NO_CHANGES, questionCells, type QuestionCell, type RecordC
 import QuizOpinion from "./QuizOpinion";
 import { useQuizRecordReport } from "./QuizRecordContext";
 import { QUIZ_RECORDS_DELETED_EVENT } from "@/shared/ui/SiteFooter";
-import { mayTakeFocus } from "@/shared/ui/mayTakeFocus";
+import { isFocusLost, mayTakeFocus } from "@/shared/ui/mayTakeFocus";
 import NumberCell, { type NumberCellState } from "@/shared/ui/NumberCell";
 import button from "@/shared/ui/button.module.css";
 import styles from "./QuizPanel.module.css";
@@ -188,9 +188,7 @@ export default function QuizPanel({ topic }: QuizPanelProps) {
       target.focus();
     }
     // 정답을 보는 때 초점이 떨어졌으면(누른 단추가 사라졌거나 막힘 — 정답이 없는 응답 · 기록을 이어 갈 수 없음) "다음 질문"으로
-    const focused = document.activeElement;
-    const focusLost = focused === null || focused === document.body || (focused as HTMLButtonElement).disabled === true;
-    if (state.answerResult !== null && focusLost && mayTakeFocus(panelRef.current)) nextButtonRef.current?.focus();
+    if (state.answerResult !== null && isFocusLost() && mayTakeFocus(panelRef.current)) nextButtonRef.current?.focus();
   }, [state]);
 
   const goNext = () => {
