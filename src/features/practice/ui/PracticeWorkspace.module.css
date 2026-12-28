@@ -266,6 +266,6 @@
   .folder[aria-pressed="false"], .testFile[aria-pressed="false"], .historyEntry[aria-pressed="false"], .sideEntry[aria-pressed="false"] { border-color: Canvas; }
   .folder[aria-pressed="true"], .testFile[aria-pressed="true"], .historyEntry[aria-pressed="true"], .sideEntry[aria-pressed="true"] { border-color: Highlight; }
   .meter > i { forced-color-adjust: none; border-color: CanvasText; background: Canvas; }
-  .meter > i[data-passed="true"] { background: CanvasText; }
+  .meter > i[data-passed="true"] { border-color: CanvasText; background: CanvasText; }
   .busyStrip { forced-color-adjust: none; border-color: CanvasText; background-image: repeating-linear-gradient(-45deg, CanvasText 0 6px, Canvas 6px 12px); }
 }

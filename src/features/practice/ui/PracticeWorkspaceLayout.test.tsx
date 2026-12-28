@@ -240,7 +240,7 @@ describe("작업 화면의 css", () => {
     const forced = css.split("@media (forced-colors: active)")[1];
     expect(forced).toMatch(/\.tabs button:not\(\[aria-current\]\) \{ border-top-color: Canvas; \}/);
     expect(forced).toMatch(/\.historyEntry\[aria-pressed="true"\][^{]*\{ border-color: Highlight; \}/);
-    expect(forced).toMatch(/\.meter > i\[data-passed="true"\] \{ background: CanvasText; \}/);
+    expect(forced).toMatch(/\.meter > i\[data-passed="true"\] \{ border-color: CanvasText; background: CanvasText; \}/);
   });
 
   it("움직이는 줄은 움직임을 줄이라는 설정을 따른다", () => {
