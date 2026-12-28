@@ -243,6 +243,13 @@ describe("작업 화면의 css", () => {
     expect(forced).toMatch(/\.meter > i\[data-passed="true"\] \{ border-color: CanvasText; background: CanvasText; \}/);
   });
 
+  it("머리띠 아래 남은 높이를 채우고, 낮은 창에서는 머리띠를 붙이지 않고 창을 다 쓴다", () => {
+    expect(css).toMatch(/\.workspace \{[^}]*height: calc\(100dvh - var\(--header-h\)\);/);
+    const low = css.split("@media (max-height: 44rem) {")[1];
+    expect(low).toMatch(/^\s*body:has\(> \.workspace\) > header \{ position: relative; \}\s*\.workspace \{[^}]*height: 100dvh; min-height: 36rem; \}/);
+    expect(css).toMatch(/\.sideBySide \{[^}]*scroll-margin-top: var\(--header-h\);/);
+  });
+
   it("움직이는 줄은 움직임을 줄이라는 설정을 따른다", () => {
     expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.busyStrip \{ animation/);
     expect(css.match(/animation:/g)).toHaveLength(1);

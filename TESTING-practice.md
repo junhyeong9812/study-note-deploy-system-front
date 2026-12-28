@@ -19,7 +19,7 @@
 | `src/features/practice/ui/PracticeList.tsx` | `default PracticeList` · `PracticeListProps { topic }` |
 | `src/features/practice/ui/PracticeWorkspace.tsx` | `default PracticeWorkspace` · `PracticeWorkspaceProps { problemPath }` |
 | `src/features/practice/ui/SubmissionReview.tsx` | `default SubmissionReview` — 제출 하나에 대한 Claude 의 의견(8절) |
-| `src/app/practice/[...path]/page.tsx` | `default PracticePage({ params: Promise<{ path: string[] }> })` — 조각마다 `decodeURIComponent` 하고 `/` 로 이어 `<PracticeWorkspace problemPath>` |
+| `src/app/practice/[...path]/page.tsx` | `default PracticePage({ params: Promise<{ path: string[] }> })` — 조각마다 `decodeURIComponent` 하고 `/` 로 이어 사이트의 머리띠(`<Header />`) 아래에 `<PracticeWorkspace problemPath>` |
 | `src/app/api/practice/{problems,problem,solution}/route.ts` | `GET` |
 | `src/app/api/practice/submissions/route.ts` | `GET`(공통 중계) · `POST`(제출) |
 | `src/app/api/practice/submissions/[id]/route.ts` | `GET(request, { params: Promise<{ id }> })` |
@@ -144,6 +144,7 @@
 **작업 화면 — `PracticeWorkspace`**
 
 - **배치는 css 만 바꾼다 — 편집기는 문제 하나에 하나다.** 넓은 화면(≥1200)은 문제 | 코드, 결과 칸이 있으면(`data-results`) 문제 | 코드 | 결과. 좁은 화면은 한 번에 한 칸(`data-view` = `problem` · `code` · `results`)이고 아래 막대(`PracticeDock` — `navigation "이 화면 안에서 옮기기"`)로 바꾼다. 감춘 칸은 `visibility` 로만 감춘다(`display: none` 은 편집기의 크기와 스크롤을 잃게 한다). 제출 · 결과 · 의견 · 지난 제출 · 모범 답안 · 막대 · 폭 · 파일 바꾸기를 지나도 편집기는 같은 요소다(`PracticeWorkspaceLayout.test.tsx`).
+- 사이트의 머리띠 아래 남은 높이를 채운다(`--header-h`). 낮은 창(높이 ≤44rem)은 머리띠를 붙이지 않고 이 화면이 창의 높이를 다 쓴다(넓은 화면 36rem · 좁은 화면 39rem 까지만 준다). 머리띠가 부르는 길은 다른 화면과 같은 셋뿐이다 — `learning/history` · `account/me` · `review/today`(`page.test.tsx`). 머리띠의 길로 떠나도 쓰던 코드는 떠날 때 저장된다.
 - 결과 칸이 서는 때: 채점 중 · 결과가 있음 · 판정이 나지 않은 알림 · 지난 제출이나 모범 답안을 엶. 보는 칸은 사람이 할 때만 바뀐다 — 막대 · 제출 · 기록의 줄 · `모범 답안 보기`(결과로) · `이 제출을 편집기로`(코드로) · 칸을 만지거나 초점이 듦. 늦게 온 답은 바꾸지 않는다. 보던 결과 칸이 사라지면 코드로.
 - 새로 채점하는 중이거나 그 판정이 나지 않았으면 남은 결과 위에 `앞선 결과 — <시각>`. 방문자로 확인되면 머리 줄에 `제출은 이 사이트의 주인만 할 수 있습니다`(묻는 동안에는 없다).
 - 결과의 `group "테스트마다의 칸"`: 받은 차례의 번호 칸(`img` — `7번 실패`)과 범례(`통과 9` · `실패 5` · `건너뜀 1` — 있는 것만). 누르는 것이 아니다. 줄의 번호와 같다. 돌린 테스트가 없으면 없다.

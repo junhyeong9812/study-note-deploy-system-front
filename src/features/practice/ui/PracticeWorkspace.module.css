@@ -1,11 +1,11 @@
-/* 작업 화면 — 머리 줄 아래에 문제 | 코드, 결과가 있으면(data-results) 문제 | 코드 | 결과. 화면 높이에 붙고 칸마다 안에서 스크롤한다.
-   낮은 창은 44rem 까지만 줄인다(넘는 만큼은 쪽이 스크롤된다). 제출 기록은 두 칸이면 코드 아래, 세 칸이면 결과 아래.
+/* 작업 화면 — 머리 줄 아래에 문제 | 코드, 결과가 있으면(data-results) 문제 | 코드 | 결과. 사이트의 머리띠 아래 화면 높이를 채우고 칸마다 안에서 스크롤한다.
+   낮은 창(≤44rem)은 머리띠를 붙이지 않는다 — 쪽과 함께 밀려 올라가고 이 화면이 창을 다 쓴다(코드가 200px 는 보이게). 제출 기록은 두 칸이면 코드 아래, 세 칸이면 결과 아래.
    좁은 화면(<1200)은 한 번에 한 칸(data-view)이고 아래 막대로 바꾼다. 다른 칸은 같은 자리에 겹쳐 visibility 로만 감춘다 —
    display: none 은 편집기의 크기를 0 으로 만들고 브라우저에 따라 스크롤을 잃는다. */
 .workspace {
   --pane-pad: var(--space-6);
   display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 46fr) minmax(0, 54fr);
-  height: 100vh; height: 100dvh; min-height: 44rem;
+  height: calc(100vh - var(--header-h)); height: calc(100dvh - var(--header-h));
 }
 .workspace[data-results] { grid-template-columns: 452px minmax(0, 1fr) 388px; }
 .statement, .editor, .results, .history { min-width: 0; min-height: 0; }
@@ -206,6 +206,7 @@
 .sideBySide {
   display: grid; grid-template-columns: minmax(200px, 240px) repeat(2, minmax(0, 1fr)); align-items: start; gap: var(--space-2) var(--space-4);
   padding: var(--space-4) var(--space-6); border-top: 2px solid var(--fg); font-size: var(--text-sm);
+  scroll-margin-top: var(--header-h);
 }
 .sideTitle { grid-column: 1 / -1; font-size: var(--text-md); }
 .sidePaths { max-height: 60vh; overflow-y: auto; list-style: none; }
@@ -224,7 +225,7 @@
 
 /* ---- 좁은 화면(<1200): 한 번에 한 칸 + 아래 막대 ---- */
 @media (max-width: 1199px) {
-  .workspace, .workspace[data-results] { --dock-height: 60px; grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1fr); min-height: 36rem; }
+  .workspace, .workspace[data-results] { --dock-height: 60px; grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1fr); }
   .statement, .editor, .results, .workspace > .history { border-left: 0; visibility: hidden; }
   .statement, .workspace[data-results] > .editor { grid-area: 2 / 1 / 4 / 2; }
   .editor, .results { grid-area: 2 / 1 / 3 / 2; }
@@ -240,8 +241,16 @@
   .sideBySide { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: var(--space-4); }
   .sidePaths { grid-column: 1 / -1; }
 }
-/* 낮은 창에서는 쪽도 스크롤된다 — 옮긴 초점이 붙은 막대에 가리지 않게 */
-@media (max-width: 1199px) and (max-height: 36rem) { html:has(.workspace) { scroll-padding-bottom: 76px; } }
+/* 낮은 창 — 머리띠는 쪽과 함께 밀려 올라간다(모달의 쌓임은 남게 static 이 아니라 relative). 쪽도 스크롤되므로 옮긴 초점이 붙은 막대에 가리지 않게 */
+@media (max-height: 44rem) {
+  body:has(> .workspace) > header { position: relative; }
+  .workspace { height: 100vh; height: 100dvh; min-height: 36rem; }
+  .sideBySide { scroll-margin-top: 0; }
+}
+@media (max-width: 1199px) and (max-height: 44rem) {
+  .workspace { min-height: 39rem; }
+  html:has(.workspace) { scroll-padding-bottom: 76px; }
+}
 /* 폰: 첫 줄에 돌아가기와 단추, 다음 줄에 제목. 파일의 조작도 한 줄로 두고 옆으로 민다 — 코드가 보일 높이를 남긴다 */
 @media (max-width: 719px) {
   .workspace { --pane-pad: var(--space-4); }
