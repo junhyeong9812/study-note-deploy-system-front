@@ -481,6 +481,7 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
   /** 칸을 만지거나 초점이 들면 그 칸이 "보던 것" — 넓은 화면에서 쓰다가 폭이 줄어도 쓰던 칸이 보인다 */
   const watch = (target: PracticeView) => ({ onFocusCapture: () => setView(target), onPointerDownCapture: () => setView(target) });
   const openTab = (kind: "file" | "test", path: string) => { setOpenFile({ kind, path }); setSelection({ kind, path }); };
+  const folders = foldersOf(files);
   const cannotChange = selection === null || selection.kind === "test";
 
   return (
@@ -513,8 +514,12 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
             ))}
           </ul>
           <div className={styles.tools}>
+            {/* 탭에는 파일 이름뿐이라, 폴더가 둘 이상이면 어느 폴더의 것인지 적는다 */}
+            {openFile !== null && (!editable || folders.length > 1) && (
+              <p className={styles.openPath}>{openFile.path}{!editable && <>{" "}<span className={styles.quiet}>읽기 전용</span></>}</p>
+            )}
             {/* 폴더는 이름 바꾸기 · 지우기의 대상으로 고른다 — 방문자에게는 고를 까닭이 없다 */}
-            {isOwner && foldersOf(files).map((path) => (
+            {isOwner && folders.map((path) => (
               <button key={path} type="button" className={styles.folder} aria-pressed={isSelected("folder", path)}
                       onClick={() => setSelection({ kind: "folder", path })}>
                 {path}/
@@ -528,7 +533,6 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
                 <button type="button" className={styles.tool} onClick={revertToStarter}>시작 코드로 되돌리기</button>
               </>
             )}
-            {openFile !== null && !editable && <p className={styles.openPath}>{openFile.path} <span className={styles.quiet}>읽기 전용</span></p>}
           </div>
         </section>
 
@@ -561,7 +565,6 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
           {/* 알림은 편집기 아래에 — 쓰는 중에 와도 쓰던 줄을 밀어내지 않는다 */}
           {rejection && <p role="alert" className={styles.notice}>{rejection.text}</p>}
           {isOwner && draftNotice && <p role="alert" className={styles.notice}>{DRAFT_NOTICE_TEXT[draftNotice]}</p>}
-          {isOwner && saveFailed && <p role="alert" className={styles.notice}>{SAVE_FAILED_TEXT}</p>}
           {ownerRevoked && <p role="alert" className={styles.notice}>{OWNER_REVOKED_TEXT}</p>}
         </section>
       </div>
@@ -603,6 +606,8 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
         </div>
       )}
 
+      {/* 저장되지 않는 것은 어느 칸을 보든 알아야 한다 — 칸들 아래의 제 줄에 */}
+      {isOwner && saveFailed && <p role="alert" className={`${styles.notice} ${styles.saveFailed}`}>{SAVE_FAILED_TEXT}</p>}
       <PracticeDock view={shownView} fileCount={files.length} onPick={setView}
                     resultNote={hasResults ? resultNoteOf(submission) : null} />
     </div>

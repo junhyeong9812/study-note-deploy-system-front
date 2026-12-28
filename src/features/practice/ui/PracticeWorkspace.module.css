@@ -1,10 +1,10 @@
 /* 작업 화면 — 머리 줄 아래에 문제 | 코드, 결과가 있으면(data-results) 문제 | 코드 | 결과. 사이트의 머리띠 아래 화면 높이를 채우고 칸마다 안에서 스크롤한다.
-   낮은 창(≤44rem)은 머리띠를 붙이지 않는다 — 쪽과 함께 밀려 올라가고 이 화면이 창을 다 쓴다(코드가 200px 는 보이게). 제출 기록은 두 칸이면 코드 아래, 세 칸이면 결과 아래.
+   낮은 창(≤44rem · 좁은 화면은 ≤47.5rem)은 머리띠를 붙이지 않는다 — 쪽과 함께 밀려 올라가고 이 화면이 창을 다 쓴다(코드가 200px 는 보이게). 제출 기록은 두 칸이면 코드 아래, 세 칸이면 결과 아래.
    좁은 화면(<1200)은 한 번에 한 칸(data-view)이고 아래 막대로 바꾼다. 다른 칸은 같은 자리에 겹쳐 visibility 로만 감춘다 —
    display: none 은 편집기의 크기를 0 으로 만들고 브라우저에 따라 스크롤을 잃는다. */
 .workspace {
   --pane-pad: var(--space-6);
-  display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 46fr) minmax(0, 54fr);
+  display: grid; grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 46fr) minmax(0, 54fr);
   height: calc(100vh - var(--header-h)); height: calc(100dvh - var(--header-h));
 }
 .workspace[data-results] { grid-template-columns: 452px minmax(0, 1fr) 388px; }
@@ -78,7 +78,7 @@
 .folder[aria-pressed="true"], .testFile[aria-pressed="true"] { border-color: var(--fg); }
 .testFile[aria-current] { font-weight: 700; }
 .openPath { max-width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--text-xs); line-height: 20px; overflow-wrap: anywhere; }
-.workspace .openPath { flex: 0 1 auto; }
+.workspace .openPath { flex: 0 0 100%; }   /* 제 줄 — 파일을 바꿔도 뒤의 단추가 움직이지 않게 */
 .openPath .quiet { margin-left: var(--space-1); font-family: var(--font-ui); }
 .tests { display: flex; align-items: center; gap: var(--space-2); padding: 2px var(--space-4); overflow-x: auto; scrollbar-width: thin; border-bottom: 1px solid var(--line); }
 .testsTitle { flex: none; font-size: var(--text-xs); line-height: 20px; }
@@ -90,6 +90,7 @@
 
 /* 알림 — 왼쪽의 굵은 테두리(퀴즈의 알림과 같은 결) */
 .notice { flex: none; border-left: 2px solid var(--fg); background: var(--band); padding: var(--space-2) var(--space-3); font-size: var(--text-sm); line-height: 22px; }
+.saveFailed { grid-row: 4; grid-column: 1 / -1; position: sticky; bottom: var(--dock-height, 0); z-index: 8; }
 .results .notice { margin: var(--space-3) var(--pane-pad); background: var(--bg); }
 .detail { display: block; margin-top: var(--space-1); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--text-xs); overflow-wrap: anywhere; white-space: pre-wrap; }
 .quiet { color: var(--muted); font-size: var(--text-xs); font-weight: 400; line-height: 20px; }
@@ -230,14 +231,14 @@
 
 /* ---- 좁은 화면(<1200): 한 번에 한 칸 + 아래 막대 ---- */
 @media (max-width: 1199px) {
-  .workspace, .workspace[data-results] { --dock-height: 60px; grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1fr); }
+  .workspace, .workspace[data-results] { --dock-height: 60px; grid-template: auto minmax(0, 1fr) auto auto auto / minmax(0, 1fr); }
   .statement, .editor, .results, .workspace > .history { border-left: 0; visibility: hidden; }
   .statement, .workspace[data-results] > .editor { grid-area: 2 / 1 / 4 / 2; }
   .editor, .results { grid-area: 2 / 1 / 3 / 2; }
   .workspace > .history, .workspace[data-results] > .history { grid-area: 3 / 1 / 4 / 2; max-height: 8rem; }
   .workspace[data-view="problem"] > .statement, .workspace[data-view="code"] > .editor, .workspace[data-view="results"] > .results,
   .workspace[data-view="code"]:not([data-results]) > .history, .workspace[data-view="results"] > .history { visibility: visible; }
-  .workspace > .narrowDock { grid-row: 4; display: flex; }
+  .workspace > .narrowDock { grid-row: 5; display: flex; }
   .narrowDock > button { flex-basis: 0; }
   .tabs button { height: 44px; }
   .tool, .folder, .testFile, .action, .testGroupToggle, .historyEntry { min-height: 44px; }
@@ -247,14 +248,15 @@
   .sidePaths { grid-column: 1 / -1; }
 }
 /* 낮은 창 — 머리띠는 쪽과 함께 밀려 올라간다(모달의 쌓임은 남게 static 이 아니라 relative). 쪽도 스크롤되므로 옮긴 초점이 붙은 막대에 가리지 않게 */
-@media (max-height: 44rem) {
+@media (max-height: 44rem), (max-width: 1199px) and (max-height: 47.5rem) {
   body:has(> .workspace) > header { position: relative; }
   .workspace { height: 100vh; height: 100dvh; min-height: 36rem; }
   .sideBySide { scroll-margin-top: 0; }
 }
-@media (max-width: 1199px) and (max-height: 44rem) {
-  .workspace { min-height: 39rem; }
+@media (max-width: 1199px) and (max-height: 47.5rem) {
+  .workspace { min-height: 42rem; }
   html:has(.workspace) { scroll-padding-bottom: 76px; }
+  .narrowDock > button { scroll-margin-bottom: -76px; }   /* 막대 자신에 초점이 갈 때는 쪽을 밀지 않는다 */
 }
 /* 폰: 첫 줄에 돌아가기와 단추, 다음 줄에 제목. 파일의 조작도 한 줄로 두고 옆으로 민다 — 코드가 보일 높이를 남긴다 */
 @media (max-width: 719px) {
@@ -263,6 +265,7 @@
   .title { order: 1; flex: 0 0 100%; font-size: var(--text-md); line-height: 24px; }
   .headNote { order: 2; margin-left: 0; font-size: var(--text-xs); }
   .statement { font-size: var(--text-md); line-height: 28px; }
+  .workspace .openPath { flex: none; }
   .tools { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding: 0 var(--space-4); }
   .tests { padding: 0 var(--space-4); }
   .cells { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--space-1); }

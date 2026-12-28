@@ -92,6 +92,7 @@ describe("쓰던 코드가 남는다", () => {
     fireEvent.change(editor, { target: { value: "쓰던 글" } });
     const alert = await screen.findByText(/임시 저장에 실패했습니다/);
     expect(editor.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(alert.parentElement, "감추는 칸 안에 있으면 문제나 결과를 보는 동안 보이지 않는다").toBe(document.querySelector("[data-view]"));
   });
 });
 
@@ -168,6 +169,20 @@ describe("칸의 수와 좁은 화면에서 보는 것", () => {
     expect(dockTexts()).toHaveLength(2);
     expect(screen.queryByRole("button", { name: /\/$/ }), "방문자에게는 고를 폴더가 없다").toBeNull();
   });
+});
+
+describe("연 파일의 경로", () => {
+  const openPathOf = async (paths: string[]) => {
+    renderOwner({ problem: [ok(problemData({ starter: paths.map((path) => ({ path, content: "" })) }))] });
+    await submitReady();
+    return within(screen.getByRole("region", { name: "파일" })).queryByText("a/cache.py", { selector: "p" });
+  };
+  it("폴더가 둘 이상이면 편집하는 파일에도 적는다", async () => {
+    const path = await openPathOf(["a/cache.py", "b/list.py"]);
+    expect(path).toBeVisible();
+    expect(path).not.toHaveTextContent("읽기 전용");
+  });
+  it("폴더가 하나뿐이면 적지 않는다", async () => { expect(await openPathOf(["a/cache.py", "a/list.py"])).toBeNull(); });
 });
 
 describe("파일 탭", () => {
@@ -303,7 +318,7 @@ describe("작업 화면의 css", () => {
 
   it("머리띠 아래 남은 높이를 채우고, 낮은 창에서는 머리띠를 붙이지 않고 창을 다 쓴다", () => {
     expect(css).toMatch(/\.workspace \{[^}]*height: calc\(100dvh - var\(--header-h\)\);/);
-    const low = css.split("@media (max-height: 44rem) {")[1];
+    const low = css.split("@media (max-height: 44rem), (max-width: 1199px) and (max-height: 47.5rem) {")[1];
     expect(low).toMatch(/^\s*body:has\(> \.workspace\) > header \{ position: relative; \}\s*\.workspace \{[^}]*height: 100dvh; min-height: 36rem; \}/);
     expect(css).toMatch(/\.sideBySide \{[^}]*scroll-margin-top: var\(--header-h\);/);
   });

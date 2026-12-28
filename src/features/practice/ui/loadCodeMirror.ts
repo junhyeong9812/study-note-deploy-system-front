@@ -146,6 +146,12 @@ async function buildKit(): Promise<PracticeEditorKit> {
     return [];
   };
 
+  /** 쪽도 스크롤되는 낮은 창 — 화면 아래에 붙은 막대(css 의 `scroll-padding-bottom`)가 편집기를 덮고 있으면 커서를 그 위에 둔다 */
+  const cursorAboveDock = EditorView.scrollMargins.of((view) => {
+    const covered = Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) || 0;
+    return covered > 0 && view.scrollDOM.getBoundingClientRect().bottom > window.innerHeight - covered ? { bottom: covered } : null;
+  });
+
   return {
     createEditor(parent, options) {
       /** 이 위에서 넣은 글 — 사람이 고친 것으로 알리지 않는다 */
@@ -167,7 +173,7 @@ async function buildKit(): Promise<PracticeEditorKit> {
           lineNumbers(), highlightActiveLineGutter(), highlightActiveLine(), drawSelection(),
           historyCompartment.of(history()), indentOnInput(), bracketMatching(),
           keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
-          languageOf(language),
+          languageOf(language), cursorAboveDock,
           syntaxHighlighting(highlight), theme,
           readOnlyCompartment.of(readOnlyOf(readOnly)), EditorView.contentAttributes.of({ "aria-label": label }),
           EditorView.updateListener.of((update) => {

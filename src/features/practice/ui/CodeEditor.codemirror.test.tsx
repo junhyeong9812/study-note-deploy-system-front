@@ -64,6 +64,22 @@ function typeAtEnd(editorView: EditorView, text: string) {
   editorView.dispatch({ changes: { from: end, insert: text }, userEvent: "input.type" });
 }
 
+describe("편집기(실제 CodeMirror) — 아래에 붙은 막대에 커서가 가리지 않는다", () => {
+  it("막대의 높이(scroll-padding-bottom)가 편집기를 덮을 때만 그만큼 위에 둔다", async () => {
+    const { container } = renderEditor({ label: "solution.py", value: STARTER_TEXT, readOnly: false, onChange: () => {} });
+    const editorView = await editorViewOf(container);
+    const margins = () => editorView.state.facet(EditorView.scrollMargins).map((of) => of(editorView)?.bottom ?? 0);
+    const editorBottomAt = (bottom: number) => vi.spyOn(editorView.scrollDOM, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 300, bottom));
+    editorBottomAt(window.innerHeight);
+    expect(margins()).not.toContain(76);
+    const computed = vi.spyOn(window, "getComputedStyle").mockReturnValue({ scrollPaddingBottom: "76px" } as CSSStyleDeclaration);
+    expect(margins()).toContain(76);
+    editorBottomAt(window.innerHeight - 100);
+    expect(margins()).not.toContain(76);
+    computed.mockRestore();
+  });
+});
+
 describe("편집기(실제 CodeMirror) — 밖에서 준 값은 되돌리기 이력에 넣지 않는다", () => {
   it("시작 코드로 만든 뒤 임시 저장의 글로 바뀌면(주인 판정이 늦음), 첫 되돌리기는 글을 그대로 두고 onChange 를 부르지 않는다", async () => {
     const onChange = vi.fn();
