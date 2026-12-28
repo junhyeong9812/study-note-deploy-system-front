@@ -141,6 +141,8 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
   /** 결과 칸에서 맨 위에 보일 것 — 사람이 누른 때(제출 · 기록의 줄 · 모범 답안 보기)마다 새 값 */
   const [revealed, setRevealed] = useState<{ part: "result" | "past" | "solution" } | null>(null);
   const [files, setFiles] = useState<PracticeFile[]>([]);
+  /** 경로가 같은 파일이 앞의 그 파일이 아닐 수 있게 된 때(이름 바꾸기 · 지우기 · 묶음 바꾸기)마다 하나씩 — 편집기가 떠난 파일의 이력을 버린다 */
+  const [bundleVersion, setBundleVersion] = useState(0);
   const [openFile, setOpenFile] = useState<OpenFile>(null);
   const [selection, setSelection] = useState<Selection>(null);
   /** 어긴 조작의 까닭 — 같은 까닭이 또 나도 다시 그리게(편집기의 글을 앞의 것으로 되돌린다) 매번 새 값 */
@@ -327,8 +329,9 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
     return () => { window.removeEventListener("pagehide", flushSave); flushSave(); };
   }, [flushSave]);
 
-  /** 주인의 조작으로 묶음이 바뀐다 — 화면에 곧바로, 저장은 늦춰서 */
-  const changeFiles = (next: PracticeFile[]) => {
+  /** 주인의 조작으로 묶음이 바뀐다 — 화면에 곧바로, 저장은 늦춰서. `keepsFiles` = 있던 파일이 모두 그 경로 그대로다(글 고치기 · 새 파일) */
+  const changeFiles = (next: PracticeFile[], { keepsFiles }: { keepsFiles: boolean }) => {
+    if (!keepsFiles) setBundleVersion((version) => version + 1);
     setFiles(next);
     setRejection(null);
     if (pendingSave.current !== null) clearTimeout(pendingSave.current.timer);
@@ -336,9 +339,9 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
   };
 
   /** 조작의 결과를 묶음에 — 어기면 묶음은 그대로이고 까닭만 알린다 */
-  const applyChange = (change: BundleChange): change is { ok: true; files: PracticeFile[] } => {
+  const applyChange = (change: BundleChange, keeps: { keepsFiles: boolean }): change is { ok: true; files: PracticeFile[] } => {
     if (change.ok) {
-      changeFiles(change.files);
+      changeFiles(change.files, keeps);
       return true;
     }
     setRejection((previous) => ({ text: bundleRejectionText(change.reason), count: (previous?.count ?? 0) + 1 }));
@@ -354,14 +357,14 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
 
   const editContent = (value: string) => {
     if (!editable || openFile === null) return;
-    applyChange(writeFile(files, openFile.path, value, tests));
+    applyChange(writeFile(files, openFile.path, value, tests), { keepsFiles: true });
   };
 
   const createNewFile = () => {
     const answer = window.prompt(`새 파일의 경로(예: ${newFileExampleOf(readyProblem.language)})`, selection?.kind === "folder" ? `${selection.path}/` : "");
     if (answer === null) return;
     const path = answer.trim();
-    if (applyChange(createFile(files, path, tests))) {
+    if (applyChange(createFile(files, path, tests), { keepsFiles: true })) {
       setOpenFile({ kind: "file", path });
       setSelection({ kind: "file", path });
     }
@@ -372,7 +375,7 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
     const answer = window.prompt("새 경로", selection.path);
     if (answer === null) return;
     const to = answer.trim();
-    if (!applyChange(renamePath(files, selection.path, to, tests))) return;
+    if (!applyChange(renamePath(files, selection.path, to, tests), { keepsFiles: false })) return;
     const moved = (path: string) => (path === selection.path || path.startsWith(`${selection.path}/`) ? to + path.slice(selection.path.length) : path);
     setSelection({ kind: selection.kind, path: to });
     setOpenFile((previous) => (previous?.kind === "file" ? { kind: "file", path: moved(previous.path) } : previous));
@@ -383,7 +386,7 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
     const label = selection.kind === "folder" ? `폴더 ${selection.path}/ 와 그 아래 파일 전부` : selection.path;
     if (!window.confirm(`${label} 을(를) 지울까요?`)) return;
     const change = deletePath(files, selection.path);
-    if (!applyChange(change) || !change.ok) return;
+    if (!applyChange(change, { keepsFiles: false }) || !change.ok) return;
     const remaining = change.files;
     setOpenFile((previous) => {
       if (previous?.kind !== "file" || remaining.some((file) => file.path === previous.path)) return previous;
@@ -394,7 +397,7 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
 
   const revertToStarter = () => {
     if (!window.confirm("쓰던 것을 버리고 시작 코드로 되돌릴까요?")) return;
-    changeFiles(readyProblem.starter);
+    changeFiles(readyProblem.starter, { keepsFiles: false });
     setDraftNotice(null);
     const first = readyProblem.starter[0]?.path;
     setOpenFile(first === undefined ? null : { kind: "file", path: first });
@@ -434,7 +437,7 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
   /** 쓰던 묶음 전체를 그 제출의 파일로 — 확인 뒤에만(쓰던 것은 사라진다) */
   const pastToEditor = (detail: SubmissionDetailData) => {
     if (!window.confirm("쓰던 것을 버리고 이 제출의 파일로 바꿀까요?")) return;
-    changeFiles(detail.files);
+    changeFiles(detail.files, { keepsFiles: false });
     setDraftNotice(null);
     const keep = openFile?.kind === "file" && detail.files.some((file) => file.path === openFile.path);
     const first = detail.files[0]?.path;
@@ -551,7 +554,7 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
             ? (
               <div className={styles.editorBox}>
                 <CodeEditor label={openFile.path} value={openContent} onChange={editContent}
-                            readOnly={!editable} language={readyProblem.language} />
+                            readOnly={!editable} language={readyProblem.language} bundleVersion={bundleVersion} />
               </div>
             )
             : <p className={`${styles.quiet} ${styles.noFile}`}>열린 파일이 없습니다 — 파일 목록에서 고르거나 새 파일을 만드세요.</p>}

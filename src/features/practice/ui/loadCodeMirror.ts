@@ -11,13 +11,15 @@ export interface PracticeEditorOptions {
   label: string;
   /** 편집 가능할 때 편집 칸을 설명하는 글의 id(키보드로 나가는 법) — 읽기 전용이면 잇지 않는다 */
   describedBy: string;
+  /** 파일이 지워지거나 이름이 바뀌거나 묶음이 통째로 바뀔 때마다 다른 값 — 경로가 같아도 앞의 파일이 아닐 수 있어 떠난 파일의 것을 버린다 */
+  bundleVersion: number;
   /** 사람이 고친 글(이 위에서 `update` 로 바꾼 글은 알리지 않는다) */
   onChange: (value: string) => void;
 }
 
 export interface PracticeEditor {
   /** 받은 값에 맞춘다 — 같은 파일이면 글만 바꾸고, 이름(연 파일)이 바뀌면 그 파일을 떠날 때의 커서 · 선택 · 이력 · 스크롤로 연다.
-   *  처음 여는 파일이거나 떠난 사이 글이 밖에서 바뀌었으면 새로(이력 없이 맨 위부터) */
+   *  처음 여는 파일이거나 떠난 사이 글이나 묶음(`bundleVersion`)이 밖에서 바뀌었으면 새로(이력 없이 맨 위부터) */
   update(options: Omit<PracticeEditorOptions, "onChange" | "describedBy">): void;
   destroy(): void;
 }
@@ -156,6 +158,7 @@ async function buildKit(): Promise<PracticeEditorKit> {
         EditorState.readOnly.of(readOnly),
         readOnly ? [] : EditorView.contentAttributes.of({ "aria-describedby": options.describedBy }),
       ];
+      let bundleVersion = options.bundleVersion;
       let current = { label: options.label, language: options.language, readOnly: options.readOnly };
 
       const stateOf = (value: string, readOnly: boolean, label: string, language: string) => EditorState.create({
@@ -179,9 +182,13 @@ async function buildKit(): Promise<PracticeEditorKit> {
 
       const view = new EditorView({ parent, state: stateOf(options.value, options.readOnly, options.label, options.language) });
       return {
-        update({ value, readOnly, label, language }) {
+        update({ value, readOnly, label, language, bundleVersion: nextBundleVersion }) {
+          const sameBundle = nextBundleVersion === bundleVersion;
+          bundleVersion = nextBundleVersion;
+          if (!sameBundle) left.clear();
           if (label !== current.label || language !== current.language) {
-            left.set(current.label, { state: view.state, language: current.language, scroll: view.scrollSnapshot() });
+            // 묶음이 바뀌며 떠나는 파일은 지워졌거나 이름이 바뀌었거나 다른 묶음의 것이다 — 두고 가지 않는다
+            if (sameBundle) left.set(current.label, { state: view.state, language: current.language, scroll: view.scrollSnapshot() });
             const kept = left.get(label);
             current = { label, language, readOnly };
             if (kept !== undefined && kept.language === language && kept.state.doc.toString() === value) {
