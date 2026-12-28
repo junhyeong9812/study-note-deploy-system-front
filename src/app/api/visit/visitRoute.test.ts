@@ -40,6 +40,11 @@ vi.mock("@/shared/lib/logger", () => ({
   log: (...args: unknown[]) => { logCalls.push(args); return Promise.resolve(); },
   formatLine: (requestId: string, message: string) => `${requestId}:front:${message}`,
 }));
+// 요청 번호는 무작위 16진이라 찾는 글자("abc" 등)가 우연히 들 수 있다 — 고정해, 나간 글 전체에서 찾아도 우연이 결과를 바꾸지 않게 한다
+vi.mock("@/shared/api/backend", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/shared/api/backend")>();
+  return { ...actual, newRequestId: () => "req-visittest001" };
+});
 vi.mock("ioredis", async () => {
   const fake = await import("@/features/visit/lib/fakeVisitRedis.testing");
   return { default: fake.FakeRedis, Redis: fake.FakeRedis };

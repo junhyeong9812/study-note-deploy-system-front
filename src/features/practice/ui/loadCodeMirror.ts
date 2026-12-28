@@ -1,6 +1,7 @@
 /** CodeMirror 6 를 부르는 한 곳 — 모듈은 모두 여기서 동적 import 한다. 그래서 CodeMirror 는 작업 화면이 편집기를 그릴 때만
  *  받는 따로 된 덩이에 들고, 주제 화면 · 다른 화면의 묶음에는 들지 않는다. 돌려주는 꼴(`PracticeEditorKit`)은 `CodeEditor` 만 쓴다. */
 import type { StreamParser, StringStream } from "@codemirror/language";
+import type { EditorState as EditorStateValue, StateEffect } from "@codemirror/state";
 
 export interface PracticeEditorOptions {
   value: string;
@@ -10,12 +11,17 @@ export interface PracticeEditorOptions {
   label: string;
   /** 편집 가능할 때 편집 칸을 설명하는 글의 id(키보드로 나가는 법) — 읽기 전용이면 잇지 않는다 */
   describedBy: string;
+  /** 파일이 지워지거나 이름이 바뀌거나 묶음이 통째로 바뀔 때마다 다른 값 — 경로가 같아도 앞의 파일이 아닐 수 있어 떠난 파일의 것을 버린다 */
+  bundleVersion: number;
+  /** 묶음이 통째로 바뀔 때마다 다른 값 — 연 파일의 경로와 글이 그대로여도 이력을 새로 시작한다 */
+  wholeBundleVersion: number;
   /** 사람이 고친 글(이 위에서 `update` 로 바꾼 글은 알리지 않는다) */
   onChange: (value: string) => void;
 }
 
 export interface PracticeEditor {
-  /** 받은 값에 맞춘다 — 이름(연 파일)이 바뀌면 되돌리기 이력도 새로, 같은 파일이면 글만 바꾼다 */
+  /** 받은 값에 맞춘다 — 같은 파일이면 글만 바꾸고, 이름(연 파일)이 바뀌면 그 파일을 떠날 때의 커서 · 선택 · 이력 · 스크롤로 연다.
+   *  처음 여는 파일이거나 떠난 사이 글이나 묶음(`bundleVersion`)이 밖에서 바뀌었으면 새로(이력 없이 맨 위부터) */
   update(options: Omit<PracticeEditorOptions, "onChange" | "describedBy">): void;
   destroy(): void;
 }
@@ -95,12 +101,13 @@ async function buildKit(): Promise<PracticeEditorKit> {
   const theme = EditorView.theme({
     "&": { height: "100%", color: "var(--fg)", backgroundColor: "var(--bg)", fontSize: "var(--text-sm)" },
     "&.cm-focused": { outline: "3px solid var(--now-ring)", outlineOffset: "-3px" },
-    ".cm-scroller": { fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace", lineHeight: "1.55" },
+    ".cm-scroller": { fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace", lineHeight: "22px" },
     ".cm-content": { caretColor: "var(--fg)" },
     ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--fg)" },
     "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection":
       { backgroundColor: "color-mix(in srgb, var(--edge) 35%, transparent)" },
-    ".cm-gutters": { backgroundColor: "var(--code-bg)", color: "var(--muted)", borderRight: "1px solid var(--line)" },
+    ".cm-gutters": { backgroundColor: "var(--bg)", color: "var(--muted)", border: "none" },
+    ".cm-lineNumbers .cm-gutterElement": { minWidth: "40px", padding: "0 10px 0 0" },
     ".cm-activeLine": { backgroundColor: "color-mix(in srgb, var(--band) 70%, transparent)" },
     ".cm-activeLineGutter": { backgroundColor: "var(--band)", color: "var(--fg)" },
     ".cm-matchingBracket": { backgroundColor: "var(--band)", outline: "1px solid var(--fg)" },
@@ -108,7 +115,7 @@ async function buildKit(): Promise<PracticeEditorKit> {
   const highlight = HighlightStyle.define([
     { tag: [tags.keyword, tags.controlKeyword, tags.operatorKeyword, tags.definitionKeyword, tags.moduleKeyword], color: "var(--code-keyword)" },
     { tag: [tags.string, tags.special(tags.string)], color: "var(--code-string)" },
-    { tag: tags.comment, color: "var(--code-comment)", fontStyle: "italic" },
+    { tag: tags.comment, color: "var(--code-comment)" },
     { tag: [tags.number, tags.bool, tags.null, tags.atom], color: "var(--code-number)" },
     { tag: [tags.function(tags.definition(tags.variableName)), tags.function(tags.variableName)], color: "var(--code-function)" },
     { tag: [tags.className, tags.definition(tags.className), tags.typeName], color: "var(--code-type)" },
@@ -141,6 +148,14 @@ async function buildKit(): Promise<PracticeEditorKit> {
     return [];
   };
 
+  /** 쪽도 스크롤되는 낮은 창 — 화면 아래에 붙은 막대(css 의 `scroll-padding-bottom`)가 편집기를 덮고 있으면 커서를 그 위에 둔다 */
+  const cursorAboveDock = EditorView.scrollMargins.of((view) => {
+    const covered = Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) || 0;
+    const overlap = view.scrollDOM.getBoundingClientRect().bottom - (window.innerHeight - covered);
+    // 덮인 만큼만 — 더 비우면 코드 칸이 낮을 때 커서가 칸의 위로 밀려난다
+    return covered > 0 && overlap > 0 ? { bottom: Math.min(covered, overlap) } : null;
+  });
+
   return {
     createEditor(parent, options) {
       /** 이 위에서 넣은 글 — 사람이 고친 것으로 알리지 않는다 */
@@ -153,6 +168,8 @@ async function buildKit(): Promise<PracticeEditorKit> {
         EditorState.readOnly.of(readOnly),
         readOnly ? [] : EditorView.contentAttributes.of({ "aria-describedby": options.describedBy }),
       ];
+      let bundleVersion = options.bundleVersion;
+      let wholeBundleVersion = options.wholeBundleVersion;
       let current = { label: options.label, language: options.language, readOnly: options.readOnly };
 
       const stateOf = (value: string, readOnly: boolean, label: string, language: string) => EditorState.create({
@@ -161,7 +178,7 @@ async function buildKit(): Promise<PracticeEditorKit> {
           lineNumbers(), highlightActiveLineGutter(), highlightActiveLine(), drawSelection(),
           historyCompartment.of(history()), indentOnInput(), bracketMatching(),
           keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
-          languageOf(language),
+          languageOf(language), cursorAboveDock,
           syntaxHighlighting(highlight), theme,
           readOnlyCompartment.of(readOnlyOf(readOnly)), EditorView.contentAttributes.of({ "aria-label": label }),
           EditorView.updateListener.of((update) => {
@@ -171,13 +188,29 @@ async function buildKit(): Promise<PracticeEditorKit> {
         ],
       });
 
+      /** 떠난 파일마다 두고 온 것 — 이 편집기가 사는 동안만 */
+      const left = new Map<string, { state: EditorStateValue; language: string; scroll: StateEffect<unknown> }>();
+
       const view = new EditorView({ parent, state: stateOf(options.value, options.readOnly, options.label, options.language) });
       return {
-        update({ value, readOnly, label, language }) {
+        update({ value, readOnly, label, language, bundleVersion: nextBundleVersion, wholeBundleVersion: nextWholeBundleVersion }) {
+          const sameBundle = nextBundleVersion === bundleVersion;
+          bundleVersion = nextBundleVersion;
+          const sameWholeBundle = nextWholeBundleVersion === wholeBundleVersion;
+          wholeBundleVersion = nextWholeBundleVersion;
+          if (!sameBundle) left.clear();
           if (label !== current.label || language !== current.language) {
+            // 묶음이 바뀌며 떠나는 파일은 지워졌거나 이름이 바뀌었거나 다른 묶음의 것이다 — 두고 가지 않는다
+            if (sameBundle) left.set(current.label, { state: view.state, language: current.language, scroll: view.scrollSnapshot() });
+            const kept = left.get(label);
             current = { label, language, readOnly };
+            if (kept !== undefined && kept.language === language && kept.state.doc.toString() === value) {
+              view.setState(kept.state);
+              view.dispatch({ effects: [readOnlyCompartment.reconfigure(readOnlyOf(readOnly)), kept.scroll] });
+              return;
+            }
             view.setState(stateOf(value, readOnly, label, language));
-            // 다른 파일은 맨 위 · 맨 왼쪽부터 — setState 는 앞 파일의 스크롤 자리를 그대로 둔다
+            // 처음 여는 파일은 맨 위 · 맨 왼쪽부터 — setState 는 앞 파일의 스크롤 자리를 그대로 둔다
             view.scrollDOM.scrollTo({ top: 0, left: 0 });
             return;
           }
@@ -191,7 +224,8 @@ async function buildKit(): Promise<PracticeEditorKit> {
           // 같은 값이면 아무것도 하지 않는다 — 사람이 칠 때마다 위가 같은 값을 다시 내려 준다.
           // 같은 앞뒤는 두고 다른 가운데만 간다 — 커서 · 선택이 그 앞뒤를 따라 새 글 안의 제자리에 남는다
           const text = view.state.doc.toString();
-          if (text !== value) {
+          // 묶음이 통째로 바뀌었으면 글이 같아도 끊는다 — 앞 묶음에서 친 글이 되돌리기로 나오지 않게
+          if (text !== value || !sameWholeBundle) {
             const shorterLength = Math.min(text.length, value.length);
             let sameStart = 0;
             while (sameStart < shorterLength && text[sameStart] === value[sameStart]) sameStart++;
