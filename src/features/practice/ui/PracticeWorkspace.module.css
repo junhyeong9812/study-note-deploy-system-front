@@ -63,6 +63,7 @@
 .tabs button[aria-current] { border-top-color: var(--fg); background: var(--bg); color: var(--fg); font-weight: 700; }
 /* 폴더가 많으면 세 줄 남짓에서 안으로 스크롤한다 — 편집기의 높이를 누르지 않게 */
 .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-4); min-height: 36px; max-height: 104px; overflow-y: auto; scrollbar-width: thin; padding: var(--space-1) var(--space-4); border-bottom: 1px solid var(--line); }
+.tools[data-many] { max-height: 76px; }   /* 아래의 경로 줄까지 더해 같은 높이 */
 .tools > * { flex: none; }
 .tool {
   min-height: 28px; border: 0; background: none; color: var(--fg); cursor: pointer; font-size: var(--text-xs); font-weight: 700; white-space: nowrap;
@@ -79,6 +80,7 @@
 .testFile[aria-current] { font-weight: 700; }
 .openPath { max-width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--text-xs); line-height: 20px; overflow-wrap: anywhere; }
 .workspace .openPath { flex: 0 0 100%; }   /* 제 줄 — 파일을 바꿔도 뒤의 단추가 움직이지 않게 */
+.files > .openPath { padding: var(--space-1) var(--space-4); border-bottom: 1px solid var(--line); }
 .openPath .quiet { margin-left: var(--space-1); font-family: var(--font-ui); }
 .tests { display: flex; align-items: center; gap: var(--space-2); padding: 2px var(--space-4); overflow-x: auto; scrollbar-width: thin; border-bottom: 1px solid var(--line); }
 .testsTitle { flex: none; font-size: var(--text-xs); line-height: 20px; }
@@ -252,11 +254,15 @@
   body:has(> .workspace) > header { position: relative; }
   .workspace { height: 100vh; height: 100dvh; min-height: 36rem; }
   .sideBySide { scroll-margin-top: 0; }
+  html:has(.saveFailed) { scroll-padding-bottom: 54px; }   /* 아래에 붙은 저장 실패 알림 한 줄 */
 }
 @media (max-width: 1199px) and (max-height: 47.5rem) {
   .workspace { min-height: 42rem; }
-  html:has(.workspace) { scroll-padding-bottom: 76px; }
-  .narrowDock > button { scroll-margin-bottom: -76px; }   /* 막대 자신에 초점이 갈 때는 쪽을 밀지 않는다 */
+  .workspace:has(.files > .openPath) { min-height: 43.75rem; }
+  /* 막대, 그리고 저장 실패 알림이 붙어 있으면 그 높이(38px — 폰은 두 줄이라 60px)까지 */
+  html:has(.workspace) { --covered: 76px; scroll-padding-bottom: var(--covered); }
+  html:has(.saveFailed) { --covered: 114px; }
+  .narrowDock > button { scroll-margin-bottom: calc(var(--covered) * -1); }   /* 막대 자신에 초점이 갈 때는 쪽을 밀지 않는다 */
 }
 /* 폰: 첫 줄에 돌아가기와 단추, 다음 줄에 제목. 파일의 조작도 한 줄로 두고 옆으로 민다 — 코드가 보일 높이를 남긴다 */
 @media (max-width: 719px) {
@@ -271,6 +277,9 @@
   .cells { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--space-1); }
   .cells > [data-state] { height: 32px; }
   .sideBySide { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 719px) and (max-height: 47.5rem) {
+  html:has(.saveFailed) { --covered: 136px; }
 }
 @media (max-width: 359px) {
   .headActions > button { min-width: 0; padding: 0 10px; }

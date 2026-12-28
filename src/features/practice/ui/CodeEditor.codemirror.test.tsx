@@ -74,6 +74,8 @@ describe("편집기(실제 CodeMirror) — 아래에 붙은 막대에 커서가 
     expect(margins()).not.toContain(76);
     const computed = vi.spyOn(window, "getComputedStyle").mockReturnValue({ scrollPaddingBottom: "76px" } as CSSStyleDeclaration);
     expect(margins()).toContain(76);
+    editorBottomAt(window.innerHeight - 60);
+    expect(margins(), "덮인 만큼만").toContain(16);
     editorBottomAt(window.innerHeight - 100);
     expect(margins()).not.toContain(76);
     computed.mockRestore();

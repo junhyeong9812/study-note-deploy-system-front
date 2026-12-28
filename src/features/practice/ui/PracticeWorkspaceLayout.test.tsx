@@ -182,6 +182,19 @@ describe("연 파일의 경로", () => {
     expect(path).toBeVisible();
     expect(path).not.toHaveTextContent("읽기 전용");
   });
+  it("폴더가 둘 이상이면 조작 단추가 폴더 단추보다 앞이고 경로는 스크롤하는 줄 밖에 있다 — 하나면 폴더가 앞이다", async () => {
+    const namesIn = () => within(screen.getByRole("button", { name: "새 파일" }).parentElement!).getAllByRole("button").map((button) => button.textContent);
+    const path = await openPathOf(["a/cache.py", "b/list.py"]);
+    expect(namesIn()).toEqual(["새 파일", "이름 바꾸기", "지우기", "시작 코드로 되돌리기", "a/", "b/"]);
+    expect(screen.getByRole("button", { name: "새 파일" }).parentElement).not.toContainElement(path);
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "b/" }));
+    const remove = screen.getByRole("button", { name: "지우기" });
+    remove.focus();
+    fireEvent.click(remove);
+    expect(namesIn()).toEqual(["a/", "새 파일", "이름 바꾸기", "지우기", "시작 코드로 되돌리기"]);
+    expect(screen.getByRole("button", { name: "지우기" }), "자리가 바뀌어도 같은 단추다").toBe(remove);
+  });
   it("폴더가 하나뿐이면 적지 않는다", async () => { expect(await openPathOf(["a/cache.py", "a/list.py"])).toBeNull(); });
 });
 
@@ -303,8 +316,15 @@ describe("작업 화면의 css", () => {
     expect(minHeightOf(rule)).toBeGreaterThanOrEqual(24);
   });
 
+  it("저장 실패 알림이 붙은 낮은 창은 그 높이까지 커서 아래를 비운다", () => {
+    expect(css).toMatch(/html:has\(\.saveFailed\) \{ scroll-padding-bottom: 54px; \}/);
+    expect(css).toMatch(/html:has\(\.workspace\) \{ --covered: 76px; scroll-padding-bottom: var\(--covered\); \}\s*html:has\(\.saveFailed\) \{ --covered: 114px; \}/);
+    expect(css).toMatch(/\(max-width: 719px\) and \(max-height: 47\.5rem\) \{\s*html:has\(\.saveFailed\) \{ --covered: 136px; \}/);
+  });
+
   it("폴더 · 탭 · 테스트 파일이 많아도 편집기의 높이를 누르지 않는다 — 폴더 줄은 높이에 한계가 있고 나머지 둘은 옆으로 민다", () => {
     expect(css).toMatch(/\.tools \{[^}]*max-height: 104px; overflow-y: auto;/);
+    expect(css).toMatch(/\.tools\[data-many\] \{ max-height: 76px; \}/);
     expect(css).toMatch(/\.tabs \{[^}]*overflow-x: auto;/);
     expect(css).toMatch(/\.tests \{[^}]*overflow-x: auto;/);
   });

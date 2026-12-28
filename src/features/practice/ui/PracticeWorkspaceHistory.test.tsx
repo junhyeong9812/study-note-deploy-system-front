@@ -124,4 +124,28 @@ describe("떠난 파일의 되돌리기 이력", () => {
     undoOnce();
     expect(text()).toBe("같은 글\n");
   });
+
+  it.each(["시작 코드로 되돌리기", "이 제출을 편집기로"])("묶음이 통째로 바뀌면(%s) 열린 파일의 글이 같아도 이력을 새로 시작한다", async (replace) => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const { press, text, typeAndErase, undoOnce } = await openWorkspace({ submission: [ok(submissionDetail("past-0", "failed", FILES))] });
+    typeAndErase();
+    if (replace === "이 제출을 편집기로") {
+      await userEvent.click((await within(await screen.findByRole("region", { name: "제출 기록" })).findAllByRole("button"))[0]);
+      await screen.findByRole("button", { name: replace });
+    }
+    await press(replace);
+    undoOnce();
+    expect(text()).toBe("같은 글\n");
+  });
+
+  it("다른 폴더를 지워도 열린 파일의 이력은 남는다", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const { press, text, typeAndErase, undoOnce } = await openWorkspace({ problem: [ok(problemData({ starter: [...FILES, { path: "pkg/d.py", content: "" }] }))] });
+    typeAndErase();
+    await press("pkg/");
+    await press("지우기");
+    expect(screen.queryByRole("button", { name: "pkg/" })).toBeNull();
+    undoOnce();
+    expect(text()).toBe("지운 글같은 글\n");
+  });
 });

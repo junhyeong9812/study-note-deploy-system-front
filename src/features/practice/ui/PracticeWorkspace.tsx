@@ -129,6 +129,9 @@ function fileTabsOf(files: readonly PracticeFile[]): { path: string; name: strin
   });
 }
 
+/** 묶음이 바뀐 뒤에도 앞의 그 파일인 것 — `all` 글 고치기 · 새 파일, `others` 하나를 지우거나 이름을 바꿈(연 파일은 남는다), `none` 통째로 바꿈 */
+type KeptFiles = "all" | "others" | "none";
+
 export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProps) {
   const [load, setLoad] = useState<ProblemLoad>({ kind: "loading" });
   // 묻기 전 · 묻지 못함 = 방문자(닫힌 쪽)
@@ -143,6 +146,8 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
   const [files, setFiles] = useState<PracticeFile[]>([]);
   /** 경로가 같은 파일이 앞의 그 파일이 아닐 수 있게 된 때(이름 바꾸기 · 지우기 · 묶음 바꾸기)마다 하나씩 — 편집기가 떠난 파일의 이력을 버린다 */
   const [bundleVersion, setBundleVersion] = useState(0);
+  /** 묶음이 통째로 바뀔 때마다 하나씩 — 연 파일의 경로와 글이 그대로여도 이력을 새로 시작한다 */
+  const [wholeBundleVersion, setWholeBundleVersion] = useState(0);
   const [openFile, setOpenFile] = useState<OpenFile>(null);
   const [selection, setSelection] = useState<Selection>(null);
   /** 어긴 조작의 까닭 — 같은 까닭이 또 나도 다시 그리게(편집기의 글을 앞의 것으로 되돌린다) 매번 새 값 */
@@ -329,9 +334,10 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
     return () => { window.removeEventListener("pagehide", flushSave); flushSave(); };
   }, [flushSave]);
 
-  /** 주인의 조작으로 묶음이 바뀐다 — 화면에 곧바로, 저장은 늦춰서. `keepsFiles` = 있던 파일이 모두 그 경로 그대로다(글 고치기 · 새 파일) */
-  const changeFiles = (next: PracticeFile[], { keepsFiles }: { keepsFiles: boolean }) => {
-    if (!keepsFiles) setBundleVersion((version) => version + 1);
+  /** 주인의 조작으로 묶음이 바뀐다 — 화면에 곧바로, 저장은 늦춰서. `kept` 는 이력을 남길 파일 */
+  const changeFiles = (next: PracticeFile[], { kept }: { kept: KeptFiles }) => {
+    if (kept !== "all") setBundleVersion((version) => version + 1);
+    if (kept === "none") setWholeBundleVersion((version) => version + 1);
     setFiles(next);
     setRejection(null);
     if (pendingSave.current !== null) clearTimeout(pendingSave.current.timer);
@@ -339,7 +345,7 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
   };
 
   /** 조작의 결과를 묶음에 — 어기면 묶음은 그대로이고 까닭만 알린다 */
-  const applyChange = (change: BundleChange, keeps: { keepsFiles: boolean }): change is { ok: true; files: PracticeFile[] } => {
+  const applyChange = (change: BundleChange, keeps: { kept: KeptFiles }): change is { ok: true; files: PracticeFile[] } => {
     if (change.ok) {
       changeFiles(change.files, keeps);
       return true;
@@ -357,14 +363,14 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
 
   const editContent = (value: string) => {
     if (!editable || openFile === null) return;
-    applyChange(writeFile(files, openFile.path, value, tests), { keepsFiles: true });
+    applyChange(writeFile(files, openFile.path, value, tests), { kept: "all" });
   };
 
   const createNewFile = () => {
     const answer = window.prompt(`새 파일의 경로(예: ${newFileExampleOf(readyProblem.language)})`, selection?.kind === "folder" ? `${selection.path}/` : "");
     if (answer === null) return;
     const path = answer.trim();
-    if (applyChange(createFile(files, path, tests), { keepsFiles: true })) {
+    if (applyChange(createFile(files, path, tests), { kept: "all" })) {
       setOpenFile({ kind: "file", path });
       setSelection({ kind: "file", path });
     }
@@ -375,7 +381,7 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
     const answer = window.prompt("새 경로", selection.path);
     if (answer === null) return;
     const to = answer.trim();
-    if (!applyChange(renamePath(files, selection.path, to, tests), { keepsFiles: false })) return;
+    if (!applyChange(renamePath(files, selection.path, to, tests), { kept: "others" })) return;
     const moved = (path: string) => (path === selection.path || path.startsWith(`${selection.path}/`) ? to + path.slice(selection.path.length) : path);
     setSelection({ kind: selection.kind, path: to });
     setOpenFile((previous) => (previous?.kind === "file" ? { kind: "file", path: moved(previous.path) } : previous));
@@ -386,7 +392,7 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
     const label = selection.kind === "folder" ? `폴더 ${selection.path}/ 와 그 아래 파일 전부` : selection.path;
     if (!window.confirm(`${label} 을(를) 지울까요?`)) return;
     const change = deletePath(files, selection.path);
-    if (!applyChange(change, { keepsFiles: false }) || !change.ok) return;
+    if (!applyChange(change, { kept: "others" }) || !change.ok) return;
     const remaining = change.files;
     setOpenFile((previous) => {
       if (previous?.kind !== "file" || remaining.some((file) => file.path === previous.path)) return previous;
@@ -397,7 +403,7 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
 
   const revertToStarter = () => {
     if (!window.confirm("쓰던 것을 버리고 시작 코드로 되돌릴까요?")) return;
-    changeFiles(readyProblem.starter, { keepsFiles: false });
+    changeFiles(readyProblem.starter, { kept: "none" });
     setDraftNotice(null);
     const first = readyProblem.starter[0]?.path;
     setOpenFile(first === undefined ? null : { kind: "file", path: first });
@@ -437,7 +443,7 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
   /** 쓰던 묶음 전체를 그 제출의 파일로 — 확인 뒤에만(쓰던 것은 사라진다) */
   const pastToEditor = (detail: SubmissionDetailData) => {
     if (!window.confirm("쓰던 것을 버리고 이 제출의 파일로 바꿀까요?")) return;
-    changeFiles(detail.files, { keepsFiles: false });
+    changeFiles(detail.files, { kept: "none" });
     setDraftNotice(null);
     const keep = openFile?.kind === "file" && detail.files.some((file) => file.path === openFile.path);
     const first = detail.files[0]?.path;
@@ -482,6 +488,17 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
   const watch = (target: PracticeView) => ({ onFocusCapture: () => setView(target), onPointerDownCapture: () => setView(target) });
   const openTab = (kind: "file" | "test", path: string) => { setOpenFile({ kind, path }); setSelection({ kind, path }); };
   const folders = foldersOf(files);
+  const manyFolders = isOwner && folders.length > 1;
+  // 폴더는 이름 바꾸기 · 지우기의 대상으로 고른다 — 방문자에게는 고를 까닭이 없다
+  const folderButtons = isOwner && folders.map((path) => (
+    <button key={path} type="button" className={styles.folder} aria-pressed={isSelected("folder", path)}
+            onClick={() => setSelection({ kind: "folder", path })}>
+      {path}/
+    </button>
+  ));
+  const openPath = openFile !== null && (
+    <p className={styles.openPath}>{openFile.path}{!editable && <>{" "}<span className={styles.quiet}>읽기 전용</span></>}</p>
+  );
   const cannotChange = selection === null || selection.kind === "test";
 
   return (
@@ -513,18 +530,10 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
               </li>
             ))}
           </ul>
-          <div className={styles.tools}>
-            {/* 탭에는 파일 이름뿐이라, 폴더가 둘 이상이면 어느 폴더의 것인지 적는다 */}
-            {openFile !== null && (!editable || folders.length > 1) && (
-              <p className={styles.openPath}>{openFile.path}{!editable && <>{" "}<span className={styles.quiet}>읽기 전용</span></>}</p>
-            )}
-            {/* 폴더는 이름 바꾸기 · 지우기의 대상으로 고른다 — 방문자에게는 고를 까닭이 없다 */}
-            {isOwner && folders.map((path) => (
-              <button key={path} type="button" className={styles.folder} aria-pressed={isSelected("folder", path)}
-                      onClick={() => setSelection({ kind: "folder", path })}>
-                {path}/
-              </button>
-            ))}
+          {/* 폴더가 많아도 조작 단추는 스크롤 없이 보이게 앞에 둔다. 단추의 자리(DOM)는 그대로라 초점을 잃지 않는다 */}
+          <div className={styles.tools} data-many={manyFolders ? "" : undefined}>
+            {!editable && !manyFolders && openPath}
+            {!manyFolders && folderButtons}
             {isOwner && (
               <>
                 <button type="button" className={styles.tool} onClick={createNewFile}>새 파일</button>
@@ -533,7 +542,10 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
                 <button type="button" className={styles.tool} onClick={revertToStarter}>시작 코드로 되돌리기</button>
               </>
             )}
+            {manyFolders && folderButtons}
           </div>
+          {/* 탭에는 파일 이름뿐이라, 폴더가 둘 이상이면 어느 폴더의 것인지 제 줄에 적는다 */}
+          {manyFolders && openPath}
         </section>
 
         {tests.length > 0 && (
@@ -558,7 +570,7 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
             ? (
               <div className={styles.editorBox}>
                 <CodeEditor label={openFile.path} value={openContent} onChange={editContent}
-                            readOnly={!editable} language={readyProblem.language} bundleVersion={bundleVersion} />
+                            readOnly={!editable} language={readyProblem.language} bundleVersion={bundleVersion} wholeBundleVersion={wholeBundleVersion} />
               </div>
             )
             : <p className={`${styles.quiet} ${styles.noFile}`}>열린 파일이 없습니다 — 파일 목록에서 고르거나 새 파일을 만드세요.</p>}
