@@ -2,7 +2,7 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AnchorHTMLAttributes } from "react";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import type { BackendCall } from "@/shared/api/fakeBackend.testing";
 import {
   PROBLEM_PATH, SECOND_PROBLEM_PATH, TOPIC, fail, ok, ownerNo, ownerYes, practiceRoutes, problemSummary, submissionSummary,
@@ -167,6 +167,7 @@ describe("PracticeList — 언어만 다른 같은 문제", () => {
     const report = vi.fn();
     render(<PracticeCountContext.Provider value={report}><PracticeList topic={TOPIC} /></PracticeCountContext.Provider>);
     await practiceRegion();
-    expect(report).toHaveBeenLastCalledWith(2);
+    // 영역이 선 뒤에 도는 effect 가 알린다
+    await waitFor(() => expect(report).toHaveBeenLastCalledWith(2));
   });
 });
