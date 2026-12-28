@@ -10,6 +10,7 @@ import {
 } from "@/features/learning/lib/learningHistory";
 import HistoryBarChart from "./HistoryBarChart";
 import LearningRecordDialog, { LoginLink, type LearningRecordTab } from "./LearningRecordDialog";
+import PathMeter from "./PathMeter";
 import styles from "./LearningRecord.module.css";
 
 /** 머리띠가 받은 공부 기록 — 응답 전은 null · 기록 있음(`loaded`) · 기록 없음 · 실패. 로그인 상태(`account`)는 응답 전이면 undefined · 확인하지 못했으면 null */
@@ -97,28 +98,6 @@ export function HeaderLearningRecord({ children }: { children: ReactNode }) {
                               onWithdrawalStart={() => { withdrawingAccountRef.current = dialogAccount ?? null; }} />
       )}
     </HeaderLearningRecordContext.Provider>
-  );
-}
-
-/** 칸을 하나씩 그리는 경로의 주제 수 — 더 많으면 줄이 넘쳐 채운 비율의 막대 하나로 */
-const MAX_METER_CELLS = 60;
-
-/** 지금 경로의 칸 막대 — 주제마다 작은 칸 하나, 끝낸 수만큼 왼쪽부터 채운다. 수의 막대다: 건너뛰어 끝낸 주제가 있을 수 있어 "지금"의 자리는 이 답으로 알 수 없다(그리지 않는다).
- *  곁의 "9/38"과 같은 말이라 읽지 않는다(넓은 화면에서만 — css) */
-function PathMeter({ completed, total }: { completed: number; total: number }) {
-  if (total > MAX_METER_CELLS) {
-    return (
-      <span className={styles.meterBar} aria-hidden="true">
-        <span style={{ width: `${Math.min(100, (completed / total) * 100)}%` }} />
-      </span>
-    );
-  }
-  return (
-    <span className={styles.meter} aria-hidden="true">
-      {Array.from({ length: total }, (_unused, index) => (
-        <span key={index} data-state={index < completed ? "done" : "left"} />
-      ))}
-    </span>
   );
 }
 

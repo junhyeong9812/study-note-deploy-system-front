@@ -287,7 +287,7 @@ describe("조용한 404 — 옛 컬렉션의 주제", () => {
 });
 
 describe("진행 막대", () => {
-  it("(e) 전체가 0 인 경로의 막대는 aria-valuenow 0 · 폭 0% · (f) aria-valuemin 0", async () => {
+  it("(e) 전체가 0 인 경로의 막대는 aria-valuenow 0 · 찬 칸 없음 · (f) aria-valuemin 0", async () => {
     const data = learningPathsData();
     data.groups[1].paths[0] = { id: "cs/empty", name: "empty", topics_total: 0, topics_completed: 0, topics_started: 0, next_topic: null };
     pathsReply = () => envelope(data);
@@ -295,6 +295,6 @@ describe("진행 막대", () => {
     const progressbar = screen.getByRole("progressbar", { name: "empty 진행" });
     expect(progressbar).toHaveAttribute("aria-valuenow", "0");
     expect(progressbar).toHaveAttribute("aria-valuemin", "0");
-    expect((progressbar.firstElementChild as HTMLElement).style.width).toBe("0%");
+    expect(progressbar.querySelector('[data-state="done"]')).toBeNull();
   });
 });

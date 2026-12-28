@@ -88,10 +88,14 @@ describe("맞음 · 틀림의 색은 결과를 아는 자리에만", () => {
     expect(places.filter(({ text }) => GRADE_COLOR.test(text)).map(({ path }) => path)).toEqual([]);
   });
 
-  it("번호 칸의 맞음 · 부분 · 틀림은 채점의 표(questionCells 의 GRADE_CELLS)에만 있다 — 표의 줄마다 채점이 있다", () => {
+  // 결과를 받는 다른 두 자리 — 아는 값일 때만 그리는지는 그 파일 곁의 시험이 본다(복습 = 응답의 grade · 단계 학습 = 네 단계를 거친 절)
+  const KNOW_RESULT = ["features/review/lib/reviewCells.ts", "features/study/lib/sectionCells.ts"];
+
+  it("번호 칸의 맞음 · 부분 · 틀림은 채점의 표(questionCells 의 GRADE_CELLS)와 결과를 받는 두 자리에만 있다 — 표의 줄마다 채점이 있다", () => {
     const places = styleSources.filter(({ path, text }) => /^features\/(quiz|review|study|chat)\//.test(path) && text.includes("NumberCell"));
     const GRADED_STATE = /["'](done|part|bad)["']/g;
-    expect(places.filter(({ text }) => text.match(GRADED_STATE)).map(({ path }) => path)).toEqual(["features/quiz/lib/questionCells.ts"]);
+    expect(places.filter(({ text }) => text.match(GRADED_STATE)).map(({ path }) => path))
+      .toEqual(["features/quiz/lib/questionCells.ts", ...KNOW_RESULT]);
     const { text } = places.find(({ path }) => path === "features/quiz/lib/questionCells.ts")!;
     expect(text.match(GRADED_STATE)).toHaveLength(3);
     expect(text.match(/\{ grade: "[A-Z]+", state: "(done|part|bad)", word: "[^"]+" \}/g)).toHaveLength(3);

@@ -51,6 +51,14 @@ describe("번호 칸 — 색을 못 보아도 번호와 상태가 읽힌다", ()
     expect(readFileSync("src/shared/ui/NumberCell.module.css", "utf8")).toMatch(/\[data-state="bad"\]::after \{[^}]*top: 0; right: 0;[^}]*clip-path: polygon/);
   });
 
+  it("곁의 글이 상태를 말하는 목록의 칸은 읽지 않는다 — 번호는 스타일이 그려 글에 섞이지 않는다", () => {
+    const { container } = render(<p><NumberCell state="done" number={7} silent />끝냄</p>);
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(container.querySelector("[aria-hidden=true]")).toHaveAttribute("data-number", "7");
+    expect(container.textContent).toBe("끝냄");
+    expect(readFileSync("src/shared/ui/NumberCell.module.css", "utf8")).toMatch(/\.cell\[data-number\]::before \{ content: attr\(data-number\); \}/);
+  });
+
   it("번호가 없으면 곁의 낱말을 되풀이하지 않게 읽지 않는다", () => {
     const { container } = render(<p><NumberCell state="done" />끝냄</p>);
     expect(screen.queryByRole("img")).toBeNull();

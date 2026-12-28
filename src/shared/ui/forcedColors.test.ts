@@ -26,6 +26,10 @@ describe("강제 색 모드", () => {
     expect(rules).toMatch(/\.tab\[aria-selected="false"\] \{ border-bottom-color: Canvas; \}/);
   });
 
+  it("단계 학습 — 굵은 줄은 지금 단계에만 있다", () => {
+    expect(forcedRules("src/features/study/ui/StudyTopicView.module.css")).toMatch(/li:not\(\[aria-current\]\) \{ border-bottom-color: Canvas; \}/);
+  });
+
   it("주제 화면 — 목차의 지금 절은 차고, 아래 막대의 굵은 줄은 지금 것에만 있다", () => {
     expect(forcedRules("src/features/quiz/ui/TopicContents.module.css")).toMatch(/\[data-current\] > a::before \{ forced-color-adjust: none;[^}]*background: CanvasText;/);
     expect(forcedRules("src/features/quiz/ui/TopicDock.module.css")).toMatch(/button:not\(\[aria-current\]\) \{ border-top-color: Canvas; \}/);

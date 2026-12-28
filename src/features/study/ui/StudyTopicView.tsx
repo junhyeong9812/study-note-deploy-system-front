@@ -1,6 +1,6 @@
 "use client";
 import { forgetAbsentLearningHistory } from "@/features/learning/lib/learningHistoryCache";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type RefObject } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import ChatPanel from "@/features/chat/ui/ChatPanel";
@@ -14,7 +14,16 @@ import {
 import {
   CONNECT_STEP, GRADE_WORDS, IntegrationPanel, QuestionText, QuizList, StageProgress, questionStep, type QuizActions, type SubmitOutcome,
 } from "./StudyRetrieval";
+import { sectionCell, workingSection } from "@/features/study/lib/sectionCells";
+import { nameWithoutNumber } from "@/features/learning/lib/topicCell";
+import NumberCell, { type NumberCellState } from "@/shared/ui/NumberCell";
+import { isFocusLost, mayTakeFocus } from "@/shared/ui/mayTakeFocus";
+import { useRecordDeletions } from "@/shared/ui/useRecordDeletions";
+import { useCompact } from "@/shared/ui/useCompact";
+import { useSheet } from "@/shared/ui/useSheet";
+import StudyDock, { type StudySheet } from "./StudyDock";
 import styles from "./StudyTopicView.module.css";
+import layout from "./StudyTopicLayout.module.css";
 
 /** 단계 학습 화면(`/study/<주제>`) — 절마다 예측 → 대조 → 인출(3b) · 모든 절 뒤 통합. 화면은 `initialData` 로 서고, 낸 뒤에는 응답의 주제 상태로 다시 그린다
  *  (스스로 다음 상태를 짐작하지 않는다). 받은 상태는 쪽과 같은 규칙(`studyTopicOf`)으로 닫힌 절을 거른다.
@@ -42,6 +51,7 @@ const NOTICE = {
   predictionSaved: "예측을 저장했습니다 — 절의 글이 열렸습니다. 읽고 내 예측과 견주어 보세요.",
   contrastSaved: "대조를 저장했습니다.",
   already: "이미 낸 기록이 있어 처음 낸 것을 보입니다.",
+  deleted: "기록을 지워 지금 상태를 다시 불러왔습니다.",
   reloaded: "다른 곳에서 진행이 바뀌어 지금 상태를 다시 불러왔습니다.",
   dailyLimit: "오늘 낼 수 있는 수를 다 썼습니다 — 내일 이어 가세요.",
   invalid: "이 글은 받을 수 없습니다 — 길이와 줄바꿈을 확인해 주세요.",
@@ -114,11 +124,38 @@ function withSuggestion(data: StudyTopicData, name: string, attemptId: string, s
   return changed ? { ...data, sections, ...(integration ? { integration } : {}) } : data;
 }
 
-/** 받지 못함 · 학습 콘텐츠 없음의 안내 — 원래 주제 화면으로 가는 링크 */
-function StudyUnavailable({ topic, message }: { topic: string; message: string }) {
+/** 목차 — 열린 절은 제목의 링크, 제목을 받지 못한 절은 "절 N". 넓은 화면은 왼쪽 열에 늘 펴 있고(css), 좁은 화면은 아래 막대가 여는 시트다.
+ *  처음은 접힘 — 서버의 HTML 부터 같다. 머리말은 넣지 않는다 */
+function StudyContents({ topicName, data, open, onToggle }: { topicName: string; data: StudyTopicData; open: boolean; onToggle: () => void }) {
+  const listId = useId();
+  const rows = data.sections.filter((section) => section.id !== INTRO_SECTION_ID).map((section) => ({ section, ...sectionCell(section, data) }));
+  const legend = new Map<string, NumberCellState>(rows.map(({ word, state }) => [word, state]));
   return (
-    <main className={styles.page}>
-      <p className={styles.notice}>{message}</p>
+    <nav aria-label="목차" className={layout.contents}>
+      <p className={layout.contentsTitle}>{nameWithoutNumber(topicName)}</p>
+      <button type="button" className={layout.contentsToggle} aria-expanded={open} aria-controls={listId} onClick={onToggle}>
+        목차{open && <span aria-hidden="true">닫기</span>}
+      </button>
+      <ul id={listId} hidden={!open}>
+        {rows.map(({ section, state, word }) => (
+          <li key={section.order} aria-current={state === "now" ? "step" : undefined}>
+            <NumberCell state={state} number={section.order} silent />
+            {isClosedSection(section) ? `절 ${section.order}`
+              : <a href={`#s-${section.id}`} aria-label={`${section.title} (${word})`}>{section.title}</a>}
+          </li>
+        ))}
+      </ul>
+      <p className={layout.legend}>{[...legend].map(([word, state]) => <span key={word}><NumberCell state={state} />{word}</span>)}</p>
+    </nav>
+  );
+}
+
+/** 받지 못함 · 학습 콘텐츠 없음의 안내 — 원래 주제 화면으로 가는 링크 */
+/** `messageRef` — 보이던 화면이 이것으로 바뀌어 초점이 떨어지면 줄 곳 */
+function StudyUnavailable({ topic, message, messageRef }: { topic: string; message: string; messageRef: RefObject<HTMLParagraphElement | null> }) {
+  return (
+    <main className={`${styles.page} ${layout.unavailable}`}>
+      <p ref={messageRef} tabIndex={-1} className={styles.notice}>{message}</p>
       <p><Link href={`/wiki/${topic}`}>주제 화면으로 가기</Link></p>
     </main>
   );
@@ -240,15 +277,28 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
   const savingRef = useRef(false);   // 같은 순간에 두 번 눌러도 요청은 하나(그리기 전의 두 번째 누름)
   const [chatTarget, setChatTarget] = useState<ChatTargetSection | null>(null);
   const [chatFocusRequest, setChatFocusRequest] = useState(0);
-  const [contentsOpen, setContentsOpen] = useState(false);   // 목차는 처음 접힘 — 서버의 HTML 부터 같다
-  const contentsListId = useId();
+  // 편 목차 · 연 질문 칸 — 좁은 화면에서는 아래에서 올라오는 시트. 폭이 바뀌면 닫는다(칸들은 그대로라 쓰던 답은 남는다)
+  const [opened, setOpened] = useState<StudySheet | null>(null);
+  const compact = useCompact();
+  useEffect(() => { setOpened(null); }, [compact]);
+  const sheet = compact ? opened : null;
+  const closeSheet = useCallback(() => setOpened(null), []);
+  const contentsRef = useRef<HTMLDivElement>(null);
+  const chatRef = useRef<HTMLElement>(null);
+  useSheet(contentsRef, sheet === "contents", closeSheet);
+  useSheet(chatRef, sheet === "chat", closeSheet);
   // 낸 뒤 · 다시 받은 뒤 초점을 줄 곳 — 새 상태(`focusTargetOf`)로 정하고, 그 상태를 그린 뒤에 준다(BODY 에 남지 않게)
-  const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
+  const [focusRequest, setFocusTarget] = useState<FocusTarget | { whenLost: FocusTarget } | null>(null);
   const mainRef = useRef<HTMLElement>(null);
+  const studyRef = useRef<HTMLDivElement>(null);
   const statusRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
-    if (focusTarget === null) return;
+    if (focusRequest === null) return;
     setFocusTarget(null);
+    const onlyWhenLost = typeof focusRequest === "object" && "whenLost" in focusRequest;
+    if (onlyWhenLost && !isFocusLost()) return;
+    const focusTarget = onlyWhenLost ? focusRequest.whenLost : focusRequest;
+    if (!mayTakeFocus(studyRef.current)) return;   // 시트를 열었거나 채팅에 쓰고 있다 — 알림(role=status)만 읽힌다
     let element: HTMLElement | null = null;
     if (focusTarget !== "status" && "sectionId" in focusTarget) {
       // 열린 그 절의 제목(마크다운의 머리 줄) — 글의 첫머리가 보이게. 초점을 받을 수 있게 tabindex=-1 을 단다
@@ -259,7 +309,7 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
       element = Array.from(mainRef.current?.querySelectorAll<HTMLElement>("[data-step]") ?? []).find((candidate) => candidate.dataset.step === step) ?? null;
     }
     (element ?? statusRef.current)?.focus();
-  }, [focusTarget]);
+  }, [focusRequest]);
   // 정리 글의 경로 — backend 가 준 것(변천사 편 = post.md). 한 번 받은 경로는 이 화면에서 유지한다
   // (뒤의 응답에 칸이 없어도 2-summary.md 로 돌아가지 않는다 · 칸이 있으면 그 값) · 한 번도 받지 못했으면 지금처럼
   const [receivedSummaryPath, setReceivedSummaryPath] = useState(initialData?.summary_path);
@@ -274,6 +324,18 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
   // 예측이 409 review_pending 을 받았다 — 다시 받지 않고(쓰던 예측 글을 지킨다) 오늘의 복습으로 가는 길을 보인다(S4 고침 1 의 10)
   const [reviewPending, setReviewPending] = useState(false);
 
+  // 푸터에서 기록을 지우면 지금 상태를 바로 다시 받는다. 그 전에 보낸 요청의 응답(성공 · 실패 · 제안 · 옛 상태)은 쓰지 않는다
+  const deletionsRef = useRecordDeletions(() => {
+    if (dataRef.current === null) return;   // 보이는 기록이 없다
+    savingRef.current = true;   // 다시 받는 동안만 — 보내 둔 요청이 잡고 있던 것도 여기서 넘겨받는다
+    setSaving(true);
+    setSubmittedAnswers({});
+    setContentChangedAttempts(new Set());
+    setReviewPending(false);
+    requestedSuggestions.current = new Set();
+    void reloadAfterDeletion();
+  });
+
   /** 새 주제 상태로 다시 그린다 — 채팅의 대상 절이 더 이상 열린 절이 아니면 대상을 푼다 */
   const showData = useCallback((next: StudyTopicData) => {
     dataRef.current = next;
@@ -282,23 +344,48 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
       target !== null && next.sections.some((section) => !isClosedSection(section) && section.id === target.id) ? target : null);
   }, []);
 
-  /** 409 not_current — 다른 탭 · 판의 변화로 지금 절이 바뀌었다. 지금 상태를 다시 받아 그린다 */
-  const reload = useCallback(async () => {
+  /** 지금 상태 — 받지 못했으면 null · 받는 사이에 기록을 지웠으면 "stale" */
+  const loadTopic = useCallback(async (): Promise<StudyTopicData | null | "stale"> => {
+    const deletionsWhenSent = deletionsRef.current;
+    let next: StudyTopicData | null = null;
     try {
       const response = await fetch(`/api/study/topic?topic=${encodeURIComponent(topic)}`, { cache: "no-store" });
       const envelope = await response.json().catch(() => null);
-      const next = response.ok && envelope?.success === true ? studyTopicOf(envelope.data) : null;
-      if (next === null) {
-        setNotice(NOTICE.retryLater);
-        return;
-      }
-      showData(next);
-      setNotice(NOTICE.reloaded);
-      setFocusTarget(focusTargetOf(next));
+      if (response.ok && envelope?.success === true) next = studyTopicOf(envelope.data);
     } catch {
-      setNotice(NOTICE.retryLater);
+      // 닿지 못함
     }
-  }, [topic, showData]);
+    return deletionsWhenSent === deletionsRef.current ? next : "stale";
+  }, [deletionsRef, topic]);
+
+  /** 409 not_current — 다른 탭 · 판의 변화로 지금 절이 바뀌었다. 지금 상태를 다시 받아 그린다 */
+  const reload = useCallback(async () => {
+    const next = await loadTopic();
+    if (next === "stale") return;
+    if (next === null) {
+      setNotice(NOTICE.retryLater);
+      return;
+    }
+    showData(next);
+    setNotice(NOTICE.reloaded);
+    setFocusTarget(focusTargetOf(next));
+  }, [loadTopic, showData]);
+
+  /** 기록을 지운 뒤 — 받지 못하면 지운 기록을 그리지 않는다(실패 안내). 초점은 푸터의 단추에 있다 — 떨어졌을 때만 옮긴다 */
+  async function reloadAfterDeletion() {
+    const next = await loadTopic();
+    if (next === "stale") return;   // 또 지웠다 — 그때의 다시 받기가 맡는다
+    if (next === null) {
+      dataRef.current = null;
+      setData(null);
+    } else {
+      showData(next);
+      setNotice(NOTICE.deleted);
+    }
+    savingRef.current = false;
+    setSaving(false);
+    setFocusTarget({ whenLost: next?.available ? focusTargetOf(next) : "status" });
+  }
 
   /** 예측 · 대조 · 힌트 · 답 · 확정 · 연결 쓰기를 낸다 — 성공이면 응답의 주제 상태로 다시 그리고 `after` 가 정한 알림 · 초점(null 이면 초점을 옮기지 않는다).
    *  실패면 알림만(쓴 글은 칸에 남는다) · 409 not_current · content_changed 는 지금 상태를 다시 받는다 */
@@ -308,6 +395,8 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
     if (savingRef.current) return "failed";
     savingRef.current = true;
     setSaving(true);
+    const deletionsWhenSent = deletionsRef.current;
+    const isStale = () => deletionsWhenSent !== deletionsRef.current;   // 이미 지운 기록 — 지운 때 다시 받았다
     try {
       let response: Response;
       try {
@@ -315,10 +404,11 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
           method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
         });
       } catch {
-        setNotice(NOTICE.retryLater);
+        if (!isStale()) setNotice(NOTICE.retryLater);
         return "failed";
       }
       const envelope = await response.json().catch(() => null);
+      if (isStale()) return "failed";
       if (response.ok && envelope?.success === true) {
         forgetAbsentLearningHistory();   // 첫 예측만으로도 기록이 있는 방문자가 된다
         const next = studyTopicOf(envelope.data);
@@ -348,10 +438,12 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
       else setNotice(NOTICE.retryLater);
       return code === "id_taken" ? "id_taken" : "failed";
     } finally {
-      savingRef.current = false;
-      setSaving(false);
+      if (!isStale()) {
+        savingRef.current = false;
+        setSaving(false);
+      }
     }
-  }, [reload, showData]);
+  }, [deletionsRef, reload, showData]);
 
   const submitPrediction = useCallback((body: Record<string, unknown>) =>
     submit("/api/study/predictions", { ...body, topic },
@@ -366,6 +458,7 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
     requestedSuggestions.current.add(attemptId);
     setNotice(NOTICE.suggestionWaiting);
     let suggestion: StudySuggestion = { manual: true };
+    const deletionsWhenSent = deletionsRef.current;
     try {
       const response = await fetch("/api/study/suggestions", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ attempt_id: attemptId }),
@@ -377,6 +470,7 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
     } catch {
       // 닿지 못함 — 직접 고르기
     }
+    if (deletionsWhenSent !== deletionsRef.current) return;   // 이미 지운 시도의 제안
     const current = dataRef.current;
     if (current === null) return;
     const merged = withSuggestion(current, name, attemptId, suggestion);
@@ -384,7 +478,7 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
     dataRef.current = merged;
     setData(merged);
     setNotice(suggestion.manual ? NOTICE.suggestionFailed : NOTICE.suggestionFilled);
-  }, []);
+  }, [deletionsRef]);
 
   const quizActions: QuizActions = {
     topic, saving, submittedAnswers, contentChangedAttempts, requestSuggestion,
@@ -414,15 +508,23 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
 
   const askSection = (section: ChatTargetSection) => {
     setChatTarget(section);
+    if (compact) setOpened("chat");
     setChatFocusRequest((count) => count + 1);
+  };
+  const pickInDock = (target: "study" | StudySheet) => {
+    if (target !== "study") { setOpened((current) => (current === target ? null : target)); return; }
+    // 시트를 닫으면 보던 자리로 돌아간다 — 학습을 보는 중에 다시 누르면 지금 할 곳으로
+    if (sheet === null) mainRef.current?.querySelector("[data-working]")?.scrollIntoView?.({ block: "start" });
+    setOpened(null);
   };
   const clearChatTarget = useCallback(() => setChatTarget(null), []);
   const openDoc = useCallback((docPath: string) => router.push(`/wiki/${docPath.replace(/\.md$/, "")}`), [router]);
 
-  if (data === null) return <StudyUnavailable topic={topic} message="단계 학습의 상태를 불러오지 못했습니다 — 잠시 뒤 다시 와 주세요." />;
-  if (!data.available) return <StudyUnavailable topic={topic} message="이 주제는 아직 단계로 공부할 수 없습니다." />;
+  if (data === null) return <StudyUnavailable topic={topic} messageRef={statusRef} message="단계 학습의 상태를 불러오지 못했습니다 — 잠시 뒤 다시 와 주세요." />;
+  if (!data.available) return <StudyUnavailable topic={topic} messageRef={statusRef} message="이 주제는 아직 단계로 공부할 수 없습니다." />;
 
   const topicName = topic.split("/").pop() ?? topic;
+  const working = workingSection(data);
   // 인출 중인 절의 글은 그리지 않는다 — 받은 상태에 실려 와도(쪽 · 응답은 `studyTopicOf` 가 이미 거른다 · 같은 규칙을 그리기에서도)
   const integrationRetrieving = data.integration?.state === "QUIZ" && isRetrieving(data.integration.quiz);
   const bodyHidden = (section: StudySection) =>
@@ -434,42 +536,40 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
     ...(integrationRetrieving ? ["integration"] : []),
   ].join(",");
   return (
-    <main ref={mainRef} className={styles.page}>
-      <div className={styles.head}>
-        <h1 className={styles.title}>단계로 공부하기: {topicName}</h1>
+    <main ref={mainRef} className={`${styles.page} ${layout.page}`} data-sheet={sheet ?? undefined}>
+      <div className={layout.head}>
+        <div className={layout.titleLine}>
+          <h1 className={layout.title}>단계로 공부하기: {topicName}</h1>
+          <p className={styles.back}><Link href={`/wiki/${topic}`}>주제 화면으로 가기</Link></p>
+        </div>
         <StageProgress data={data} />
-        <p className={styles.back}><Link href={`/wiki/${topic}`}>주제 화면으로 가기</Link></p>
         <p role="status" ref={statusRef} tabIndex={-1} className={styles.status}>{notice}</p>
         {reviewPending && <p className={styles.back}><Link href="/review">오늘의 복습 먼저 하기</Link></p>}
       </div>
-      <div className={styles.columns}>
-        <div className={styles.study}>
-          <nav aria-label="목차" className={styles.contents}>
-            <button type="button" className={styles.contentsToggle} aria-expanded={contentsOpen} aria-controls={contentsListId}
-                    onClick={() => setContentsOpen((open) => !open)}>
-              <span aria-hidden="true">{contentsOpen ? "▾ " : "▸ "}</span>목차
-            </button>
-            <ul id={contentsListId} hidden={!contentsOpen}>
-              {data.sections.filter((section) => section.id !== INTRO_SECTION_ID).map((section) => (
-                <li key={section.order}>
-                  {isClosedSection(section) ? `절 ${section.order}` : <a href={`#s-${section.id}`}>{section.title}</a>}
-                </li>
-              ))}
-            </ul>
-          </nav>
+      <div className={layout.columns}>
+        <div ref={contentsRef} className={layout.contentsPlace} role={sheet === "contents" ? "dialog" : undefined}
+             aria-modal={sheet === "contents" ? true : undefined} aria-label={sheet === "contents" ? "목차" : undefined}
+             onClick={(event) => { if (compact && (event.target as Element).closest("a")) closeSheet(); }}>
+          <StudyContents topicName={topicName} data={data} open={opened === "contents"}
+                         onToggle={() => setOpened((current) => (current === "contents" ? null : "contents"))} />
+        </div>
+        <div ref={studyRef} className={layout.study}>
           {data.sections.map((section) => {
             const closed = isClosedSection(section);
             const intro = section.id === INTRO_SECTION_ID;
+            const cell = <NumberCell state={sectionCell(section, data).state} number={section.order} word={sectionCell(section, data).word} />;
             return (
               <section key={section.order} id={closed ? undefined : `s-${section.id}`} className={styles.section}
+                       data-working={section === working ? "" : undefined}
                        aria-label={closed ? `절 ${section.order}` : intro ? undefined : `절 ${section.order}: ${section.title}`}>
                 {closed ? (
                   <>
-                    <p className={styles.number}>절 {section.order}</p>
+                    <p className={styles.number}>{cell} 절 {section.order}</p>
                     {section.state === "REVIEW_LOCKED" && <ReviewLockedNotice pending={data.review_gate?.pending ?? null} />}
                   </>
                 ) : (
                   <>
+                    {!intro && <span className={styles.sectionCell}>{cell}</span>}
                     {!intro && (
                       <button type="button" className={styles.askButton} aria-label={`이 절에 질문: ${section.title}`}
                               onClick={() => askSection({ id: section.id!, title: section.title! })}>
@@ -478,7 +578,7 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
                     )}
                     {bodyHidden(section) ? (
                       <>
-                        <h3 className={styles.stepTitle}>{section.title}</h3>
+                        <h3 className={styles.sectionTitle}>{section.title}</h3>
                         <p className={styles.notice}>떠올려 쓰는 동안 이 절의 글은 가려 둡니다.</p>
                       </>
                     ) : (
@@ -495,13 +595,17 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
               </section>
             );
           })}
-          {data.integration && <IntegrationPanel integration={data.integration} actions={quizActions} />}
+          {data.integration && <IntegrationPanel working={working === undefined} integration={data.integration} actions={quizActions} />}
         </div>
-        <section aria-label="문서에게 질문" className={styles.chat}>
+        <section ref={chatRef} aria-label="문서에게 질문" className={layout.chat}
+                 role={sheet === "chat" ? "dialog" : undefined} aria-modal={sheet === "chat" ? true : undefined}>
           <ChatPanel key={retrievalPhase} docPath={summaryPath} studyTopic={topic}
-                     targetSection={chatTarget} onClearTargetSection={clearChatTarget} focusRequest={chatFocusRequest} />
+                     targetSection={chatTarget} onClearTargetSection={clearChatTarget} focusRequest={chatFocusRequest}
+                     onClose={sheet === "chat" ? closeSheet : undefined} />
         </section>
       </div>
+      {sheet !== null && <div className={layout.backdrop} onClick={closeSheet} />}
+      <StudyDock data={data} sheet={sheet} onPick={pickInDock} />
     </main>
   );
 }

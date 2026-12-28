@@ -48,6 +48,8 @@ function ask(question: string) {
   fireEvent.change(screen.getByLabelText("질문"), { target: { value: question } });
   fireEvent.click(screen.getByRole("button", { name: "보내기" }));
 }
+/** 칸이 서는 자리 — 맨 위 구역의 오른쪽 */
+const placeIn = (container: HTMLElement) => container.querySelector<HTMLElement>('main [class*="side"]')!;
 const showTabAgain = () => act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
 
 describe("답의 본문", () => {
@@ -157,9 +159,28 @@ describe("기능이 없으면 `/learn` 은 칸이 없던 때와 같다", () => {
     const before = container.innerHTML;
     await waitFor(() => expect(callsTo(calls, MESSAGES)).toHaveLength(1));
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+    const place = placeIn(container);
+    expect(place).not.toBeVisible();   // 비워 둔 자리도 접는다 — 그것 말고는 받기 전과 같다
+    place.removeAttribute("hidden");
     expect(container.querySelector("main")!.outerHTML).toBe(new DOMParser().parseFromString(before, "text/html").querySelector("main")!.outerHTML);
     expect(screen.queryByText(/로드맵에게 묻/)).toBeNull();
     expect(screen.getByRole("link", { name: "이어서 공부: 03-tcp" })).toBeInTheDocument();
+  });
+
+  it("답을 받기 전에는 자리를 비워 두고, 늦게 켜져도 그 자리에 선다 — 뒤에 꺼지면 자리도 접는다", async () => {
+    let answer = (_reply: Response) => {};
+    replies[MESSAGES] = () => new Promise<Response>((resolve) => { answer = resolve; });
+    const { container } = render(view());
+    await waitFor(() => expect(callsTo(calls, MESSAGES)).toHaveLength(1));
+    const place = placeIn(container);
+    expect(place).toBeEmptyDOMElement();
+    expect(place).toBeVisible();
+    await act(async () => { answer(conversation()); });
+    expect(place).toContainElement(await screen.findByRole("button", { name: "로드맵에게 묻기" }));
+    expect(place).toBeVisible();
+    replies[MESSAGES] = () => envelope({ available: false });
+    await showTabAgain();
+    await waitFor(() => expect(place).not.toBeVisible());
   });
 
   it("켜졌으면 접힌 칸과 푸터의 고지가 있다", async () => {

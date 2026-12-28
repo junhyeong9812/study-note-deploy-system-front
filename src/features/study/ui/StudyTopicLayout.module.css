@@ -1,0 +1,79 @@
+/* 단계 학습의 배치 — 넓은 화면(≥1200)은 왼쪽에 목차 | 가운데에 절들(744px 까지) | 오른쪽에 질문 칸. 좁은 화면은 절들만 있고 목차와 질문 칸은 아래 막대가 여는 시트.
+   첫 그림부터 css 의 폭 경계로 갈린다(서버의 HTML 은 같다) */
+.unavailable { max-width: 824px; margin: 0 auto; padding: var(--space-6) 2.5rem var(--space-8); }
+.page { display: grid; grid-template-columns: var(--tree-w) minmax(0, 1fr) 376px; grid-template-rows: auto 1fr; min-height: calc(100vh - var(--header-h)); }
+.head, .study { grid-column: 2; justify-self: center; width: 100%; min-width: 0; max-width: calc(744px + 5rem); padding: 0 2.5rem; }
+.head { grid-row: 1; padding-top: var(--space-6); }
+.study { grid-row: 2; padding-bottom: var(--space-8); }
+.columns { display: contents; }
+.titleLine {
+  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0 var(--space-4);
+  margin-bottom: var(--space-3); padding-bottom: var(--space-3); border-bottom: 2px solid var(--fg);
+}
+.title { min-width: 0; font-size: var(--text-xl); line-height: 36px; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+
+/* 목차 — 주의: 접힘은 hidden 속성이 맡고, 넓은 화면만 그것을 이긴다(늘 펴 있다) */
+.contentsPlace { grid-column: 1; grid-row: 1 / span 2; min-width: 0; border-right: 1px solid var(--line); }
+.contents { padding: var(--space-6) 0; }
+.contentsTitle { padding: 0 var(--space-6) var(--space-2); font-weight: 700; line-height: 24px; overflow-wrap: anywhere; }
+.contentsToggle { display: none; }
+.contents ul { list-style: none; }
+.contents ul[hidden] { display: block; }
+.contents li {
+  display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: center; gap: var(--space-2); min-height: 34px; padding: 2px var(--space-6);
+  color: var(--muted); font-size: var(--text-sm); line-height: 20px;
+}
+.contents li[aria-current] { background: var(--band); color: var(--fg); font-weight: 700; }
+.contents a { padding: 5px 0; color: var(--fg); overflow-wrap: anywhere; text-decoration: none; outline-offset: -3px; }
+.contents a:hover { text-decoration: underline; }
+.legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); padding: var(--space-3) var(--space-6) 0; color: var(--muted); font-size: var(--text-2xs); line-height: 20px; }
+.legend > span { display: inline-flex; align-items: center; gap: 6px; }
+
+.chat { --side-pad: var(--space-6); grid-column: 3; grid-row: 1 / span 2; min-width: 0; height: 70vh; border-left: 1px solid var(--line); background: var(--band); }
+.narrowDock, .backdrop { display: none; }
+
+/* 넓고 높은 화면 — 목차와 질문 칸을 머리띠 아래에 붙인다(제 열 안에서만 — 절을 가리지 않는다). 목차가 길면 안에서 스크롤 */
+@media (min-width: 1200px) {
+  .page > .narrowDock { display: none; }
+}
+@media (min-width: 1200px) and (min-height: 641px) {
+  .contents, .chat { position: sticky; top: var(--header-h); }
+  .contents { max-height: calc(100vh - var(--header-h)); overflow-y: auto; }
+  .chat { height: calc(100vh - var(--header-h)); }
+}
+
+@media (max-width: 1199px) {
+  .page { --dock-height: 60px; display: flex; flex-direction: column; }
+  /* 키보드 초점과 쓰는 칸이 아래 막대에 가리지 않게. 막대 안에 초점이 있으면 두지 않는다 — 이미 보이는데 쪽이 따라 움직인다 */
+  html:has(.page):not(:has(.narrowDock :focus)) { scroll-padding-bottom: 76px; }
+  .head, .study { align-self: center; max-width: calc(744px + 3rem); padding-inline: var(--space-6); }
+  .contentsPlace, .chat { display: none; }
+  .page > .narrowDock { display: flex; }
+
+  .page[data-sheet="contents"] .contentsPlace, .page[data-sheet="chat"] .chat {
+    position: fixed; right: 0; bottom: var(--dock-height); left: 0; z-index: var(--z-drawer);
+    display: block; border: 0; border-top: 2px solid var(--fg); background: var(--bg);
+  }
+  .page[data-sheet="contents"] .contentsPlace { max-height: 76vh; max-height: 76dvh; overflow-y: auto; }
+  .page[data-sheet="chat"] .chat { --side-pad: var(--space-4); height: 76vh; height: 76dvh; max-height: calc(100% - var(--dock-height)); }
+  .contents { padding: 0 0 var(--space-3); }
+  .contentsTitle { display: none; }
+  .contentsToggle {
+    position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 48px; padding: 0 var(--space-4);
+    border: 0; border-bottom: 1px solid var(--line); background: var(--bg); color: var(--fg); font-weight: 700; cursor: pointer; outline-offset: -3px;
+  }
+  .contents ul[hidden] { display: none; }
+  .contents li { min-height: 44px; padding-inline: var(--space-4); font-size: var(--text-md); line-height: 24px; }
+  .contents a { padding: 10px 0; }
+  .legend { padding-inline: var(--space-4); }
+
+  /* 시트가 열린 동안 막대는 화면에 고정한다 — 쪽의 끝(푸터 위)에서 열어도 시트와 맞닿게 */
+  .page[data-sheet] { padding-bottom: var(--dock-height); }
+  .page[data-sheet] > .narrowDock { position: fixed; right: 0; bottom: 0; left: 0; }
+  .backdrop { display: block; position: fixed; inset: 0 0 var(--dock-height); z-index: var(--z-overlay); background: rgb(10 18 15 / 0.55); }
+}
+@media (max-width: 719px) {
+  .unavailable { padding: var(--space-4) var(--space-4) var(--space-8); }
+  .head, .study { padding-inline: var(--space-4); }
+  .head { padding-top: var(--space-4); }
+}
