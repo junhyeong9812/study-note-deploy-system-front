@@ -166,6 +166,31 @@ describe("칸의 수와 좁은 화면에서 보는 것", () => {
     owner.resolve(ownerNo());
     expect(await screen.findByText("제출은 이 사이트의 주인만 할 수 있습니다")).toBeVisible();
     expect(dockTexts()).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: /\/$/ }), "방문자에게는 고를 폴더가 없다").toBeNull();
+  });
+});
+
+describe("파일 탭", () => {
+  const files = ["a/__init__.py", "b/__init__.py", "a/cache.py"].map((path) => ({ path, content: "" }));
+
+  it("파일 이름만 보이고, 같은 이름이 둘이면 경로 전체다 — 접근 이름은 언제나 경로", async () => {
+    renderOwner({ problem: [ok(problemData({ starter: files }))] });
+    await submitReady();
+    const tabs = within(within(screen.getByRole("region", { name: "파일" })).getByRole("list")).getAllByRole("button");
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["a/__init__.py", "cache.py", "b/__init__.py"]);
+    expect(tabs[1]).toHaveAccessibleName("a/cache.py");
+  });
+
+  it("연 파일의 탭이 탭 줄의 밖에 있으면 그 탭까지만 민다", async () => {
+    vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (this: HTMLElement) { return this.getAttribute("aria-label") === "b/__init__.py" ? 300 : 0; });
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(100);
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(250);
+    renderOwner({ problem: [ok(problemData({ starter: files }))] });
+    await submitReady();
+    const strip = within(screen.getByRole("region", { name: "파일" })).getByRole("list");
+    expect(strip.scrollLeft).toBe(0);
+    fireEvent.click(screen.getByRole("button", { name: "b/__init__.py" }));
+    expect(strip.scrollLeft).toBe(150);
   });
 });
 

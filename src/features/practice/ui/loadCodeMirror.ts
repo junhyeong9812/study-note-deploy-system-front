@@ -103,6 +103,7 @@ async function buildKit(): Promise<PracticeEditorKit> {
     "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection":
       { backgroundColor: "color-mix(in srgb, var(--edge) 35%, transparent)" },
     ".cm-gutters": { backgroundColor: "var(--bg)", color: "var(--muted)", border: "none" },
+    ".cm-lineNumbers .cm-gutterElement": { minWidth: "40px", padding: "0 10px 0 0" },
     ".cm-activeLine": { backgroundColor: "color-mix(in srgb, var(--band) 70%, transparent)" },
     ".cm-activeLineGutter": { backgroundColor: "var(--band)", color: "var(--fg)" },
     ".cm-matchingBracket": { backgroundColor: "var(--band)", outline: "1px solid var(--fg)" },
@@ -110,7 +111,7 @@ async function buildKit(): Promise<PracticeEditorKit> {
   const highlight = HighlightStyle.define([
     { tag: [tags.keyword, tags.controlKeyword, tags.operatorKeyword, tags.definitionKeyword, tags.moduleKeyword], color: "var(--code-keyword)" },
     { tag: [tags.string, tags.special(tags.string)], color: "var(--code-string)" },
-    { tag: tags.comment, color: "var(--code-comment)", fontStyle: "italic" },
+    { tag: tags.comment, color: "var(--code-comment)" },
     { tag: [tags.number, tags.bool, tags.null, tags.atom], color: "var(--code-number)" },
     { tag: [tags.function(tags.definition(tags.variableName)), tags.function(tags.variableName)], color: "var(--code-function)" },
     { tag: [tags.className, tags.definition(tags.className), tags.typeName], color: "var(--code-type)" },

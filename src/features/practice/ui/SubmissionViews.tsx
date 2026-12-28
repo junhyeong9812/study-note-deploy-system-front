@@ -291,14 +291,14 @@ function comparisonOf(mine: PracticeFile | undefined, theirs: PracticeFile | und
   return mine.content === theirs.content ? "같음" : "다름";
 }
 
-/** 모범 답안과 나란히 — 두 쪽의 파일 경로를 합쳐(폴더 줄 없이) 파일 트리와 같은 차례로 두고, 고른 경로의 두 내용을 글자로 나란히.
+/** 모범 답안과 나란히 — 두 쪽의 파일 경로를 합쳐(폴더 줄 없이) 파일 탭과 같은 차례로 두고, 고른 경로의 두 내용을 글자로 나란히.
  *  읽기 전용 — 고르는 것은 이 칸 안의 상태일 뿐 묶음 · 임시 저장 · 편집기를 건드리지 않는다. 줄 단위 diff 는 없다.
  *  화면의 맨 아래에 서므로, 켜질 때 이 영역이 보이게 한 번 스크롤한다(`scrollIntoView` 가 없는 환경 — jsdom — 에서는 건너뛴다) */
 export function SideBySide({ mine, theirs }: { mine: readonly PracticeFile[]; theirs: readonly PracticeFile[] }) {
   const [chosenPath, setChosenPath] = useState<string | null>(null);
   const regionRef = useRef<HTMLElement>(null);
   useEffect(() => { regionRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" }); }, []);
-  // 기본 sort 는 UTF-16 단위의 비교 — 파일 트리의 `<` 비교와 같은 차례(대문자가 소문자 앞)
+  // 기본 sort 는 UTF-16 단위의 비교 — 파일 탭의 `<` 비교와 같은 차례(대문자가 소문자 앞)
   const paths = [...new Set([...mine.map((file) => file.path), ...theirs.map((file) => file.path)])].sort();
   // 고른 경로가 묶음에서 사라지면(지우기 · 이름 바꾸기) 첫 경로로
   const selectedPath = chosenPath !== null && paths.includes(chosenPath) ? chosenPath : paths[0] ?? null;

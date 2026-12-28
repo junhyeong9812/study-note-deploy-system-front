@@ -299,6 +299,16 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
     if (revealed === null || results === null) return;
     results.scrollTop = results.querySelector<HTMLElement>(`[data-part="${revealed.part}"]`)?.offsetTop ?? 0;
   }, [revealed]);
+  // 연 파일의 탭이 탭 줄의 밖에 있으면(파일이 많거나 좁은 화면) 보이게 — 탭 줄만 옆으로 민다
+  const tabsRef = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    const tabs = tabsRef.current;
+    const tab = tabs?.querySelector<HTMLElement>("[aria-current]");
+    if (!tabs || !tab) return;
+    const [start, end] = [tab.offsetLeft, tab.offsetLeft + tab.offsetWidth];
+    if (start < tabs.scrollLeft) tabs.scrollLeft = start;
+    else if (end > tabs.scrollLeft + tabs.clientWidth) tabs.scrollLeft = end - tabs.clientWidth;
+  }, [openFile, files.length]);
   const showInResults = (part: "result" | "past" | "solution") => { setView("results"); setRevealed({ part }); };
 
   // ---- 임시 저장: 주인이 바꾼 것만, 늦춰 묶어서 ----
@@ -488,7 +498,7 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
 
       <div className={styles.editor} {...watch("code")}>
         <section aria-label="파일" className={styles.files}>
-          <ul className={styles.tabs}>
+          <ul ref={tabsRef} className={styles.tabs}>
             {fileTabsOf(files).map(({ path, name }) => (
               <li key={path}>
                 <button type="button" aria-label={path} aria-pressed={isSelected("file", path)}
@@ -500,8 +510,8 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
             ))}
           </ul>
           <div className={styles.tools}>
-            {/* 폴더는 이름 바꾸기 · 지우기의 대상으로 고른다 */}
-            {foldersOf(files).map((path) => (
+            {/* 폴더는 이름 바꾸기 · 지우기의 대상으로 고른다 — 방문자에게는 고를 까닭이 없다 */}
+            {isOwner && foldersOf(files).map((path) => (
               <button key={path} type="button" className={styles.folder} aria-pressed={isSelected("folder", path)}
                       onClick={() => setSelection({ kind: "folder", path })}>
                 {path}/
