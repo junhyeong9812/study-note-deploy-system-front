@@ -1,6 +1,7 @@
 /* 학습 경로 — `/learn` · `/learn/<경로>` · 주제 화면의 경로 줄 · 읽을 글의 "다 읽음". 색은 기존 토큰만(다크 모드는 토큰이 바꾼다). */
 .page { padding: var(--space-6) 2.5rem var(--space-8); }
-html:has(.page) { scroll-padding-top: var(--header-h); }   /* 거꾸로 옮긴 키보드 초점이 붙은 머리띠에 가리지 않게 */
+/* 거꾸로 옮긴 키보드 초점이 붙은 머리띠에 가리지 않게. 머리띠 안에 초점이 있으면 두지 않는다 — 이미 보이는데 쪽이 따라 움직인다 */
+html:has(.page):not(:has(header :focus)) { scroll-padding-top: var(--header-h); }
 body:has(.page) { --page-width: calc(100% - 2rem); }   /* 푸터가 본문과 같은 자리(왼쪽 2.5rem)에서 시작한다(SiteFooter) */
 .title { font-size: var(--text-2xl); line-height: 42px; letter-spacing: -0.02em; overflow-wrap: anywhere; }
 .quiet { color: var(--muted); font-size: var(--text-sm); }
@@ -103,6 +104,7 @@ body:has(.page) { --page-width: calc(100% - 2rem); }   /* 푸터가 본문과 �
   .page { padding: var(--space-4) var(--space-4) var(--space-8); }
   .title { font-size: var(--text-xl); line-height: 35px; }
   .tasks { padding: var(--space-4) var(--space-4) 0; }
+  .tasks > :is(.notice, .quiet):last-child { margin-bottom: var(--space-4); }   /* 안내가 띠의 아래 선이나 로드맵 칸의 윗선에 붙지 않게 */
   .side { padding: var(--space-3) var(--space-4); }
   .pathRow { grid-template-columns: minmax(0, 1fr) auto; padding-block: var(--space-2); }
   .pathRow > [role="progressbar"] { grid-column: 1 / -1; grid-row: 2; margin: 3px 0; }

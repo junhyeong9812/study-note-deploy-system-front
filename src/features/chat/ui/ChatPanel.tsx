@@ -4,6 +4,7 @@ import {
   TRUNCATED_SUFFIX, applyStreamCut, closesEscalation, createSseParser, errorNotice, initialAnswerState, streamReducer, type AnswerState,
 } from "../lib/chatStream";
 import button from "@/shared/ui/button.module.css";
+import { mayTakeFocus } from "@/shared/ui/mayTakeFocus";
 import styles from "./ChatPanel.module.css";
 
 /** 말풍선 하나 — `source` 는 Claude 의 것일 때만(꼬리표) · `escalationClosed` 는 그 말풍선에 단추를 내지 않을 때만(Claude 가 오늘 · 지금 답하지 않는 거절 · 넘긴 뒤 끊김 · 주인이 아닐 때 받은 escalated) */
@@ -74,6 +75,7 @@ export default function ChatPanel({
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const inputRef = useRef<HTMLInputElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   const streamAbortRef = useRef<AbortController | null>(null);
   const requestBody = (question: string) => JSON.stringify({
@@ -94,7 +96,9 @@ export default function ChatPanel({
     if (focusRequest > 0) focusInput();
   }, [focusRequest]);
   useEffect(() => {
-    if (!busy && focusWaitingRef.current) focusInput();
+    if (busy || !focusWaitingRef.current) return;
+    if (mayTakeFocus(panelRef.current)) focusInput();
+    else focusWaitingRef.current = false;   // 그 사이 다른 시트를 열었거나 다른 칸에 쓰고 있다 — 나중에 빼앗지 않게 미룬 것도 버린다
   }, [busy]);
 
   useEffect(() => {                                    // 페이지(doc)별 이력 로드 — 단계 학습의 채팅은 주제별(위키 채팅의 기록을 보이지 않는다)
@@ -127,9 +131,26 @@ export default function ChatPanel({
     return () => ownerAbort.abort();
   }, [docPath]);
 
+  // 대화가 바뀌면 끝으로. 칸이 감춰진 동안(닫힌 시트 · 접힌 칸)에는 스크롤되지 않으므로 처음 보일 때로 미룬다 —
+  // 그 사이 대화가 바뀌지 않았으면 미룬 것이 없어, 올려 읽던 자리가 남는다
+  const endWaitingRef = useRef(false);
+  const scrollToEnd = () => {
+    const list = scrollRef.current;
+    if (list === null) return;
+    list.scrollTo({ top: list.scrollHeight });
+    if (list.clientHeight > 0) endWaitingRef.current = false;
+  };
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
-  }, [messages, fold?.open]);   // 접힌 동안에는 스크롤되지 않는다 — 펼 때 끝으로
+    endWaitingRef.current = true;
+    scrollToEnd();
+  }, [messages]);
+  useEffect(scrollToEnd, [fold?.open]);   // 펼 때 끝으로
+  useEffect(() => {
+    if (scrollRef.current === null || typeof ResizeObserver === "undefined") return;   // jsdom 에는 없다
+    const observer = new ResizeObserver(() => { if (endWaitingRef.current) scrollToEnd(); });
+    observer.observe(scrollRef.current);
+    return () => observer.disconnect();
+  }, []);
 
   const send = async () => {
     const question = input.trim();
@@ -214,7 +235,7 @@ export default function ChatPanel({
   const folded = fold !== undefined && !fold.open;
   const messagesId = useId();
   return (
-    <div className={styles.panel} data-folded={folded ? (messages.length > 0 ? "messages" : "empty") : undefined}>
+    <div ref={panelRef} className={styles.panel} data-folded={folded ? (messages.length > 0 ? "messages" : "empty") : undefined}>
       <div className={styles.head}>
         <div className={styles.titleLine}>
           <h2 className={styles.title}>문서에게 질문</h2>

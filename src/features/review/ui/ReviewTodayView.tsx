@@ -12,6 +12,7 @@ import {
 } from "@/features/study/ui/StudyRetrieval";
 import button from "@/shared/ui/button.module.css";
 import NumberCell from "@/shared/ui/NumberCell";
+import { isFocusLost, mayTakeFocus } from "@/shared/ui/mayTakeFocus";
 import { useRecordDeletions } from "@/shared/ui/useRecordDeletions";
 import pageTitle from "@/shared/ui/pageTitle.module.css";
 import styles from "@/features/study/ui/StudyTopicView.module.css";
@@ -37,6 +38,7 @@ const NOTICE = {
   // give_up_only 의 포기 — 옛 판의 결과는 목록에서 빠질 수 있다(고침 3 의 2)
   gaveUpChanged: "내용이 바뀐 문제라 틀림으로 남겼습니다 — 정답은 위키에서 볼 수 있습니다.",
   already: "이미 낸 기록이 있어 처음 낸 것을 보입니다.",
+  deleted: "기록을 지워 지금 목록을 다시 불러왔습니다.",
   reloaded: "오늘의 복습이 바뀌어 지금 목록을 다시 불러왔습니다.",
   dailyLimit: "오늘 낼 수 있는 수를 다 썼습니다 — 내일 이어 가세요.",
   invalid: "이 글은 받을 수 없습니다 — 길이를 확인해 주세요.",
@@ -224,17 +226,28 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
   const [notice, setNotice] = useState("");
   const [submittedHere, setSubmittedHere] = useState(false);   // 이 화면에서 낸 것이 있다 — 목록이 비어도 "오늘 복습 끝"
   const [saving, setSaving] = useState(false);
-  const deletionsRef = useRecordDeletions();
   const savingRef = useRef(false);   // 같은 순간에 두 번 눌러도 요청은 하나
   const [contentChangedAttempts, setContentChangedAttempts] = useState<ReadonlySet<string>>(new Set());
   const requestedSuggestions = useRef(new Set<string>());
   // 낸 뒤 · 다음 문제로 간 뒤 초점 — 그린 뒤에 지금 칸의 제목으로
-  const [focusRequest, setFocusRequest] = useState(0);
+  const [focusRequest, setFocusRequest] = useState({ count: 0, onlyWhenLost: false });
+  const requestFocus = useCallback((onlyWhenLost = false) => setFocusRequest(({ count }) => ({ count: count + 1, onlyWhenLost })), []);
   const mainRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (focusRequest === 0) return;
+    if (focusRequest.count === 0 || (focusRequest.onlyWhenLost && !isFocusLost()) || !mayTakeFocus(mainRef.current)) return;
     mainRef.current?.querySelector<HTMLElement>("[data-step]")?.focus();
   }, [focusRequest]);
+
+  // 푸터에서 기록을 지우면 지금 목록을 바로 다시 받는다. 그 전에 보낸 요청의 응답(성공 · 실패 · 제안 · 옛 목록)은 상태에 쓰지 않는다
+  const deletionsRef = useRecordDeletions(() => {
+    if (dataRef.current === null) return;   // 보이는 기록이 없다
+    savingRef.current = true;   // 다시 받는 동안만 — 보내 둔 요청이 잡고 있던 것도 여기서 넘겨받는다
+    setSaving(true);
+    setSubmittedHere(false);
+    setContentChangedAttempts(new Set());
+    requestedSuggestions.current = new Set();
+    void reloadAfterDeletion();
+  });
 
   const showData = useCallback((next: ReviewTodayData) => {
     dataRef.current = next;
@@ -242,30 +255,53 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
     setOrder((current) => keptOrder(current, next));
   }, []);
 
+  /** 지금 목록 — 받지 못했으면 null · 받는 사이에 기록을 지웠으면 "stale" */
+  const loadToday = useCallback(async (): Promise<ReviewTodayData | null | "stale"> => {
+    const deletionsWhenSent = deletionsRef.current;
+    let next: ReviewTodayData | null = null;
+    try {
+      const response = await fetch("/api/review/today", { cache: "no-store" });
+      const envelope = await response.json().catch(() => null);
+      if (response.ok && envelope?.success === true) next = reviewTodayOf(envelope.data);
+    } catch {
+      // 닿지 못함
+    }
+    return deletionsWhenSent === deletionsRef.current ? next : "stale";
+  }, [deletionsRef]);
+
   /** 409 — 지금 목록과 서버가 어긋났다. 목록을 다시 받아 끝내지 않은 첫 문제부터 */
   const reload = useCallback(async () => {
-    try {
-      let next: ReturnType<typeof reviewTodayOf>;
-      let deletionsWhenSent: number;
-      do {   // 받는 사이에 기록을 지웠으면 지우기 전의 것이다 — 한 번 더 받는다
-        deletionsWhenSent = deletionsRef.current;
-        const response = await fetch("/api/review/today", { cache: "no-store" });
-        const envelope = await response.json().catch(() => null);
-        next = response.ok && envelope?.success === true ? reviewTodayOf(envelope.data) : null;
-      } while (deletionsWhenSent !== deletionsRef.current);
-      if (next === null) {
-        setNotice(NOTICE.retryLater);
-        return;
-      }
-      showData(next);
-      announceReviewTodayChanged(next);   // 머리띠의 "복습 N" — 이 목록의 수로
-      setCurrentKey(null);
-      setNotice(NOTICE.reloaded);
-      setFocusRequest((count) => count + 1);
-    } catch {
+    const next = await loadToday();
+    if (next === "stale") return;
+    if (next === null) {
       setNotice(NOTICE.retryLater);
+      return;
     }
-  }, [deletionsRef, showData]);
+    showData(next);
+    announceReviewTodayChanged(next);   // 머리띠의 "복습 N" — 이 목록의 수로
+    setCurrentKey(null);
+    setNotice(NOTICE.reloaded);
+    requestFocus();
+  }, [loadToday, requestFocus, showData]);
+
+  /** 기록을 지운 뒤 — 번호도 새로 매기고, 쓰던 답이 있는 문제가 남아 있으면 그 문제에 머문다. 받지 못하면 지운 기록을 그리지 않는다(실패 안내).
+   *  초점은 푸터의 단추에 있다 — 떨어졌을 때만 옮긴다 */
+  async function reloadAfterDeletion() {
+    const next = await loadToday();
+    if (next === "stale") return;   // 또 지웠다 — 그때의 다시 받기가 맡는다
+    const working = dataRef.current === null ? null : currentItemOf(dataRef.current, currentKey);
+    dataRef.current = next;
+    setData(next);
+    if (next !== null) {
+      setOrder(keptOrder([], next));
+      setCurrentKey(working !== null && next.items.some((item) => keyOf(item) === keyOf(working) && item.state !== "DONE") ? keyOf(working) : null);
+      setNotice(NOTICE.deleted);
+      announceReviewTodayChanged(next);
+    }
+    savingRef.current = false;
+    setSaving(false);
+    requestFocus(true);
+  }
 
   /** 답 · 포기 · 확정 · 스스로 채점을 낸다 — 성공이면 응답의 목록으로 다시 그리고 그 문제를 따라간다(끝났으면 결과를 보인다).
    *  실패면 알림만(쓴 글은 칸에 남는다) · 목록이 어긋난 409 는 목록을 다시 받는다 · 확정의 content_changed 는 그 확정 칸에 포기의 길 */
@@ -274,20 +310,18 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
     savingRef.current = true;
     setSaving(true);
     const deletionsWhenSent = deletionsRef.current;
+    const isStale = () => deletionsWhenSent !== deletionsRef.current;   // 이미 지운 기록 — 지운 때 다시 받았다
     try {
       let response: Response;
       try {
         response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       } catch {
-        setNotice(NOTICE.retryLater);
+        if (!isStale()) setNotice(NOTICE.retryLater);
         return "failed";
       }
       const envelope = await response.json().catch(() => null);
+      if (isStale()) return "failed";
       if (response.ok && envelope?.success === true) {
-        if (deletionsWhenSent !== deletionsRef.current) {   // 이미 지운 기록 — 칸을 칠하지 않고 지금 것을 다시 받는다
-          await reload();
-          return "failed";
-        }
         const next = reviewTodayOf(envelope.data);
         if (next === null) {   // 저장은 되었을 수 있다 — 지금 목록을 다시 받는다
           await reload();
@@ -298,7 +332,7 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
         setSubmittedHere(true);
         setCurrentKey(keyOf(item));
         setNotice(next.already === true ? NOTICE.already : savedNotice);
-        setFocusRequest((count) => count + 1);
+        requestFocus();
         return "saved";
       }
       const code = typeof envelope?.error?.code === "string" ? envelope.error.code : "";
@@ -315,8 +349,10 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
       else setNotice(NOTICE.retryLater);
       return code === "id_taken" ? "id_taken" : "failed";
     } finally {
-      savingRef.current = false;
-      setSaving(false);
+      if (!isStale()) {
+        savingRef.current = false;
+        setSaving(false);
+      }
     }
   }, [deletionsRef, reload, showData]);
 
@@ -326,6 +362,7 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
     requestedSuggestions.current.add(attemptId);
     setNotice(NOTICE.suggestionWaiting);
     let suggestion: StudySuggestion = { manual: true };
+    const deletionsWhenSent = deletionsRef.current;
     try {
       const response = await fetch("/api/review/suggestions", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ attempt_id: attemptId }),
@@ -337,25 +374,26 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
     } catch {
       // 닿지 못함 — 직접 고르기
     }
+    if (deletionsWhenSent !== deletionsRef.current) return;   // 이미 지운 시도의 제안
     const current = dataRef.current;
     if (current === null) return;
     const merged = withSuggestion(current, attemptId, suggestion);
     if (merged === current) return;
     showData(merged);
     setNotice(suggestion.manual ? NOTICE.suggestionFailed : NOTICE.suggestionFilled);
-  }, [showData]);
+  }, [deletionsRef, showData]);
 
   const goNext = () => {
     setCurrentKey(null);
     setNotice("");
-    setFocusRequest((count) => count + 1);
+    requestFocus();
   };
 
   if (data === null || data.progress === "unavailable") {
     return (
-      <main className={`${styles.page} ${review.page}`}>
+      <main ref={mainRef} className={`${styles.page} ${review.page}`}>
         <div className={pageTitle.head}><h1 className={pageTitle.title}>오늘의 복습</h1></div>
-        <p className={`${styles.notice} ${review.afterHead}`}>오늘의 복습을 불러오지 못했습니다 — 잠시 뒤 다시 와 주세요.</p>
+        <p tabIndex={-1} data-step="UNAVAILABLE" className={`${styles.notice} ${review.afterHead}`}>오늘의 복습을 불러오지 못했습니다 — 잠시 뒤 다시 와 주세요.</p>
       </main>
     );
   }

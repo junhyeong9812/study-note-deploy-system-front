@@ -44,7 +44,8 @@
 
 @media (max-width: 1199px) {
   .page { --dock-height: 60px; display: flex; flex-direction: column; }
-  html:has(.page) { scroll-padding-bottom: 76px; }   /* 키보드 초점과 쓰는 칸이 아래 막대에 가리지 않게 */
+  /* 키보드 초점과 쓰는 칸이 아래 막대에 가리지 않게. 막대 안에 초점이 있으면 두지 않는다 — 이미 보이는데 쪽이 따라 움직인다 */
+  html:has(.page):not(:has(.narrowDock :focus)) { scroll-padding-bottom: 76px; }
   .head, .study { align-self: center; max-width: calc(744px + 3rem); padding-inline: var(--space-6); }
   .contentsPlace, .chat { display: none; }
   .page > .narrowDock { display: flex; }
