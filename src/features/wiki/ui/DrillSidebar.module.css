@@ -21,6 +21,9 @@
 .nav li a { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 34px; padding: var(--space-1) var(--space-6); }
 .count { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--text-xs); white-space: nowrap; }
 .nav li .doc { color: var(--muted); }
+/* 지금 열린 글 — 옅은 바탕과 굵은 글 */
+.nav li a[aria-current] { background: var(--band); color: var(--fg); font-weight: 700; }
+@media (forced-colors: active) { .nav li a[aria-current] { forced-color-adjust: none; background: Highlight; color: HighlightText; } }
 @media (max-width: 1199px) {
   .nav { position: static; max-height: none; }
 }

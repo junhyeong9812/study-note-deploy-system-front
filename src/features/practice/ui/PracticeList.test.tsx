@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AnchorHTMLAttributes } from "react";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import type { BackendCall } from "@/shared/api/fakeBackend.testing";
 import {
@@ -8,6 +9,12 @@ import {
   type PracticeRouteScript,
 } from "@/features/practice/lib/practiceFixtures.testing";
 import PracticeList from "./PracticeList";
+import { PracticeCountContext } from "./PracticeCountContext";
+
+// 미리 받기는 빌드된 사이트에서만 돈다 — Link 가 받은 값을 본다
+vi.mock("next/link", () => ({
+  default: ({ prefetch, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { prefetch?: boolean }) => <a {...rest} data-prefetch={String(prefetch)} />,
+}));
 
 /*
  * 주제 화면의 "실습" 영역(명세 ⑭ §24 "자리" · TESTING-practice.md "주제 화면") — 지키는 줄:
@@ -111,5 +118,55 @@ describe("PracticeList — 주인에게만 마지막 제출의 결과", () => {
     await settle();
     for (const word of ["통과", "아직", "제출 없음"]) expect(within(secondItem).queryByText(word)).toBeNull();
     expect(within(secondItem).getByRole("link", { name: SECOND_TITLE })).toBeVisible();
+  });
+});
+
+describe("PracticeList — 언어만 다른 같은 문제", () => {
+  const inLanguage = (language: string, title = FIRST_TITLE) => ({ ...problemSummary(`${TOPIC}/practice/${language}`, title), language });
+  const listOf = (...problems: ReturnType<typeof inLanguage>[]) => () => ok({ topic: TOPIC, content_sha: "a".repeat(40), problems });
+
+  it("제목은 한 번, 링크는 언어마다 하나 — 접근 이름에는 제목도 있다", async () => {
+    renderList({ problems: [listOf(inLanguage("java"), inLanguage("kotlin"))()], owner: [ownerNo()] });
+    const region = await practiceRegion();
+    expect(within(region).getAllByText(FIRST_TITLE, { exact: false, selector: "h2 *" })).toHaveLength(1);
+    for (const language of ["java", "kotlin"]) {
+      const link = within(region).getByRole("link", { name: `${FIRST_TITLE} ${language}` });
+      expect(link).toHaveTextContent(new RegExp(`^${language}$`));
+      expect(link).toHaveAttribute("href", `/practice/${TOPIC}/practice/${language}`);
+    }
+  });
+
+  it("다른 문제가 섞이면 묶음마다 제목을 적는다", async () => {
+    renderList({ problems: [listOf(inLanguage("java"), inLanguage("go", SECOND_TITLE), inLanguage("kotlin"))()], owner: [ownerNo()] });
+    const region = await practiceRegion();
+    expect(within(region).getAllByText(FIRST_TITLE)).toHaveLength(1);
+    expect(within(region).getAllByRole("link").map((link) => link.getAttribute("href")?.split("/").at(-1))).toEqual(["java", "kotlin", "go"]);
+  });
+
+  it("링크는 미리 받지 않는다", async () => {
+    renderList({ problems: [listOf(inLanguage("java"), inLanguage("kotlin"), inLanguage("go", SECOND_TITLE))()], owner: [ownerNo()] });
+    const links = within(await practiceRegion()).getAllByRole("link");
+    expect(links.map((link) => link.getAttribute("data-prefetch"))).toEqual(["false", "false", "false"]);
+  });
+
+  it("통과하지 못한 마지막 제출은 통과한 수를 함께 적고, 돌지 못한 제출(0/0)은 적지 않는다", async () => {
+    renderList({
+      problems: [listOf(inLanguage("java"), inLanguage("kotlin"))()], owner: [ownerYes()],
+      submissions: Array(2).fill((call: BackendCall) => ok({ problem_path: "", submissions: [
+        call.url.searchParams.get("path")?.endsWith("java") ? submissionSummary("s-1", "failed", 9, 14) : submissionSummary("s-2", "timeout", 0, 0)] })),
+    });
+    const region = await practiceRegion();
+    expect(await within(region).findByText("9/14")).toBeVisible();
+    await settle();
+    expect(within(region).getAllByText("아직")).toHaveLength(2);
+    expect(within(region).queryByText("0/0")).toBeNull();
+  });
+
+  it("그린 문제의 수를 주제 화면에 알린다", async () => {
+    practiceRoutes({ problems: [listOf(inLanguage("java"), inLanguage("kotlin"))()], owner: [ownerNo()] }, unexpectedCalls);
+    const report = vi.fn();
+    render(<PracticeCountContext.Provider value={report}><PracticeList topic={TOPIC} /></PracticeCountContext.Provider>);
+    await practiceRegion();
+    expect(report).toHaveBeenLastCalledWith(2);
   });
 });

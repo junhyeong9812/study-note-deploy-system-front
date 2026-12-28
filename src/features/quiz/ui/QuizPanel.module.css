@@ -1,50 +1,93 @@
-/* 퀴즈 칸 — 높이 · 스크롤 · 바깥 여백은 CsTopicView 의 칸이 준다. 색은 기존 토큰만. */
-.panel { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
-.position { font-size: var(--text-xs); color: var(--muted); }
-.quiet { color: var(--muted); font-size: var(--text-sm); }
-.label { font-size: var(--text-sm); font-weight: 700; }
+/* 퀴즈 칸 — 높이 · 스크롤 · 바깥 여백은 놓인 칸이 준다(좌우 여백은 --side-pad, 바탕은 --band). 아래 여백만은 여기서 준다 —
+   스크롤하는 칸의 아래 여백이 있으면 붙은 채점 줄 밑으로 글이 비친다 */
+.panel { min-width: 0; }
+.progress { padding-bottom: var(--space-4); }
+.head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+.title { font-size: var(--text-lg); line-height: 28px; }
+.count { color: var(--muted); font-size: var(--text-xs); }
+
+/* 질문마다의 칸 — 한 줄에 아홉 */
+.cells { list-style: none; display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 4px; margin: var(--space-3) 0 var(--space-2); }
+.cells > li { display: flex; min-width: 0; }
+.cells > li > [role="img"] { width: 100%; height: 30px; font-size: var(--text-xs); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px var(--space-4); color: var(--muted); font-size: var(--text-xs); line-height: 20px; }
+.legend > span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+
+.solving { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.solving:not(:has(> .actions)) { padding-bottom: var(--space-6); }
+.position { color: var(--muted); font-size: var(--text-2xs); line-height: 16px; }
+.quiet { color: var(--muted); font-size: var(--text-sm); line-height: 22px; }
+.label { font-size: var(--text-sm); font-weight: 700; line-height: 20px; }
+.hiddenLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* 질문 · 정답 글의 긴 코드 블록은 칸 안에서 가로로 스크롤한다 */
-.question, .correctAnswer { min-width: 0; }
-.question :global(pre), .correctAnswer :global(pre) { max-width: 100%; overflow-x: auto; }
+.question { min-width: 0; font-weight: 500; line-height: 26px; }
+.question :global(.markdown > :first-child), .correctAnswerText :global(.markdown > :first-child) { margin-top: 0; }
+.question :global(.markdown > :last-child), .correctAnswerText :global(.markdown > :last-child) { margin-bottom: 0; }
+.question :global(pre), .correctAnswerText :global(pre) { max-width: 100%; overflow-x: auto; }
+.correctAnswerText :global(:is(h1, h2, h3)) { font-size: var(--text-md); }
 
 .answerBox {
-  width: 100%; min-height: 6.5rem; resize: vertical;
+  display: block; width: 100%; min-height: 112px; resize: vertical;
   padding: var(--space-2) var(--space-3); border: 1px solid var(--edge); border-radius: var(--radius-md);
-  background: var(--bg); color: var(--fg); font: inherit; font-size: var(--text-sm); line-height: 1.55;
+  background: var(--bg); color: var(--fg); font: inherit; font-size: var(--text-sm); line-height: 22px;
 }
+.answerBox::placeholder { color: var(--muted); opacity: 1; }
 .answerBox[readonly] { color: var(--muted); }
+.solving .submit { align-self: flex-end; }
+.solving .alone { align-self: flex-start; }
 
-.button, .gradeButton {
-  align-self: flex-start;
-  border: 1.5px solid var(--edge); border-radius: var(--radius-sm);
-  background: var(--bg); color: var(--fg); cursor: pointer;
-  padding: var(--space-1) var(--space-3); font-size: var(--text-sm); line-height: 1.4;
+.myAnswerText {
+  margin-top: var(--space-1); padding-left: var(--space-3); border-left: 2px solid var(--edge);
+  white-space: pre-wrap; overflow-wrap: break-word; font-size: 0.9375rem; line-height: 25px;
 }
-.button:disabled, .gradeButton:disabled { cursor: default; color: var(--muted); }
 
-.myAnswer {
-  padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--code-bg);
+.correctAnswerHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
+/* 답을 내면 초점이 이 제목으로 온다 — 붙은 채점 줄에 가리지 않고 글의 앞부분까지 보이게 스크롤된다 */
+.correctAnswerHead > h3 { scroll-margin-bottom: calc(var(--dock-height, 0px) + 16rem); }
+.correctAnswerTitle { min-width: 0; color: var(--muted); font-size: var(--text-sm); line-height: 20px; }
+.correctAnswerText {
+  max-height: 232px; overflow-y: auto; margin-top: var(--space-1); padding: var(--space-3);
+  border: 1px solid var(--line); background: var(--bg); font-size: var(--text-sm); line-height: 22px;
 }
-.myAnswerText { white-space: pre-wrap; overflow-wrap: break-word; font-size: var(--text-sm); }
 
-.correctAnswer { border-top: 1px solid var(--line); padding-top: var(--space-3); }
-.correctAnswerTitle { font-size: var(--text-xs); color: var(--muted); font-weight: 600; }
-
-.grades { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.gradeButton[aria-pressed="true"] { border: 2px solid var(--fg); color: var(--fg); font-weight: 700; }
+/* 채점 줄 — 스크롤하는 칸의 아래(좁은 화면에서는 아래 막대 위)에 붙는다 */
+.actions {
+  position: sticky; bottom: var(--dock-height, 0px); z-index: 1; display: flex; gap: var(--space-2);
+  margin: 0 calc(-1 * var(--side-pad, 0px)); padding: var(--space-3) var(--side-pad, 0px);
+  border-top: 1px solid var(--line); background: var(--band);
+}
+.grades { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.actions .gradeButton { gap: 6px; min-width: 0; padding: 0 2px; background: var(--bg); white-space: nowrap; }
+.actions .gradeButton[aria-pressed="true"] { border: 2px solid var(--fg); color: var(--fg); }
+.actions .next { flex: none; margin-left: auto; padding: 0 var(--space-3); white-space: nowrap; }
 
 /* 알림 — 왼쪽의 굵은 테두리(색만으로 뜻을 전하지 않게 글이 함께 있다) */
 .notice {
-  border-left: 2px solid var(--fg); background: var(--band);
-  padding: var(--space-2) var(--space-3); font-size: var(--text-sm);
+  border-left: 2px solid var(--fg); background: var(--bg);
+  padding: var(--space-2) var(--space-3); font-size: var(--text-sm); line-height: 22px;
 }
 
-/* 모델의 의견 — 얇은 테두리의 상자. 채점 단추 아래에 두어 늦게 와도 단추가 움직이지 않는다 */
-.opinion {
-  display: flex; flex-direction: column; gap: var(--space-2);
-  border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3);
+/* 모델의 의견 — 정답과 채점 줄 사이 */
+.opinion { display: flex; flex-direction: column; gap: var(--space-1); padding-bottom: var(--space-3); }
+.opinionText { white-space: pre-wrap; overflow-wrap: break-word; font-size: var(--text-sm); line-height: 22px; }
+.opinionDisclaimer { font-size: var(--text-2xs); line-height: 18px; color: var(--muted); }
+
+/* 화면에 붙은 낮은 칸(노트북 — CsTopicView 와 같은 경계) — 답 칸과 "답 내기"가 처음부터 보이게 */
+@media (min-width: 1200px) and (min-height: 641px) and (max-height: 800px) {
+  .progress { padding-bottom: var(--space-2); }
+  .cells { margin-top: var(--space-2); }
+  .cells > li > [role="img"] { height: 24px; }
+  .solving { gap: var(--space-2); }
+  .solving:not(:has(> .actions)) { padding-bottom: var(--space-3); }
+  .question { line-height: 24px; }
+  .answerBox { height: 62px; min-height: 0; }   /* 두 줄 — 끌어서 늘린다 */
 }
-.opinionHead { font-size: var(--text-xs); color: var(--muted); font-weight: 700; }
-.opinionText { white-space: pre-wrap; overflow-wrap: break-word; font-size: var(--text-sm); line-height: 1.55; }
-.opinionDisclaimer { font-size: var(--text-xs); color: var(--muted); }
+
+@media (max-width: 1199px) {
+  .cells > li > [role="img"] { height: 34px; }
+  .solving .submit, .solving .alone, .actions .gradeButton, .actions .next { min-height: 44px; }
+  .answerBox { font-size: var(--text-md); line-height: 24px; }   /* 16px 아래면 iOS 가 누를 때 화면을 키운다 */
+}
+/* 가장 좁은 폰 — 고른 단추의 표와 ✓ 가 테두리에 닿지 않게 */
+@media (max-width: 359px) { .actions .gradeButton { gap: 3px; } }

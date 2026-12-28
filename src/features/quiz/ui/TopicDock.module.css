@@ -1,0 +1,15 @@
+/* 좁은 화면의 아래 막대 — 지금 보는 것은 위의 굵은 줄과 흰 바탕. 쪽의 끝에서는 푸터 위에 선다(sticky) */
+.dock {
+  position: sticky; bottom: 0; z-index: 9; order: 9; display: flex; flex: none; height: var(--dock-height, 60px); margin-top: auto;
+  border-top: 1px solid var(--edge); background: var(--band);
+}
+.dock button {
+  flex: 1 1 auto; min-width: 0; padding: 0 var(--space-1); border: 0; border-left: 1px solid var(--line); border-top: 3px solid transparent; border-bottom: 3px solid transparent;
+  background: none; color: var(--fg); cursor: pointer; font-size: var(--text-sm); font-weight: 700; line-height: 18px; outline-offset: -3px;
+}
+.dock button:first-child { border-left: 0; }
+.dock button[aria-current] { border-top-color: var(--fg); background: var(--bg); }
+.dock small { display: block; color: var(--muted); font-size: var(--text-2xs); font-weight: 400; }
+@media (max-width: 359px) { .dock button { font-size: var(--text-xs); } }
+/* 강제 색 모드는 투명한 테두리에 색을 준다 — 굵은 줄은 지금 것에만 */
+@media (forced-colors: active) { .dock button { border-bottom-color: Canvas; } .dock button:not([aria-current]) { border-top-color: Canvas; } }

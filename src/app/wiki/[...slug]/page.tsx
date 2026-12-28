@@ -1,4 +1,5 @@
 import Link from "next/link";
+import button from "@/shared/ui/button.module.css";
 import { notFound } from "next/navigation";
 import WikiView, { FolderView, SubjectView } from "@/features/wiki/ui/WikiView";
 import Markdown from "@/features/wiki/ui/Markdown";
@@ -66,7 +67,7 @@ async function OldRevisionPage({ currentPath, at, requestId }: { currentPath: st
   }
   if (missing) notFound();
   const body = <OldRevisionView currentHref={`/wiki/${currentPath}`} revision={revision} markdown={markdown} />;
-  return <WikiView treeData={treeData} folder={folder} folderPath={folderPath} body={body} chatDocPath={null} />;
+  return <WikiView treeData={treeData} folder={folder} folderPath={folderPath} currentPath={currentPath} body={body} chatDocPath={null} />;
 }
 
 /** app = 라우팅만 — 노드 판별·데이터 로드 후 feature View에 위임 */
@@ -121,7 +122,7 @@ export default async function WikiPage({ params, searchParams }: WikiPageProps) 
     const pathLine = topicPlace || studyAvailable ? (
       <>
         {topicPlace && <TopicPathLine place={topicPlace} />}
-        {studyAvailable && <p><Link href={`/study/${quizTopic}`}>단계로 공부하기</Link></p>}
+        {studyAvailable && <p><Link href={`/study/${quizTopic}`} className={button.secondary}>단계로 공부하기</Link></p>}
       </>
     ) : null;
     // 절을 받았으면 정리 글의 원문은 싣지 않는다(절들의 markdown 을 이은 것과 같은 글 — 쪽에 두 번 실리지 않게) · 경로는 채팅 · B 창이 쓴다
@@ -186,6 +187,6 @@ export default async function WikiPage({ params, searchParams }: WikiPageProps) 
     chatDocPath = singleDoc.path;
     wide = true;
   }
-  return <WikiView treeData={treeData} folder={folder} folderPath={folderPath} body={body}
+  return <WikiView treeData={treeData} folder={folder} folderPath={folderPath} currentPath={currentPath} body={body}
                    chatDocPath={chatDocPath} wide={wide} />;
 }

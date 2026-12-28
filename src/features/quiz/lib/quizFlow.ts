@@ -11,6 +11,7 @@ export type ProgressLoad = "none" | "loaded" | "unavailable";
 export interface QuestionStatus {
   answered: boolean; awaiting_grade: boolean; stage: string | null; next_review_on: string | null;
   due: boolean; has_outdated_attempts: boolean;
+  last_grade?: Grade | null;   // 마지막으로 매긴 채점 — 이 칸이 없는 옛 서버도 있다
 }
 export interface QuizQuestion { number: number; group: string | null; text: string; hash: string; status: QuestionStatus | null }
 export interface QuestionsData {

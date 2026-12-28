@@ -95,14 +95,15 @@ export function SubjectView({ node, docsByKind, extras }: {
   );
 }
 
-export default function WikiView({ folder, folderPath, body, chatDocPath, wide }: {
+export default function WikiView({ folder, folderPath, currentPath, body, chatDocPath, wide }: {
   treeData: TreeData;               // 호출부 호환용(레이아웃은 folder만 사용)
   folder: TreeNode; folderPath: string; body: React.ReactNode;
+  currentPath?: string;             // 열린 쪽의 경로 — 트리에서 그 줄을 표시한다
   chatDocPath?: string | null;      // 페이지 기본 챗 문서 (이슈 #25) — 렌더·토글은 LayoutShell 소유
   wide?: boolean;                   // 분할 리더 — 본문 폭 캡·패딩 제거(전폭 사용)
 }) {
   return (
-    <LayoutShell header={<Header />} sidebar={<DrillSidebar folder={folder} folderPath={folderPath} />}
+    <LayoutShell header={<Header />} sidebar={<DrillSidebar folder={folder} folderPath={folderPath} currentPath={currentPath} />}
                  chatDocPath={chatDocPath} wide={wide}>
       {body}
     </LayoutShell>

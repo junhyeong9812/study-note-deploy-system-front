@@ -1,20 +1,37 @@
 /* 번호 칸 — 시작 전이 바탕이고 상태마다 채움이나 테두리의 모양이 다르다(색을 빼도 갈린다) */
 .cell {
-  display: inline-flex; flex: none; align-items: center; justify-content: center;
+  position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center;
   min-width: 24px; height: 24px; border: 1.5px solid var(--edge); border-radius: var(--radius-sm);
   background: var(--bg); color: var(--muted); font-size: var(--text-2xs); font-weight: 700; line-height: 1;
 }
 .mark { min-width: 14px; height: 14px; border-radius: 2px; }
-.cell[data-state="now"] { border: 2px solid var(--now-ring); background: var(--now); color: var(--on-now); }
 .cell[data-state="done"] { border-color: var(--done); background: var(--done); color: var(--on-done); }
 .cell[data-state="part"] { border-color: var(--done); background: linear-gradient(to top, var(--soft) 50%, var(--bg) 50%); color: var(--fg); }
 .cell[data-state="noQuiz"] { border-style: dotted; }
+.cell[data-state="answered"] { border-color: var(--done); background: linear-gradient(to top, var(--done) 4px, var(--bg) 4px); color: var(--fg); }
+.cell[data-state="awaiting"] { border-color: var(--done); border-style: dashed; color: var(--fg); }
+.cell[data-state="bad"] { border: 2px solid var(--fail); background: var(--fail-band); color: var(--fail); }
+.cell[data-state="bad"]::after { content: ""; position: absolute; top: 0; right: 0; width: 8px; height: 8px; background: var(--fail); clip-path: polygon(0 0, 100% 0, 100% 100%); }
+/* 지금 — 상태의 채움을 덮는다. 채점을 아는 칸은 채움을 남기고 바깥에 두른다 */
+.cell[data-now]:not([data-state="done"], [data-state="part"], [data-state="bad"]), .cell[data-state="now"] { border: 2px solid var(--now-ring); background: var(--now); color: var(--on-now); }
+.cell[data-now]:is([data-state="done"], [data-state="part"], [data-state="bad"]) { outline: 2px solid var(--now-ring); outline-offset: 1px; }
+/* 오늘 복습 — 상태에 겹치는 왼쪽 위의 표 */
+.cell[data-due]::before {
+  content: ""; position: absolute; top: -4px; left: -4px; width: 10px; height: 10px;
+  border: 1.5px solid var(--now-ring); border-radius: 2px; background: var(--now);
+}
 
 /* 강제 색 모드는 바탕색을 지운다 — 채움이 뜻이므로 시스템 색으로 다시 칠한다(반 채움은 번호를 가리지 않게 아래의 4분의 1) */
 @media (forced-colors: active) {
   .cell { forced-color-adjust: none; border-color: CanvasText; background: Canvas; color: CanvasText; }
-  .cell[data-state="now"] { border-color: CanvasText; background: Highlight; color: HighlightText; }
   .cell[data-state="done"] { border-color: CanvasText; background: CanvasText; color: Canvas; }
   .cell[data-state="part"] { border-color: CanvasText; background: linear-gradient(to top, CanvasText 25%, Canvas 25%); color: CanvasText; }
+  .cell[data-state="answered"] { border-color: CanvasText; background: linear-gradient(to top, CanvasText 4px, Canvas 4px); }
+  .cell[data-state="awaiting"] { border-color: CanvasText; }
+  .cell[data-state="bad"] { border-color: CanvasText; background: Canvas; color: CanvasText; }
+  .cell[data-state="bad"]::after { background: CanvasText; }
+  .cell[data-now]:is([data-state="done"], [data-state="part"], [data-state="bad"]) { outline-color: Highlight; }
+  .cell[data-now]:not([data-state="done"], [data-state="part"], [data-state="bad"]), .cell[data-state="now"] { border-color: CanvasText; background: Highlight; color: HighlightText; }
+  .cell[data-due]::before { border-color: Canvas; background: Highlight; }
   .mark[data-state="part"] { background: linear-gradient(to top, CanvasText 50%, Canvas 50%); }
 }
