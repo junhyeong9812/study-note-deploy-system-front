@@ -236,6 +236,12 @@ describe("작업 화면의 css", () => {
     expect(minHeightOf(rule)).toBeGreaterThanOrEqual(24);
   });
 
+  it("폴더 · 탭 · 테스트 파일이 많아도 편집기의 높이를 누르지 않는다 — 폴더 줄은 높이에 한계가 있고 나머지 둘은 옆으로 민다", () => {
+    expect(css).toMatch(/\.tools \{[^}]*max-height: 104px; overflow-y: auto;/);
+    expect(css).toMatch(/\.tabs \{[^}]*overflow-x: auto;/);
+    expect(css).toMatch(/\.tests \{[^}]*overflow-x: auto;/);
+  });
+
   it("강제 색에서 고른 것 · 열린 탭 · 통과한 칸이 갈린다", () => {
     const forced = css.split("@media (forced-colors: active)")[1];
     expect(forced).toMatch(/\.tabs button:not\(\[aria-current\]\) \{ border-top-color: Canvas; \}/);

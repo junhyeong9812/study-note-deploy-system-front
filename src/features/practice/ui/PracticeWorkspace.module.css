@@ -61,7 +61,8 @@
   background: none; color: var(--muted); cursor: pointer; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--text-xs); white-space: nowrap;
 }
 .tabs button[aria-current] { border-top-color: var(--fg); background: var(--bg); color: var(--fg); font-weight: 700; }
-.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-4); min-height: 36px; padding: var(--space-1) var(--space-4); border-bottom: 1px solid var(--line); }
+/* 폴더가 많으면 세 줄 남짓에서 안으로 스크롤한다 — 편집기의 높이를 누르지 않게 */
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-4); min-height: 36px; max-height: 104px; overflow-y: auto; scrollbar-width: thin; padding: var(--space-1) var(--space-4); border-bottom: 1px solid var(--line); }
 .tools > * { flex: none; }
 .tool {
   min-height: 28px; border: 0; background: none; color: var(--fg); cursor: pointer; font-size: var(--text-xs); font-weight: 700; white-space: nowrap;
