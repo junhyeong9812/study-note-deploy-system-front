@@ -84,6 +84,18 @@ describe("떠난 파일의 되돌리기 이력", () => {
     expect(text()).toBe("같은 글\n");
   });
 
+  it("지운 파일을 같은 이름으로 새로 만들어도 지운 파일의 이력이 들어오지 않는다", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    vi.spyOn(window, "prompt").mockReturnValue("empty.py");
+    const { press, open, text, typeAndErase, undoOnce } = await openWorkspace({ problem: [ok(problemData({ starter: [...FILES, { path: "empty.py", content: "" }] }))] });
+    await open("empty.py");
+    typeAndErase();
+    await press("지우기");
+    await press("새 파일");
+    undoOnce();
+    expect(text()).toBe("");
+  });
+
   it("이름을 바꿔 비운 자리에 새로 생긴 파일도 앞 파일의 이력을 받지 않는다", async () => {
     const prompt = vi.spyOn(window, "prompt").mockReturnValueOnce("moved.py").mockReturnValueOnce("b.py");
     const { press, open, text, typeAndErase, undoOnce } = await openWorkspace();
