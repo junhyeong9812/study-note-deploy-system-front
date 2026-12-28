@@ -207,9 +207,61 @@ describe("테스트마다의 번호 칸", () => {
     expect(cells.map((cell) => cell.getAttribute("data-state"))).toEqual(["done", "bad", "noQuiz", "bad"]);
     expect(result).toHaveTextContent("통과 1실패 2건너뜀 1");
     const rows = within(within(result).getByRole("list", { name: "a" })).getAllByRole("listitem");
-    expect(rows.map((row) => within(row).getByRole("img").getAttribute("aria-label"))).toEqual(["1번 통과", "3번 건너뜀", "4번 실패"]);
+    expect(rows.map((row) => within(row).getByRole("img").getAttribute("aria-label"))).toEqual(["4번 실패", "3번 건너뜀"]);
     expect(rows[1]).toHaveTextContent("건너뜀");
     expect(within(rows[1]).getByText("건너뜀")).not.toHaveAttribute("data-passed");
+  });
+
+  const mixed = [
+    { ...testOf("a::one", "passed"), message: "통과의 글" }, { ...testOf("a::two", "skipped"), message: "건너뛴 까닭" }, { ...testOf("a::three", "failed"), message: "실패한 까닭" },
+    testOf("a::four", "passed"), testOf("a::five", "error"), testOf("b::six", "failed"), testOf("b::seven", "passed"),
+  ];
+  const rowsOf = (container: HTMLElement, list: string) => within(within(container).getByRole("list", { name: list })).getAllByRole("listitem");
+  const numbersOf = (container: HTMLElement, list: string) => rowsOf(container, list).map((row) => within(row).getByRole("img").getAttribute("aria-label"));
+  const readMixedResult = async (more: PracticeRouteScript = {}) => {
+    const { user } = renderOwner({ submit: [ok(verdictResult("failed", { tests: mixed })), ok(verdictResult("failed", { tests: mixed }))], ...more });
+    await user.click(await submitReady());
+    return { user, result: await screen.findByRole("region", { name: "채점 결과" }) };
+  };
+
+  it("실패가 있는 묶음은 실패 → 건너뜀 → 접은 통과의 차례이고 번호는 위의 칸과 같다 — 접은 통과는 그 묶음만 펴지고 다시 접힌다", async () => {
+    const { user, result } = await readMixedResult();
+    expect(numbersOf(result, "a")).toEqual(["3번 실패", "5번 실패", "2번 건너뜀"]);
+    const toggle = within(result).getByRole("button", { name: "a — 통과 2 펼치기" });
+    expect(toggle).toHaveTextContent(/^통과 2 펼치기$/);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(result).not.toHaveTextContent("a::one");
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveAccessibleName("a — 통과 2 접기");
+    expect(numbersOf(result, "a — 통과")).toEqual(["1번 통과", "4번 통과"]);
+    expect(within(result).getByRole("button", { name: "b — 통과 1 펼치기" })).toHaveAttribute("aria-expanded", "false");
+    await user.click(toggle);
+    expect(within(result).queryByRole("list", { name: "a — 통과" })).toBeNull();
+  });
+
+  it("통과가 아닌 줄은 까닭이 이름보다 먼저 읽히고, 통과의 줄은 이름이 먼저다", async () => {
+    const { user, result } = await readMixedResult();
+    await user.click(within(result).getByRole("button", { name: "a — 통과 2 펼치기" }));
+    const [failed, , skipped] = rowsOf(result, "a");
+    expect(failed.textContent).toMatch(/실패한 까닭.*a::three/);
+    expect(skipped.textContent).toMatch(/건너뛴 까닭.*a::two/);
+    expect(rowsOf(result, "a — 통과")[0].textContent).toMatch(/a::one.*통과의 글/);
+  });
+
+  it("펴 둔 통과는 그 결과의 것이다 — 새 결과가 오면 다시 접힌다", async () => {
+    const { user, result } = await readMixedResult();
+    await user.click(within(result).getByRole("button", { name: "a — 통과 2 펼치기" }));
+    await user.click(await submitReady());
+    await waitFor(() => expect(screen.getByRole("button", { name: "a — 통과 2 펼치기" })).toHaveAttribute("aria-expanded", "false"));
+  });
+
+  it("전부 통과한 묶음에는 접은 통과의 단추가 따로 없고, 통과가 없는 묶음에도 없다", async () => {
+    const tests = [testOf("a::one", "passed"), testOf("b::two", "failed")];
+    const { user, result } = await readMixedResult({ submit: [ok(verdictResult("failed", { tests }))] });
+    await user.click(within(result).getByRole("button", { name: "a — 통과 1 / 1" }));
+    expect(numbersOf(result, "a")).toEqual(["1번 통과"]);
+    expect(within(result).queryByRole("button", { name: /펼치기|접기/ })).toBeNull();
   });
 
   it("테스트를 돌리지 못한 판정(컴파일 오류 등)에는 칸도 범례도 없다", async () => {

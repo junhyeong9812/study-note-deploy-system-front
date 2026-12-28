@@ -86,18 +86,20 @@ function TestCells({ tests }: { tests: readonly TestResult[] }) {
   );
 }
 
-/** 테스트의 줄들 — 접근성 이름이 묶음의 파일 이름 또는 "테스트마다"인 목록 */
+/** 테스트의 줄들 — 접근성 이름이 묶음의 파일 이름 또는 "테스트마다"인 목록. 통과가 아닌 줄은 까닭(메시지)이 이름보다 먼저 */
 function TestList({ label, tests }: { label: string; tests: readonly NumberedTest[] }) {
   return (
     <ul aria-label={label} className={styles.testList}>
       {tests.map(({ test, index }) => {
         const { state, word } = outcomeOf(test);
+        const message = test.message !== null && test.message.trim() !== "" && <pre className={styles.message}>{test.message}</pre>;
         return (
           <li key={`${index}:${test.name}`} className={styles.testItem}>
             <NumberCell number={index + 1} state={state} word={word} />{" "}
+            {state !== "done" && message}
             <span className={styles.outcome} data-passed={state === "done" ? "true" : state === "bad" ? "false" : undefined}>{word}</span>{" "}
             <code className={styles.testName}>{test.name}</code>
-            {test.message !== null && test.message.trim() !== "" && <pre className={styles.message}>{test.message}</pre>}
+            {state === "done" && message}
           </li>
         );
       })}
@@ -105,16 +107,37 @@ function TestList({ label, tests }: { label: string; tests: readonly NumberedTes
   );
 }
 
+/** 통과가 아닌 것이 있는 묶음의 줄 — 실패 → 건너뜀 → 접은 통과. 번호는 받은 차례의 것 그대로라 위의 칸과 맞는다 */
+function MixedTestList({ file, tests, passedShown, onTogglePassed }: {
+  file: string; tests: readonly NumberedTest[]; passedShown: boolean; onTogglePassed: () => void;
+}) {
+  const of = (kind: ReturnType<typeof outcomeOf>) => tests.filter(({ test }) => outcomeOf(test) === kind);
+  const passed = of(OUTCOME_CELLS.passed);
+  const passedToggleText = `통과 ${passed.length} ${passedShown ? "접기" : "펼치기"}`;
+  return (
+    <>
+      <TestList label={file} tests={[...of(OUTCOME_CELLS.failed), ...of(OUTCOME_CELLS.skipped)]} />
+      {passed.length > 0 && (
+        <button type="button" className={`${styles.testGroupToggle} ${styles.passedToggle}`} aria-expanded={passedShown} aria-label={`${file} — ${passedToggleText}`} onClick={onTogglePassed}>
+          {passedToggleText}
+        </button>
+      )}
+      {passedShown && <TestList label={`${file} — 통과`} tests={passed} />}
+    </>
+  );
+}
+
 /** 판정의 색 — 통과와 실패만. 시간 초과 · 거절처럼 다른 판정은 글의 색 */
 const passedMarkOf = (status: Verdict) => (status === "passed" ? "true" : status === "failed" ? "false" : undefined);
 
 /** 판정 하나의 몸 — 방금의 결과와 지난 제출이 같이 쓴다.
- *  묶음은 처음에 전부 통과면 접고 하나라도 통과가 아니면 편다. 사람이 누른 펼침은 그 결과(응답 객체 하나)의 것이라
+ *  묶음은 처음에 전부 통과면 접고 하나라도 통과가 아니면 편다(그 안의 통과는 접는다). 사람이 누른 펼침은 그 결과(응답 객체 하나)의 것이라
  *  받은 결과가 바뀌면 버린다 — submission_id 는 같거나 둘 다 null 일 수 있어 결과 객체 자체로 가른다 */
 function ResultBody({ result, Heading }: { result: SubmissionResultData; Heading: "h2" | "h3" }) {
   // 펼침 기록의 열쇠는 러너가 준 파일 이름이라 Map 으로 든다 — 그냥 객체면 `__proto__` · `constructor` 같은 이름이 내장 속성에 걸린다
-  const [chosen, setChosen] = useState<{ result: SubmissionResultData; expanded: ReadonlyMap<string, boolean> }>({ result, expanded: new Map() });
-  const chosenExpanded = chosen.result === result ? chosen.expanded : new Map<string, boolean>();
+  const [chosen, setChosen] = useState<{ result: SubmissionResultData; expanded: ReadonlyMap<string, boolean>; passedShown: ReadonlySet<string> }>(
+    { result, expanded: new Map(), passedShown: new Set() });
+  const { expanded: chosenExpanded, passedShown } = chosen.result === result ? chosen : { expanded: new Map<string, boolean>(), passedShown: new Set<string>() };
   const passedCount = result.tests.filter(isPassed).length;
   const { groups, ungrouped } = groupByTestFile(result.tests);
   const GroupHeading = Heading === "h2" ? "h3" : "h4";
@@ -131,7 +154,12 @@ function ResultBody({ result, Heading }: { result: SubmissionResultData; Heading
         const groupPassedCount = tests.filter(({ test }) => isPassed(test)).length;
         const allPassed = groupPassedCount === tests.length;
         const expanded = chosenExpanded.get(file) ?? !allPassed;
-        const toggle = () => setChosen({ result, expanded: new Map(chosenExpanded).set(file, !expanded) });
+        const toggle = () => setChosen({ result, passedShown, expanded: new Map(chosenExpanded).set(file, !expanded) });
+        const togglePassed = () => {
+          const next = new Set(passedShown);
+          if (!next.delete(file)) next.add(file);
+          setChosen({ result, expanded: chosenExpanded, passedShown: next });
+        };
         return (
           <div key={file} className={styles.testGroup}>
             <GroupHeading className={styles.testGroupTitle} data-passed={allPassed ? "true" : undefined}>
@@ -139,7 +167,8 @@ function ResultBody({ result, Heading }: { result: SubmissionResultData; Heading
                 {`${file} — 통과 ${groupPassedCount} / ${tests.length}`}
               </button>
             </GroupHeading>
-            {expanded && <TestList label={file} tests={tests} />}
+            {expanded && (allPassed ? <TestList label={file} tests={tests} />
+              : <MixedTestList file={file} tests={tests} passedShown={passedShown.has(file)} onTogglePassed={togglePassed} />)}
           </div>
         );
       })}

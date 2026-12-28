@@ -139,6 +139,19 @@ const submitBodyOf = (call: BackendCall) => JSON.parse(call.body) as SubmissionB
 const nameOf = (element: HTMLElement) => element.getAttribute("aria-label") ?? element.textContent ?? "";
 const fileButtonNames = () => within(region("파일")).getAllByRole("button").map(nameOf);
 
+/** 묶음의 모든 줄을 보이는 차례로 — 통과가 아닌 것이 있는 묶음은 실패 → 건너뜀이 먼저이고, 접힌 통과는 펼쳐서 그 뒤에 잇는다 */
+function allGroupItems(container: HTMLElement, file: string): HTMLElement[] {
+  const itemsOf = (name: string) => within(within(container).getByRole("list", { name })).getAllByRole("listitem");
+  const items = itemsOf(file);
+  const passedToggle = within(container).queryAllByRole("button").find((toggle) => {
+    const name = toggle.getAttribute("aria-label") ?? "";
+    return name.startsWith(`${file} — 통과 `) && /(펼치기|접기)$/.test(name);
+  });
+  if (passedToggle === undefined) return items;
+  if (passedToggle.getAttribute("aria-expanded") === "false") fireEvent.click(passedToggle);
+  return [...items, ...itemsOf(`${file} — 통과`)];
+}
+
 // =====================================================================================================
 describe("작업 화면 — 문제를 연다", () => {
   it("문제를 그 경로로 부르고, 부르는 동안 '불러오는 중'이 보인다", async () => {
@@ -508,14 +521,14 @@ describe("작업 화면 — 제출", () => {
     expect(within(resultRegion).getByRole("heading", { name: VERDICT_LABEL.failed })).toBeVisible();
     expect(resultRegion).toHaveTextContent("통과 1 / 3");
     // P5(§25): 이름이 `test_solution.py::…` 라 그 파일의 묶음(list 이름 = 파일)에 든다
-    const testItems = within(within(resultRegion).getByRole("list", { name: "test_solution.py" })).getAllByRole("listitem");
+    const testItems = allGroupItems(resultRegion, "test_solution.py");
     expect(testItems).toHaveLength(3);
-    expect(testItems[0]).toHaveTextContent("test_solution.py::test_zero");
-    expect(testItems[0]).toHaveTextContent("통과");
+    expect(testItems[0]).toHaveTextContent("실패");
+    expect(testItems[0]).toHaveTextContent("assert 0 == 8");
     expect(testItems[1]).toHaveTextContent("실패");
-    expect(testItems[1]).toHaveTextContent("assert 0 == 8");
-    expect(testItems[2]).toHaveTextContent("실패");
-    expect(testItems[2]).toHaveTextContent("NameError: x");
+    expect(testItems[1]).toHaveTextContent("NameError: x");
+    expect(testItems[2]).toHaveTextContent("test_solution.py::test_zero");
+    expect(testItems[2]).toHaveTextContent("통과");
     expect(resultRegion).toHaveTextContent("== 3 tests, 1 passed ==");
     expect(resultRegion).toHaveTextContent("테스트가 덮어쓴 경로: conftest.py");
     expect(resultRegion).toHaveTextContent("러너가 받지 않은 경로: data.bin");
@@ -1137,8 +1150,7 @@ describe("채점 결과 — 테스트 파일별로 묶는다", () => {
   ];
 
   /** 묶음의 list 하나의 줄 */
-  const groupItems = (container: HTMLElement, file: string) =>
-    within(within(container).getByRole("list", { name: file })).getAllByRole("listitem");
+  const groupItems = allGroupItems;
 
   /** 접힌 묶음을 머리의 단추로 펼친다(전부 통과한 묶음은 처음엔 접혀 있다 — 아래 describe "통과한 묶음은 접는다") */
   function expandGroup(container: HTMLElement, head: string) {
@@ -1161,17 +1173,17 @@ describe("채점 결과 — 테스트 파일별로 묶는다", () => {
     return findRegion("채점 결과");
   }
 
-  it("방금의 결과: 파일마다 머리(파일 이름 · 그 파일의 통과 수/전체) — 묶음은 처음 나온 차례, 묶음 안은 받은 차례", async () => {
+  it("방금의 결과: 파일마다 머리(파일 이름 · 그 파일의 통과 수/전체) — 묶음은 처음 나온 차례, 묶음 안은 실패 → 통과(저마다 받은 차례)", async () => {
     const resultRegion = await submitAndReadResult(DESIGN_TESTS);
     expectGroupHeadings(resultRegion, 3, ["test_behavior — 통과 1 / 2", "test_structure — 통과 2 / 3"]);
 
     const behavior = groupItems(resultRegion, "test_behavior");
     expect(behavior).toHaveLength(2);
-    expect(behavior[0]).toHaveTextContent("test_behavior::test_order_earns_one_percent_points");
-    expect(behavior[0]).toHaveTextContent("통과");
-    expect(behavior[1]).toHaveTextContent("test_behavior::test_each_order_gets_its_own_id");
-    expect(behavior[1]).toHaveTextContent("실패");
-    expect(behavior[1]).toHaveTextContent("assert 1 == 2 — 동작 표지");
+    expect(behavior[0]).toHaveTextContent("test_behavior::test_each_order_gets_its_own_id");
+    expect(behavior[0]).toHaveTextContent("실패");
+    expect(behavior[0]).toHaveTextContent("assert 1 == 2 — 동작 표지");
+    expect(behavior[1]).toHaveTextContent("test_behavior::test_order_earns_one_percent_points");
+    expect(behavior[1]).toHaveTextContent("통과");
 
     const structure = groupItems(resultRegion, "test_structure");
     expect(structure.map((item) => item.textContent)).toEqual([
@@ -1330,12 +1342,11 @@ describe("채점 결과 — 통과한 묶음은 접고, 빈 메시지 칸은 그
     expectCollapsed(resultRegion, "test_boundaries", HEADS[1]);
     expectExpanded(resultRegion, "test_structure", HEADS[2]);
     expect(resultRegion).not.toHaveTextContent("test_cost::test_a");
-    expect(groupItemsOf(resultRegion, "test_structure")[1]).toHaveTextContent("assert 묻힌 실패 표지");
+    expect(groupItemsOf(resultRegion, "test_structure")[0]).toHaveTextContent("assert 묻힌 실패 표지");
     expect(resultRegion).toHaveTextContent("통과 5 / 6");
   });
 
-  const groupItemsOf = (container: HTMLElement, file: string) =>
-    within(within(container).getByRole("list", { name: file })).getAllByRole("listitem");
+  const groupItemsOf = allGroupItems;
 
   it.each(["failed", "error", "skipped", "xfailed"])("passed 가 아닌 것(outcome %s) 하나만 있어도 그 묶음은 펼친다", async (outcome) => {
     const { resultRegion } = await submitAndReadResult([
@@ -1498,7 +1509,7 @@ describe("채점 결과 — 통과한 묶음은 접고, 빈 메시지 칸은 그
       testOf("test_ok::test_c", "passed"),
     ]);
     expectExpanded(resultRegion, file, `${file} — 통과 1 / 2`);
-    expect(groupItemsOf(resultRegion, file)[1]).toHaveTextContent("내장 이름 묶음의 실패 표지");
+    expect(groupItemsOf(resultRegion, file)[0]).toHaveTextContent("내장 이름 묶음의 실패 표지");
     expectCollapsed(resultRegion, "test_ok", "test_ok — 통과 1 / 1");
   });
 
@@ -1535,8 +1546,8 @@ describe("채점 결과 — 통과한 묶음은 접고, 빈 메시지 칸은 그
     expect(drawn, "모두 펼친 뒤 받은 테스트와 그린 줄의 수가 다르다").toHaveLength(tests.length);
     const dupItems = groupItemsOf(resultRegion, "dup");
     expect(dupItems, "같은 이름 둘이 두 줄로 그려지지 않았다").toHaveLength(2);
-    expect(dupItems[0]).toHaveTextContent("통과");
-    expect(dupItems[1]).toHaveTextContent("같은 이름 둘째 표지");
+    expect(dupItems[0]).toHaveTextContent("같은 이름 둘째 표지");
+    expect(dupItems[1]).toHaveTextContent("통과");
     expect(groupItemsOf(resultRegion, "a")[0]).toHaveTextContent("a:::b");
     expect(drawn.filter((item) => (item.textContent ?? "").includes(longGrouped))).toHaveLength(1);
     expect(drawn.filter((item) => (item.textContent ?? "").includes("second line"))).toHaveLength(1);
@@ -1566,7 +1577,7 @@ describe("채점 결과 — 통과한 묶음은 접고, 빈 메시지 칸은 그
       testOf("test_group::test_failed", "failed", "assert 남는 메시지 표지"),
       testOf("loose_failed", "failed", "  앞뒤 공백도 그대로 표지  "),
     ]);
-    const [emptyItem, failedItem] = groupItemsOf(resultRegion, "test_group");
+    const [failedItem, emptyItem] = groupItemsOf(resultRegion, "test_group");
     expect(blankElementsIn(emptyItem)).toEqual([]);
     expect(failedItem).toHaveTextContent("assert 남는 메시지 표지");
     expect(blankElementsIn(failedItem)).toEqual([]);
@@ -2041,15 +2052,15 @@ describe("채점 결과 — JVM(Java · Kotlin)의 테스트 이름도 처음 ::
     const headings = within(resultRegion).queryAllByRole("heading", { level: 3 });
     expect(headings.map((heading) => heading.textContent)).toEqual(["lru.LruCacheTest — 통과 2 / 4", "lru.HelperTest — 통과 1 / 1"]);
 
-    const lruItems = within(within(resultRegion).getByRole("list", { name: "lru.LruCacheTest" })).getAllByRole("listitem");
+    const lruItems = allGroupItems(resultRegion, "lru.LruCacheTest");
     expect(lruItems.map((item) => item.textContent)).toEqual([
-      expect.stringContaining("lru.LruCacheTest::Eviction::evictsOldest()"),
       expect.stringContaining("lru.LruCacheTest::valued(int)[1]"),
       expect.stringContaining("lru.LruCacheTest::GetIsNotARead::get moves the key to most recent()"),
+      expect.stringContaining("lru.LruCacheTest::Eviction::evictsOldest()"),
       expect.stringContaining("lru.LruCacheTest::valued(int)[2]"),
     ]);
-    expect(lruItems[1]).toHaveTextContent("expected: <1> but was: <0> — 매개변수 표지");
-    expect(lruItems[2]).toHaveTextContent("expected: <[b, a]> but was: <[a, b]> — Kotlin 표지");
+    expect(lruItems[0]).toHaveTextContent("expected: <1> but was: <0> — 매개변수 표지");
+    expect(lruItems[1]).toHaveTextContent("expected: <[b, a]> but was: <[a, b]> — Kotlin 표지");
 
     // 전부 통과한 클래스는 접혀 있다 — 펼치면 그 줄이 있다
     const helperToggle = within(resultRegion).getByRole("button", { name: "lru.HelperTest — 통과 1 / 1" });
@@ -2082,7 +2093,7 @@ describe("채점 결과 — Go 의 테스트 이름도 처음 :: 앞으로 묶�
 
     const headings = within(resultRegion).queryAllByRole("heading", { level: 3 });
     expect(headings.map((heading) => heading.textContent)).toEqual(["lru — 통과 1 / 3", "lru/store — 통과 1 / 1"]);
-    const lruItems = within(within(resultRegion).getByRole("list", { name: "lru" })).getAllByRole("listitem");
+    const lruItems = allGroupItems(resultRegion, "lru");
     expect(lruItems.map((item) => item.textContent)).toEqual([
       expect.stringContaining("lru::TestCacheEvicts"),
       expect.stringContaining("lru::TestCacheEvicts::capacity_one"),
@@ -2108,7 +2119,7 @@ describe("채점 결과 — Rust 의 테스트 이름도 처음 :: 앞으로 묶
     const resultRegion = await findRegion("채점 결과");
     const headings = within(resultRegion).queryAllByRole("heading", { level: 3 });
     expect(headings.map((heading) => heading.textContent)).toEqual(["cache — 통과 1 / 2", "list — 통과 1 / 1"]);
-    const cacheItems = within(within(resultRegion).getByRole("list", { name: "cache" })).getAllByRole("listitem");
+    const cacheItems = allGroupItems(resultRegion, "cache");
     expect(cacheItems.map((item) => item.textContent)).toEqual([
       expect.stringContaining("cache::evicts_the_oldest"),
       expect.stringContaining("cache::eviction::capacity_one"),
