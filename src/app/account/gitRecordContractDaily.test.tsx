@@ -15,7 +15,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-const AUTO_RETRY = "자동으로 다시 저장합니다. 바로 하려면 '지금 저장'을 눌러 주세요.";
+const AUTO_RETRY = "자동으로 다시 저장합니다.";
 const RESUMES = "저장되면 하루 한 번 저장도 다시 이어집니다.";
 const SAVE_AGAIN = "잠시 뒤 '지금 저장'을 다시 눌러 주세요.";
 const TEN_MINUTES_MS = 10 * 60_000;

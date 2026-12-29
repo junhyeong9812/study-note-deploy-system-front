@@ -5,7 +5,7 @@ const SAVE_AGAIN = "잠시 뒤 '지금 저장'을 다시 눌러 주세요.";
 
 /** 저장하지 못한 까닭과 할 일. `automatic` 은 저절로 다시 할 때, `stopped` 는 멈췄을 때 `todo` 를 대신한다 */
 interface SaveFailure { happened: string; todo: string; automatic?: string; stopped?: string }
-const retriedAlone = (todo = SAVE_AGAIN) => ({ todo, automatic: "자동으로 다시 저장합니다. 바로 하려면 '지금 저장'을 눌러 주세요." });
+const retriedAlone = (todo = SAVE_AGAIN) => ({ todo, automatic: "자동으로 다시 저장합니다." });
 const resumedBySaving = (todo: string) => ({ todo, stopped: `${todo} 저장되면 하루 한 번 저장도 다시 이어집니다.` });
 
 const SAVE_FAILURES = new Map<string, SaveFailure>([

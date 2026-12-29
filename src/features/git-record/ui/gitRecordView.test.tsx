@@ -678,7 +678,7 @@ describe("늦게 온 답과 겹친 일", () => {
 
 describe("하루 한 번 저장", () => {
   const OVERDUE = "이틀 넘게 저장되지 않았습니다.";
-  const RETRIES = "자동으로 다시 저장합니다. 바로 하려면 '지금 저장'을 눌러 주세요.";
+  const RETRIES = "자동으로 다시 저장합니다.";
   const RESUMES = "저장되면 하루 한 번 저장도 다시 이어집니다.";
   /** 자동 저장이 있는 backend 의 연결 — 위의 LINK 에는 두 칸이 없다(옛 backend) */
   const DAILY = { ...LINK, overdue: false, next_auto_save_at: "2026-12-26T20:00:00Z" };
@@ -707,6 +707,13 @@ describe("하루 한 번 저장", () => {
   ] as const))("까닭 %s — %s: 저절로 다시 하는 연결에만 자동이라고 말한다", async (_reason, _label, link, text) => {
     await open(on(link));
     expect(screen.getByRole("alert").textContent).toBe(text);
+  });
+
+  it.each(REASONS.map(([reason]) => reason))("저절로 다시 하는 까닭 %s 는 누르라고 하지 않는다 — 실패한 직후에는 단추가 막혀 있다", async (reason) => {
+    await open(on({ ...DAILY, reason, last_attempt_at: "2026-12-26T02:59:00Z", next_manual_save_at: "2026-12-26T03:04:00Z" }));
+    expect(button("지금 저장")).toBeDisabled();
+    expect(screen.getByRole("alert")).toHaveTextContent(/자동으로 다시 저장합니다\.$/);
+    expect(panel()).not.toHaveTextContent("눌러 주세요");
   });
 
   it.each([
