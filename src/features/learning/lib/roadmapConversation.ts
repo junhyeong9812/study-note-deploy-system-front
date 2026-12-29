@@ -85,6 +85,8 @@ let visitorGeneration = 0;
 /** 마지막으로 알려진 사람 — 모르면 null. 칸이 없는 쪽에서 바뀐 것도 돌아왔을 때 알게 컴포넌트 밖에 둔다 */
 let knownPerson: string | null = null;
 const ANONYMOUS = "anonymous";
+/** 입력 칸의 글(보내지 못해 돌려놓은 질문 포함)을 쓴 사람 — 그때 몰랐으면 null. 로그인하지 않은 동안 남긴 글을 다른 계정에게 보이지 않으려고 둔다 */
+let draftAuthor: string | null = null;
 let hearsDeletion = false;
 
 function update(changes: Partial<RoadmapState>): void {
@@ -190,13 +192,14 @@ export function retryRoadmapConversation(): void {
 }
 
 /** 방문자가 바뀌었다(로그인 · 로그아웃 · 기록 지우기) — 앞사람의 대화 · 기다리는 질문 · 쓰던 글을 치우고 다시 받는다.
- *  거절(409)로 알게 된 것이면 방금 돌려놓은 질문과 그 까닭은 남긴다 */
-function resetVisitor({ keepsDraft }: { keepsDraft: boolean }): void {
+ *  거절(409 · 401)로 알게 된 것이면 방금 돌려놓은 질문과 그 까닭은 남긴다. 로그인한 것이면 쓰던 글만 남긴다 */
+function resetVisitor({ keepsDraft, keepsNotice = keepsDraft }: { keepsDraft: boolean; keepsNotice?: boolean }): void {
   visitorGeneration += 1;
   update({
     conversation: state.conversation && { ...state.conversation, messages: [], ofCurrentVisitor: false },
     receivedAnswers: [], pendingQuestion: null, disconnected: null, loadNotice: null, loginRequired: false,
-    ...(keepsDraft ? {} : { draft: "", notice: null }),
+    draft: keepsDraft ? state.draft || (state.pendingQuestion ?? "") : "",   // 기다리던 질문의 답은 버린다 — 글은 남긴다
+    ...(keepsNotice ? {} : { notice: null }),
     // 칸이 막 선 것이면 쪽도 막 받은 것이다 — 앞사람의 진행이 아니다
     visitorChanged: state.visitorChanged || state.conversation !== null || state.loadFailed,
   });
@@ -207,9 +210,14 @@ function resetVisitor({ keepsDraft }: { keepsDraft: boolean }): void {
 export function noteRoadmapAccount(account: Account | null | undefined): void {
   if (!account) return;
   const person = account.kind === "member" ? `member ${account.login}` : ANONYMOUS;
-  const changed = knownPerson !== null && knownPerson !== person;
+  const previous = knownPerson;
   knownPerson = person;
-  if (changed) resetVisitor({ keepsDraft: false });
+  if (previous === null) draftAuthor = person;   // 누구인지 모르는 채 쓴 글은 처음 알게 된 사람의 것으로 본다
+  if (previous === null || previous === person) return;
+  // 로그인하지 않은 채 쓴 글은 로그인한 뒤에도 그 사람의 것이다 — 앞서 다른 계정이 쓴 글이면 지운다
+  const keepsDraft = draftAuthor === ANONYMOUS || draftAuthor === person;
+  draftAuthor = person;
+  resetVisitor({ keepsDraft, keepsNotice: false });
 }
 
 /** 칸이 섰다 — 대화를 받는다. `deletionEvent` 는 푸터가 기록을 지웠을 때의 window 사건(칸을 떠나 있어도 듣는다).
@@ -230,7 +238,10 @@ export function enterRoadmapPanel(deletionEvent: string): () => void {
 }
 
 export function setRoadmapOpen(open: boolean): void { update({ open }); }
-export function setRoadmapDraft(draft: string): void { update({ draft }); }
+export function setRoadmapDraft(draft: string): void {
+  draftAuthor = knownPerson;
+  update({ draft });
+}
 
 type QuestionOutcome = { kind: "answered"; answer: Omit<ReceivedAnswer, "question" | "position">; truncated: boolean } | { kind: "refused"; code: unknown };
 
@@ -281,6 +292,7 @@ export async function askRoadmap(written: string): Promise<void> {
     }
   }
   const personKnown = knownPerson !== null;
+  draftAuthor = knownPerson;   // 거절되면 입력 칸으로 돌아오는 글이다
   const outcome = await sendQuestion(question);
   if (generation !== visitorGeneration) {
     // 버린다 — 저장됐다면 서버가 지금 사람의 대화로 준다
@@ -326,6 +338,7 @@ export async function askRoadmap(written: string): Promise<void> {
     // 로그인한 줄 알고 물었으면 세션이 끝난 것이다 — 앞사람의 대화와 진행을 치운다. 돌려놓은 질문은 로그인 상태가 늦게 갱신돼도 남긴다
     const sessionEnded = knownPerson !== null && knownPerson !== ANONYMOUS;
     knownPerson = ANONYMOUS;
+    if (!sessionEnded) draftAuthor = ANONYMOUS;
     if (sessionEnded && panels > 0) resetVisitor({ keepsDraft: true });
     update({ loginRequired: true });
     void refreshAccount();

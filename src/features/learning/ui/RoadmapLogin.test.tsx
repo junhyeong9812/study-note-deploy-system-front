@@ -79,6 +79,123 @@ describe("로그인하지 않았다", () => {
   });
 });
 
+describe("로그인하지 않은 사람이 로그인했다", () => {
+  it("앞의 대화와 진행을 치운다 — 새 대화를 받지 못해도 되살리지 않는다", async () => {
+    const panel = await openPanel();
+    expect(within(panel).getByText("앞서 받은 답")).toBeInTheDocument();
+    replies[ACCOUNT] = memberReply;
+    replies[MESSAGES] = () => rejection(503, "storage_unavailable");
+    await showTabAgain();
+    expect(within(panel).queryByText("앞서 받은 답")).toBeNull();
+    expect(panel).not.toHaveTextContent("끝낸 주제 20");
+  });
+
+  it.each([["같은 사람", "learner", "다음은?"], ["다른 사람", "next", ""]])(
+    "세션이 끝나 보내지 못한 질문은 그 사람에게만 남는다 — 다시 로그인한 %s", async (_, login, expected) => {
+      replies[ACCOUNT] = memberReply;
+      const panel = await openPanel();
+      replies[ACCOUNT] = loggedOutReply;
+      await ask("다음은?");
+      expect(panel).toHaveTextContent("보내지 못한 질문: 다음은?");
+      replies[ACCOUNT] = () => envelope({ available: true, logged_in: true, login });
+      await showTabAgain();
+      expect(within(panel).getByLabelText("질문")).toHaveValue(expected);
+      expect(within(panel).getByRole("status")).toBeEmptyDOMElement();
+    });
+});
+
+it("답을 기다리는 사이 로그인하지 않은 것을 알고 로그인했으면, 버려질 질문을 입력 칸에 돌려놓는다", async () => {
+  replies[ACCOUNT] = () => rejection(503, "storage_unavailable");
+  replies[QUESTIONS] = () => new Promise<Response>(() => {});
+  const panel = await openPanel();
+  await ask("다음은?");
+  replies[ACCOUNT] = loggedOutReply;
+  await showTabAgain();
+  replies[ACCOUNT] = memberReply;
+  await showTabAgain();
+  expect(within(panel).getByLabelText("질문")).toBeEnabled();
+  expect(within(panel).getByLabelText("질문")).toHaveValue("다음은?");
+});
+
+it("로그인하기 전에 쓴 글은 로그인한 사람의 것이 된다 — 그 뒤 다른 계정으로 바뀌면 지운다", async () => {
+  replies[ACCOUNT] = () => rejection(503, "storage_unavailable");
+  const panel = await openPanel();
+  await ask("다음은?");
+  replies[ACCOUNT] = memberReply;
+  await showTabAgain();
+  expect(within(panel).getByLabelText("질문")).toHaveValue("다음은?");
+  replies[ACCOUNT] = () => envelope({ available: true, logged_in: true, login: "next" });
+  await showTabAgain();
+  expect(within(panel).getByLabelText("질문")).toHaveValue("");
+});
+
+it("로그아웃하면 쓰던 글이 남지 않는다", async () => {
+  replies[ACCOUNT] = memberReply;
+  const panel = await openPanel();
+  fireEvent.change(within(panel).getByLabelText("질문"), { target: { value: "쓰던 글" } });
+  replies[ACCOUNT] = loggedOutReply;
+  await showTabAgain();
+  expect(panel).toHaveTextContent(LOGIN_GUIDE);
+  expect(panel).not.toHaveTextContent("쓰던 글");
+  replies[ACCOUNT] = memberReply;
+  await showTabAgain();
+  expect(within(panel).getByLabelText("질문")).toHaveValue("");
+});
+
+describe("질문 칸이 로그인 안내로 바뀔 때의 초점", () => {
+  const guide = () => screen.getByText(LOGIN_GUIDE, { exact: false });
+  let refuse: (response: Response) => void;
+  async function sendFrom(pressed: (panel: HTMLElement) => HTMLElement) {
+    replies[QUESTIONS] = () => new Promise<Response>((resolve) => { refuse = resolve; });
+    replies[ACCOUNT] = memberReply;
+    const panel = await openPanel();
+    replies[ACCOUNT] = loggedOutReply;
+    fireEvent.change(within(panel).getByLabelText("질문"), { target: { value: "다음은?" } });
+    pressed(panel).focus();
+    fireEvent.submit(within(panel).getByLabelText("질문").closest("form")!);
+    await settle();
+  }
+  const refuseNow = async () => { await act(async () => refuse(rejection(401, "login_required"))); await settle(); };
+
+  it("칸 안에서 보냈으면 안내로 옮긴다", async () => {
+    await sendFrom((panel) => within(panel).getByLabelText("질문"));
+    await refuseNow();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toContainElement(guide());
+  });
+
+  it("기다리는 동안 다른 곳을 눌렀으면 옮기지 않는다", async () => {
+    await sendFrom((panel) => within(panel).getByLabelText("질문"));
+    fireEvent.pointerDown(document.body);
+    await refuseNow();
+    expect(guide()).toBeInTheDocument();
+    expect(document.body).toHaveFocus();
+  });
+
+  it("칸 밖의 초점은 빼앗지 않는다", async () => {
+    await sendFrom(() => screen.getByRole("button", { name: "내 기록 지우기" }));
+    await refuseNow();
+    expect(guide()).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "내 기록 지우기" })).toHaveFocus();
+  });
+
+  it("쓰던 중에 로그아웃한 것을 알게 돼도 안내로 옮긴다", async () => {
+    replies[ACCOUNT] = memberReply;
+    const panel = await openPanel();
+    within(panel).getByLabelText("질문").focus();
+    replies[ACCOUNT] = loggedOutReply;
+    await showTabAgain();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toContainElement(guide());
+  });
+
+  it("처음부터 로그인하지 않았으면 초점을 옮기지 않는다", async () => {
+    await openPanel();
+    expect(guide()).toBeInTheDocument();
+    expect(document.body).toHaveFocus();
+  });
+});
+
 describe("로그인 상태를 모른다", () => {
   beforeEach(() => { replies[ACCOUNT] = () => rejection(503, "storage_unavailable"); });
 
@@ -95,6 +212,8 @@ describe("로그인 상태를 모른다", () => {
     replies[ACCOUNT] = memberReply;
     await showTabAgain();
     expect(within(panel).getByLabelText("질문")).toBeEnabled();
+    expect(within(panel).getByLabelText("질문")).toHaveValue("다음은?");   // 로그인한 뒤 그대로 보낼 수 있다
+    expect(within(panel).getByRole("status")).toBeEmptyDOMElement();
   });
 
   it("보내기 직전에 로그인하지 않은 것을 알게 되면 보내지 않는다", async () => {

@@ -60,11 +60,11 @@ const showTabAgain = async () => { act(() => { document.dispatchEvent(new Event(
 const answer = async (response: Response) => { await act(async () => reply(response)); await settle(); };
 
 describe("기다리는 사이 방문자가 바뀌면 앞사람의 것은 버린다", () => {
-  const logIn = async () => { replies["/api/account/me"] = () => accountReply({ kind: "member", login: "next" }); await showTabAgain(); };
+  const switchAccount = async () => { replies["/api/account/me"] = () => accountReply({ kind: "member", login: "next" }); await showTabAgain(); };
   const deleteRecords = async () => { act(() => { window.dispatchEvent(new Event(QUIZ_RECORDS_DELETED_EVENT)); }); await settle(); };
   it.each<[string, () => Promise<void>, () => Response]>([
-    ["로그인 · 답", logIn, () => answered()], ["로그인 · 저장되지 않은 답", logIn, () => answered({ saved: false })],
-    ["로그인 · 거절", logIn, () => rejection(429, "claude_busy")], ["기록 지우기 · 답", deleteRecords, () => answered({ saved: false })],
+    ["다른 계정으로 바뀜 · 답", switchAccount, () => answered()], ["다른 계정으로 바뀜 · 저장되지 않은 답", switchAccount, () => answered({ saved: false })],
+    ["다른 계정으로 바뀜 · 거절", switchAccount, () => rejection(429, "claude_busy")], ["기록 지우기 · 답", deleteRecords, () => answered({ saved: false })],
   ])("%s", async (_, change, response) => {
     await openPanel();
     ask("앞사람의 질문");
@@ -87,7 +87,7 @@ describe("기다리는 사이 방문자가 바뀌면 앞사람의 것은 버린�
     expect(screen.queryByText("늦게 온 답")).toBeNull();
   });
 
-  it("칸이 없는 쪽에 다녀오는 사이 로그인했으면 돌아와도 앞사람의 질문이 없다", async () => {
+  it("칸이 없는 쪽에 다녀오는 사이 다른 계정으로 바뀌었으면 돌아와도 앞사람의 질문이 없다", async () => {
     await openPanel();
     ask("앞사람의 질문");
     cleanup();
@@ -104,13 +104,13 @@ describe("기다리는 사이 방문자가 바뀌면 앞사람의 것은 버린�
     await answer(rejection(409, code));
     expect(input()).toHaveValue("다시 보낼 질문");
     expect(panelStatus()).not.toBeEmptyDOMElement();
-    // 그 뒤에 로그인 상태가 갱신돼도 남는다
+    // 그 뒤에 다른 계정인 것을 알게 돼도 남는다
     replies["/api/account/me"] = () => accountReply({ kind: "member", login: "next" });
     await showTabAgain();
     expect(input()).toHaveValue("다시 보낼 질문");
   });
 
-  it("로그인하지 않은 채 다른 탭에서 기록을 지웠으면(progress none) 받은 답이 모두 사라진다", async () => {
+  it("다른 탭에서 기록을 지웠으면(progress none) 받은 답이 모두 사라진다", async () => {
     await openPanel();
     ask("질문");
     await answer(answered({ saved: false }));
