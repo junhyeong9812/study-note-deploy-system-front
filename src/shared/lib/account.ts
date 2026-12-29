@@ -88,6 +88,9 @@ export async function refreshAccount(): Promise<Account | null> {
   return account;
 }
 
+/** 마지막으로 알려진 상태 — 기다린 뒤 지금의 값을 볼 때(그리는 데에는 `useLatestAccount`) */
+export const latestKnownAccount = (): Account | null | undefined => latestAccount;
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => { listeners.delete(listener); };

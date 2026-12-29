@@ -28,7 +28,7 @@
 | confirmations | `{ attempt_id, elements: boolean[] }`(있음 = true) |
 | connections | `{ connection_id: UUID, topic, texts: string[] }` |
 
-제안의 실패: 403 `login_required` · 409 · 429 · 503(봉투 `error.manual: true` — 있든 없든) · 닿지 못함 · 성공이지만 `suggestion.manual` → 직접 고르기. 오류 코드: `not_current` · `id_taken` · `content_changed` · `in_progress` · `daily_limit` · `daily_limit_all` · `limit_reached` · `busy` · `login_required` · `record_full`(글을 쓰는 POST). 까닭마다의 글은 `suggestionRefusal.ts` 의 표(`SuggestionRefusal.test.tsx`)이고, 어느 까닭에도 저절로 다시 청하지 않는다.
+제안의 실패: 403 `login_required` · 409 · 429 · 503(봉투 `error.manual: true` — 있든 없든) · 닿지 못함 · 성공이지만 `suggestion.manual` → 직접 고르기. 오류 코드: `not_current` · `id_taken` · `content_changed` · `in_progress` · `daily_limit` · `daily_limit_all` · `limit_reached` · `busy` · `login_required` · `record_full`(글을 쓰는 POST). 까닭마다의 글은 `suggestionRefusal.ts` 의 표(`SuggestionRefusal.test.tsx`)이고, 저절로 다시 청하지 않는다 — `login_required` 로 거절된 시도만, 뒤에 로그인한 것을 알면 한 번 더 청한다(한 시도에 모두 둘까지).
 
 ## 화면 (`src/features/study/ui/StudyRetrieval.test.tsx` — `StudyTopicView` 안)
 

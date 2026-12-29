@@ -26,10 +26,10 @@ export interface QuizActions {
   submitAnswer: (body: { attempt_id: string; question: string; answer?: string; give_up?: true }) => Promise<SubmitOutcome>;
   confirm: (question: string, body: { attempt_id: string; elements: boolean[] }) => Promise<SubmitOutcome>;
   submitConnections: (body: { connection_id: string; texts: string[] }) => Promise<SubmitOutcome>;
-  /** 확정 칸이 섰고 저장된 제안이 없을 때 — 시도마다 한 번만 청한다(두 번째 부름은 무시). 로그인하지 않은 것을 알면 청하지 않는다 */
+  /** 확정 칸이 섰고 저장된 제안이 없을 때 — 몇 번을 불러도 청할지는 `useSuggestionRequests` 가 정한다 */
   requestSuggestion: (question: string, attemptId: string) => void;
   /** 시도 id → 제안을 받지 못한 까닭의 낱말(`suggestionRefusal.ts`) — 그 확정 칸이 고르는 자리에 보인다 */
-  suggestionRefusals: Readonly<Record<string, string>>;
+  suggestionRefusals: Readonly<Record<string, string | undefined>>;
   /** 이 화면에서 마지막으로 낸 답의 글(확정 칸에서 견주어 보게) — 새로 고친 뒤에는 없다 */
   submittedAnswers: Record<string, string>;
   /** 확정이 409 content_changed 를 받은 시도 — 그 확정 칸에 포기의 길을 둔다(화면 상태로 기억 · 고침 4 의 1) */

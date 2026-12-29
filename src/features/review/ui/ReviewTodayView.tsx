@@ -7,8 +7,7 @@ import { announceReviewTodayChanged } from "@/features/review/lib/reviewTodayCou
 import {
   codePointLength, hasForbiddenCharacter, lengthWithoutSpaces, type StudyGrade, type StudyQuizQuestion, type StudySuggestion,
 } from "@/features/study/lib/studyTopic";
-import { LOGIN_REQUIRED, suggestionRefusalOf } from "@/features/study/lib/suggestionRefusal";
-import { isLoggedOut, useLatestAccount } from "@/shared/lib/account";
+import { useSuggestionRequests, type SuggestionScreen } from "@/features/study/lib/useSuggestionRequests";
 import { RECORD_FULL, RECORD_FULL_NOTICE } from "@/shared/lib/recordFull";
 import {
   ConfirmForm, GRADE_WORDS, GiveUp, QuestionText, useAttemptId, type ConfirmActions, type SubmitOutcome,
@@ -47,8 +46,6 @@ const NOTICE = {
   invalid: "이 글은 받을 수 없습니다 — 길이를 확인해 주세요.",
   retryLater: "저장하지 못했습니다 — 잠시 뒤 다시 내 주세요.",
   contentChanged: "정리 글이 바뀌어 이 답을 확정할 수 없습니다 — 포기하고 정답을 보면 이 문제를 끝냅니다.",
-  suggestionWaiting: "Claude 가 내 답을 살피는 중입니다 — 기다리는 동안 먼저 골라도 됩니다.",
-  suggestionFilled: "Claude 의 제안을 채웠습니다 — 근거 구절을 살펴보고 확정해 주세요.",
 } as const;
 
 /** 지금 문제 — 따라가는 (주제 · 질문)이 목록에 있으면 그것, 아니면 끝내지 않은 첫 항목 · 없으면 null(오늘 복습 끝) */
@@ -76,6 +73,16 @@ function withSuggestion(data: ReviewTodayData, attemptId: string, suggestion: St
   });
   return changed ? { ...data, items } : data;
 }
+
+const SUGGESTIONS: SuggestionScreen<ReviewTodayData> = {
+  path: "/api/review/suggestions",
+  read: reviewTodayOf,
+  suggestionIn: (data, _question, attemptId) => {
+    const found = data.items.find((item) => item.attempt_id === attemptId);
+    return found?.state === "CONFIRM" ? found.suggestion : undefined;
+  },
+  withSuggestion: (data, _question, attemptId, suggestion) => withSuggestion(data, attemptId, suggestion),
+};
 
 /** 답 칸(ANSWER) — 질문 · 내 답 · 답 내기 · 포기(확인 한 번 — 3b 의 칸) */
 function ReviewAnswerForm({ item, actions }: { item: ReviewItem; actions: ConfirmActions }) {
@@ -230,18 +237,15 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);   // 같은 순간에 두 번 눌러도 요청은 하나
   const [contentChangedAttempts, setContentChangedAttempts] = useState<ReadonlySet<string>>(new Set());
-  const requestedSuggestions = useRef(new Set<string>());
-  const [suggestionRefusals, setSuggestionRefusals] = useState<Readonly<Record<string, string>>>({});
-  const noteRefusal = useCallback((attemptId: string, refusal: string) =>
-    setSuggestionRefusals((current) => (current[attemptId] === refusal ? current : { ...current, [attemptId]: refusal })), []);
-  const account = useLatestAccount();
-  // 낸 뒤 · 다음 문제로 간 뒤 초점 — 그린 뒤에 지금 칸의 제목으로
-  const [focusRequest, setFocusRequest] = useState({ count: 0, onlyWhenLost: false });
-  const requestFocus = useCallback((onlyWhenLost = false) => setFocusRequest(({ count }) => ({ count: count + 1, onlyWhenLost })), []);
+  // 낸 뒤 · 다음 문제로 간 뒤 초점 — 그린 뒤에 지금 칸의 제목으로(`onNotice` 면 알림 줄로)
+  const [focusRequest, setFocusRequest] = useState({ count: 0, onlyWhenLost: false, onNotice: false });
+  const requestFocus = useCallback((onlyWhenLost = false) => setFocusRequest(({ count }) => ({ count: count + 1, onlyWhenLost, onNotice: false })), []);
   const mainRef = useRef<HTMLElement>(null);
+  const statusRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (focusRequest.count === 0 || (focusRequest.onlyWhenLost && !isFocusLost()) || !mayTakeFocus(mainRef.current)) return;
-    mainRef.current?.querySelector<HTMLElement>("[data-step]")?.focus();
+    if (focusRequest.onNotice) statusRef.current?.focus();
+    else mainRef.current?.querySelector<HTMLElement>("[data-step]")?.focus();
   }, [focusRequest]);
 
   // 푸터에서 기록을 지우면 지금 목록을 바로 다시 받는다. 그 전에 보낸 요청의 응답(성공 · 실패 · 제안 · 옛 목록)은 상태에 쓰지 않는다
@@ -251,7 +255,7 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
     setSaving(true);
     setSubmittedHere(false);
     setContentChangedAttempts(new Set());
-    requestedSuggestions.current = new Set();
+    forgetSuggestionRequests();
     void reloadAfterDeletion();
   });
 
@@ -260,6 +264,9 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
     setData(next);
     setOrder((current) => keptOrder(current, next));
   }, []);
+
+  const { suggestionRefusals, requestSuggestion, forgetSuggestionRequests } =
+    useSuggestionRequests(SUGGESTIONS, dataRef, deletionsRef, showData, setNotice);
 
   /** 지금 목록 — 받지 못했으면 null · 받는 사이에 기록을 지웠으면 "stale" */
   const loadToday = useCallback(async (): Promise<ReviewTodayData | null | "stale"> => {
@@ -352,7 +359,10 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
       }
       if (code === "daily_limit") setNotice(NOTICE.dailyLimit);
       else if (code === "invalid_request") setNotice(NOTICE.invalid);
-      else if (code === RECORD_FULL) setNotice(RECORD_FULL_NOTICE);
+      else if (code === RECORD_FULL) {
+        setNotice(RECORD_FULL_NOTICE);
+        setFocusRequest(({ count }) => ({ count: count + 1, onlyWhenLost: false, onNotice: true }));   // 알림 줄은 쪽의 머리에 있다 — 아래의 칸에서 내면 화면 밖이다
+      }
       else setNotice(NOTICE.retryLater);
       return code === "id_taken" ? "id_taken" : "failed";
     } finally {
@@ -362,43 +372,6 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
       }
     }
   }, [deletionsRef, reload, showData]);
-
-  /** 채점 제안을 청한다(시도마다 한 번) — 오면 그 시도가 아직 확정 전일 때만 얹는다. 로그인하지 않은 것을 알면 청하지 않는다.
-   *  실패(403 · 409 · 429 · 503 · 닿지 못함 · 꼴이 틀림 · manual)면 까닭을 그 확정 칸에 보이고 직접 고르기 — 저절로 다시 청하지 않는다 */
-  const requestSuggestion = useCallback(async (_question: string, attemptId: string) => {
-    if (isLoggedOut(account)) {
-      noteRefusal(attemptId, LOGIN_REQUIRED);
-      return;
-    }
-    if (requestedSuggestions.current.has(attemptId)) return;
-    requestedSuggestions.current.add(attemptId);
-    setNotice(NOTICE.suggestionWaiting);
-    let suggestion: StudySuggestion = { manual: true };
-    let refusal = "";
-    const deletionsWhenSent = deletionsRef.current;
-    try {
-      const response = await fetch("/api/review/suggestions", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ attempt_id: attemptId }),
-      });
-      const envelope = await response.json().catch(() => null);
-      if (!response.ok) refusal = await suggestionRefusalOf(response.status, envelope, account);
-      const next = response.ok && envelope?.success === true ? reviewTodayOf(envelope.data) : null;
-      const found = next?.items.find((item) => item.attempt_id === attemptId);
-      if (found?.state === "CONFIRM" && found.suggestion !== undefined) suggestion = found.suggestion;
-    } catch {
-      // 닿지 못함 — 직접 고르기
-    }
-    if (deletionsWhenSent !== deletionsRef.current) return;   // 이미 지운 시도의 제안
-    const current = dataRef.current;
-    if (current === null) return;
-    const merged = withSuggestion(current, attemptId, suggestion);
-    if (merged === current) return;
-    showData(merged);
-    if (suggestion.manual) {
-      noteRefusal(attemptId, refusal);
-      setNotice((current) => (current === NOTICE.suggestionWaiting ? "" : current));   // 까닭은 확정 칸이 알린다 — 여기서 되풀이하지 않는다
-    } else setNotice(NOTICE.suggestionFilled);
-  }, [account, noteRefusal, deletionsRef, showData]);
 
   const goNext = () => {
     setCurrentKey(null);
@@ -465,7 +438,7 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
             <p className={styles.hint}>하루 상한 {data.cap}개까지 — 남은 {data.remaining}개는 내일로 미뤘습니다.</p>
           )}
           {data.truncated && <p className={styles.hint}>기록이 많아 최근 기록만으로 계산했습니다.</p>}
-          <p role="status" tabIndex={-1} className={styles.status}>{notice}</p>
+          <p role="status" ref={statusRef} tabIndex={-1} className={styles.status}>{notice}</p>
         </div>
         {item === null || actions === null ? (
           <div className={styles.step}>

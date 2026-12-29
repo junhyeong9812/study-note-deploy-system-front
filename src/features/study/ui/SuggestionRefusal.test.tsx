@@ -26,7 +26,7 @@ const ANONYMOUS: Account = { kind: "anonymous" };
 const memberReply = () => accountReply({ available: true, logged_in: true, login: "learner" });
 const loggedOutReply = () => accountReply({ available: true, logged_in: false, login: null });
 
-let suggestionReply: () => Response;
+let suggestionReply: () => Response | Promise<Response>;
 let writeReply: () => Response;
 let accountAnswer: () => Response;
 let stateReplies: Record<string, () => Response>;
@@ -54,6 +54,7 @@ afterEach(() => {
 });
 
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); });
+const accountCalls = () => calls.filter((call) => call.url.pathname === "/api/account/me");
 const suggestionCalls = () => calls.filter((call) => call.url.pathname.endsWith("/suggestions"));
 const statusText = () => screen.getAllByRole("status").map((element) => element.textContent).join(" ");
 /** 확정 칸 — 제목과 요소의 radio 를 함께 품은 칸 */
@@ -85,6 +86,9 @@ const SCREENS = [
 describe.each(SCREENS)("$screenName — 채점 제안을 받지 못한 까닭", ({ open, suggested }) => {
   async function openAs(account: Account | undefined) {
     if (account !== undefined) announceAccount(account);
+    if (account?.kind === "anonymous") {
+      accountAnswer = () => accountReply({ available: true, logged_in: false, login: null, applications_open: account.applicationsOpen === true });
+    }
     open();
     await settle();
   }
@@ -163,6 +167,97 @@ describe.each(SCREENS)("$screenName — 채점 제안을 받지 못한 까닭", 
     await settle();
     expect(statusText()).toContain("제안을 채웠습니다");
     expect(pageText()).not.toContain(LOGIN_GUIDE);
+  });
+
+  it("다른 탭에서 로그인했으면 — 로그인하지 않은 것으로 알던 화면이 한 번 다시 묻고 제안을 청한다", async () => {
+    suggestionReply = () => backendResponse(200, { success: true, data: suggested() });
+    announceAccount(ANONYMOUS);
+    open();   // 다시 물으면 로그인한 사람이다
+    await settle();
+    expect(accountCalls()).toHaveLength(1);
+    expect(suggestionCalls()).toHaveLength(1);
+    expect(statusText()).toContain("제안을 채웠습니다");
+    expect(pageText()).not.toContain(LOGIN_GUIDE);
+  });
+
+  it("다시 묻지 못하면 청하지 않고 로그인 안내를 보이며, 같은 답이 또 와도 다시 묻지 않는다", async () => {
+    announceAccount(ANONYMOUS);
+    accountAnswer = () => backendRejection(503, "storage_unavailable");
+    open();
+    await settle();
+    know({ ...ANONYMOUS });
+    await settle();
+    expect(accountCalls()).toHaveLength(1);
+    expect(suggestionCalls()).toHaveLength(0);
+    expect(refusalText()).toContain(LOGIN_GUIDE);
+  });
+
+  it("비로그인으로 거절된 뒤 로그인한 것을 알면 한 번 더 청하고, 기다리는 동안 로그인 안내를 치운다", async () => {
+    accountAnswer = loggedOutReply;
+    suggestionReply = () => backendRejection(403, "login_required");
+    await openAs(undefined);
+    expect(refusalText()).toContain(LOGIN_GUIDE);
+    let answer: (response: Response) => void = () => {};
+    suggestionReply = () => new Promise<Response>((resolve) => { answer = resolve; });
+    know(MEMBER);
+    await settle();
+    expect(suggestionCalls()).toHaveLength(2);
+    expect(refusalText()).toBe("");
+    expect(headText()).toContain("살피는 중");
+    await act(async () => answer(backendResponse(200, { success: true, data: suggested() })));
+    await settle();
+    expect(statusText()).toContain("제안을 채웠습니다");
+    expect(pageText()).not.toContain(LOGIN_GUIDE);
+  });
+
+  it("로그인 전에 보낸 요청의 거절이 로그인한 것을 안 뒤에 와도 한 번 더 청한다", async () => {
+    let refuse: (response: Response) => void = () => {};
+    suggestionReply = () => new Promise<Response>((resolve) => { refuse = resolve; });
+    await openAs(undefined);
+    know(MEMBER);
+    await settle();
+    expect(suggestionCalls()).toHaveLength(1);
+    suggestionReply = () => backendResponse(200, { success: true, data: suggested() });
+    await act(async () => refuse(backendRejection(403, "login_required")));
+    await settle();
+    expect(suggestionCalls()).toHaveLength(2);
+    expect(statusText()).toContain("제안을 채웠습니다");
+    expect(pageText()).not.toContain(LOGIN_GUIDE);
+  });
+
+  it.each<[string, Account | undefined]>([["모름", undefined], ["로그인하지 않음", ANONYMOUS]])(
+    "한 시도에 청하는 요청은 둘까지다 — 처음 상태: %s, 늘 login_required", async (_, first) => {
+      suggestionReply = () => backendRejection(403, "login_required");
+      await openAs(first);
+      accountAnswer = memberReply;
+      for (const account of [MEMBER, ANONYMOUS, { ...MEMBER }, { ...MEMBER }]) {
+        know(account);
+        await settle();
+      }
+      expect(suggestionCalls()).toHaveLength(2);
+      expectSelfGradingWorks();
+    });
+
+  it("한 번 더 청한 것이 다른 까닭으로 거절되면 그 까닭만 보이고 더 청하지 않는다", async () => {
+    accountAnswer = loggedOutReply;
+    suggestionReply = () => backendRejection(403, "login_required");
+    await openAs(undefined);
+    suggestionReply = () => backendRejection(429, "daily_limit");
+    know(MEMBER);
+    await settle();
+    know({ ...MEMBER });
+    await settle();
+    expect(suggestionCalls()).toHaveLength(2);
+    expect(refusalText()).toBe("오늘 받을 수 있는 채점 제안을 모두 썼습니다. 스스로 채점해 주세요.");
+  });
+
+  it("보던 사이에 끝난 세션의 거절은 다시 로그인해도 저절로 다시 청하지 않는다", async () => {
+    accountAnswer = loggedOutReply;
+    suggestionReply = () => backendRejection(409, "not_current");
+    await openAs(MEMBER);
+    know({ ...MEMBER });
+    await settle();
+    expect(suggestionCalls()).toHaveLength(1);
   });
 
   it.each([
@@ -250,7 +345,7 @@ describe("저장할 수 있는 양을 모두 썼다(409 record_full) — 까닭�
     await settle();
     expect(statusText()).toContain(RECORD_FULL_TEXT);
     expect(calls.filter((call) => call.url.pathname === path)).toHaveLength(1);
-    if (path.startsWith("/api/study/")) expect(screen.getByText(RECORD_FULL_TEXT)).toHaveFocus();   // 긴 쪽의 머리에 있는 알림이 보이게
+    expect(screen.getByText(RECORD_FULL_TEXT)).toHaveFocus();   // 긴 쪽의 머리에 있는 알림이 보이게
     expect(screen.getByRole("textbox", { name: label })).toHaveValue(LONG_TEXT);
     expect(screen.getByRole("button", { name: submitName })).toBeEnabled();
   });

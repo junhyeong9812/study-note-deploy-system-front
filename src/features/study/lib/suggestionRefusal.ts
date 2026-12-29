@@ -28,7 +28,7 @@ export const needsLogin = (refusal: string): boolean => refusal === LOGIN_REQUIR
 export async function suggestionRefusalOf(status: number, envelope: unknown, account: Account | null | undefined): Promise<string> {
   const code = (envelope as { error?: { code?: unknown } } | null)?.error?.code;
   if (code === LOGIN_REQUIRED) {
-    void refreshAccount();   // 머리띠가 로그인했다고 보이고 있을 수 있다
+    await refreshAccount();   // 머리띠가 로그인했다고 보이고 있을 수 있고, 그 사이 로그인했을 수도 있다
     return code;
   }
   if (status === 409 && code === "not_current" && isLoggedOut(await refreshAccount())) {
