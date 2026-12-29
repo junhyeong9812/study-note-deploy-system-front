@@ -123,10 +123,11 @@ export interface TabDraftStep { tab: TabDraft; saved: boolean | null }
 /** 다른 글을 가져온 결과 — 가져올 글이 없어졌거나 깨졌으면 `taken` 은 null 이고 이 탭의 묶음은 그대로다 */
 export interface TabDraftTake extends TabDraftStep { taken: { files: PracticeFile[]; notice: DraftNotice | null } | null }
 
-/** 사람에게 물을 것 — 충돌이 먼저다(남은 글을 가져와도 충돌한 채로는 저장할 수 없다) */
-export type DraftChoice = "conflict" | "leftover";
+/** 사람에게 물을 것 — 충돌이 먼저다(남은 글을 가져와도 충돌한 채로는 저장할 수 없다).
+ *  편집하지 않은 탭의 충돌(`unedited_conflict`)은 이 탭의 글을 따로 두지 않아 알림의 글이 다르다 */
+export type DraftChoice = "conflict" | "unedited_conflict" | "leftover";
 export function draftChoiceOf(tab: TabDraft): DraftChoice | null {
-  if (tab.conflicted) return "conflict";
+  if (tab.conflicted) return tab.edited ? "conflict" : "unedited_conflict";
   return tab.leftoverKeys.length > 0 ? "leftover" : null;
 }
 
@@ -136,9 +137,10 @@ function hasSameFiles(first: readonly PracticeFile[], second: readonly PracticeF
     && first.every(({ path, content }) => second.some((other) => other.path === path && other.content === content));
 }
 
-/** 이 탭이 모르는 글이 저장돼 있고 그 파일들이 이 탭의 것과도 다르다 — 없어졌거나 깨진 것은 잃을 것이 없어 충돌이 아니다 */
+/** 이 탭이 모르는 글이 저장돼 있고 그 파일들이 이 탭의 것과도 다르다 — 없어졌거나 깨진 것은 잃을 것이 없어 충돌이 아니다.
+ *  이미 충돌했으면 저장된 글이 알던 글로 돌아와도 풀지 않는다 — 사람이 아직 고르지 않았다 */
 function isConflict(storedRaw: string | null, tab: TabDraft): boolean {
-  if (storedRaw === null || storedRaw === tab.seenRaw) return false;
+  if (storedRaw === null || (storedRaw === tab.seenRaw && !tab.conflicted)) return false;
   const stored = parseDraft(storedRaw);
   return stored !== null && !hasSameFiles(stored.files, tab.files);
 }
@@ -204,16 +206,22 @@ function withoutAnsweredLeftovers(storage: Storage | null, step: TabDraftStep): 
   return { ...step, tab: { ...step.tab, leftoverKeys: unansweredLeftovers(storage, step.tab.leftoverKeys, step.tab.files) } };
 }
 
-/** 이 탭의 코드로 저장 — 다른 탭이 저장한 글을 알고 덮는다 */
-export function keepTabDraft(storage: Storage | null, tab: TabDraft): TabDraftStep {
-  return withoutAnsweredLeftovers(storage, writeTabDraft(storage, tab));
+/** 저장된 글 그대로 — 사람에게 묻기 전에 읽어 두고 `keepTabDraft` 에 건넨다 */
+export function storedDraftRaw(storage: Storage | null, problemPath: string): string | null {
+  return readRaw(storage, draftKeyOf(problemPath));
+}
+
+/** 이 탭의 코드로 저장 — 물을 때 저장돼 있던 글(`askedRaw`)만 덮는다. 그 뒤에 온 글은 사람이 모르는 것이라 충돌로 남긴다 */
+export function keepTabDraft(storage: Storage | null, tab: TabDraft, askedRaw: string | null): TabDraftStep {
+  const isAsked = storedDraftRaw(storage, tab.problemPath) === askedRaw;
+  return withoutAnsweredLeftovers(storage, isAsked ? writeTabDraft(storage, tab) : syncTabDraft(storage, tab, true));
 }
 
 /** 다른 탭의 코드 가져오기 — 지금 저장된 가장 새 글로. 그것이 없어졌거나 깨졌으면 이 탭의 글을 저장하고 충돌을 끝낸다 */
 export function takeStoredDraft(storage: Storage | null, tab: TabDraft): TabDraftTake {
   const storedRaw = readRaw(storage, draftKeyOf(tab.problemPath));
   const stored = storedRaw === null ? null : parseDraft(storedRaw);
-  if (stored === null) return { ...keepTabDraft(storage, tab), taken: null };
+  if (stored === null) return { ...keepTabDraft(storage, tab, storedRaw), taken: null };
   removeKey(storage, tab.keptKey);
   return {
     tab: {
@@ -225,17 +233,16 @@ export function takeStoredDraft(storage: Storage | null, tab: TabDraft): TabDraf
   };
 }
 
-/** 남은 코드 가져오기 — 묻고 있는 것(맨 앞)으로 바꾸고 저장한다. 저장하지 못했으면 남은 글도 지우지 않는다 */
-export function takeLeftover(storage: Storage | null, tab: TabDraft): TabDraftTake {
-  const leftover = readDraft(storage, tab.leftoverKeys[0]);
-  if (leftover === null) return { ...dropLeftover(storage, tab), taken: null };
+/** 남은 코드 가져오기 — 물은 것(`askedKey`)으로 바꾸고 저장한다. 저장하지 못했으면 남은 글도 지우지 않는다 */
+export function takeLeftover(storage: Storage | null, tab: TabDraft, askedKey: string): TabDraftTake {
+  const leftover = readDraft(storage, askedKey);
+  if (leftover === null) return { ...dropLeftover(storage, tab, askedKey), taken: null };
   const step = syncTabDraft(storage, { ...tab, files: leftover.files, edited: true }, true);
   return { ...withoutAnsweredLeftovers(storage, step), taken: { files: leftover.files, notice: versionNoticeOf(leftover, tab.contentSha) } };
 }
 
-/** 남은 코드 지우기 — 묻고 있는 것(맨 앞)만 */
-export function dropLeftover(storage: Storage | null, tab: TabDraft): TabDraftStep {
-  const [asked, ...others] = tab.leftoverKeys;
-  if (asked !== undefined) removeKey(storage, asked);
-  return { tab: { ...tab, leftoverKeys: others }, saved: null };
+/** 남은 코드 지우기 — 물은 것(`askedKey`)만. 그 사이 다른 탭이 치웠어도 다음 것을 대신 지우지 않는다 */
+export function dropLeftover(storage: Storage | null, tab: TabDraft, askedKey: string): TabDraftStep {
+  removeKey(storage, askedKey);
+  return { tab: { ...tab, leftoverKeys: tab.leftoverKeys.filter((key) => key !== askedKey) }, saved: null };
 }

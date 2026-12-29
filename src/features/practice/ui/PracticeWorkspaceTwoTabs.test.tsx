@@ -6,7 +6,7 @@ import { EditorView } from "@codemirror/view";
 import { isolateHistory, undo } from "@codemirror/commands";
 import type { PracticeFile, SubmissionBody } from "@/features/practice/lib/practiceContract";
 import {
-  CHANGED_SHA, CONTENT_SHA, PROBLEM_PATH, SECOND_PROBLEM_PATH, STARTER, STARTER_CONTENT, fail, ok, ownerNo, ownerYes,
+  CHANGED_SHA, CONTENT_SHA, PROBLEM_PATH, SECOND_PROBLEM_PATH, STARTER, STARTER_CONTENT, deferred, fail, ok, ownerNo, ownerYes,
   practiceRoutes, problemData, verdictResult, type PracticeRouteScript,
 } from "@/features/practice/lib/practiceFixtures.testing";
 import type { CodeEditorProps } from "./CodeEditor";
@@ -113,7 +113,12 @@ const pass = (milliseconds: number) => act(() => { vi.advanceTimersByTime(millis
 const editor = (path = "solution.py") => screen.getByRole("textbox", { name: path }) as HTMLTextAreaElement;
 const type = (text: string, path = "solution.py") => fireEvent.change(editor(path), { target: { value: text } });
 const typeAndSave = (text: string) => { type(text); pass(SAVE_DELAY_MS); };
-const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+const clickOnly = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+/** 누른다 — 고르는 단추는 확인한 뒤 잠시 있다가 하므로 멈춘 시계를 그만큼 보낸다 */
+const press = (name: string) => {
+  clickOnly(name);
+  if (NEW_BUTTONS.includes(name) && vi.isFakeTimers()) pass(SAVE_DELAY_MS);
+};
 const answerConfirm = (answer: boolean) => vi.spyOn(window, "confirm").mockReturnValue(answer);
 const filePaths = () => within(screen.getByRole("region", { name: "파일" })).getAllByRole("button")
   .map((item) => item.getAttribute("aria-label")).filter((label) => label !== null);
@@ -284,6 +289,7 @@ describe("불변식 2 — 알리고 고르게 한다", () => {
     otherTabSaves([STARTER[0], { path: "pkg/util.py", content: "다른 탭이 고친 도우미\n" }], { notify: true });
     answerConfirm(true);
     press(TAKE_OTHER);
+    await waitFor(expectNoConflict);
     act(() => { undo(editorView); });
     expect(editorView.state.doc.toString()).toBe(STARTER_CONTENT);
   });
@@ -377,7 +383,7 @@ describe("불변식 3 — 고르기 전에는 둘 다 브라우저에 남는다"
   it("편집하지 않은 탭은 알리기만 하고 따로 두지 않는다 — 떠날 때도", async () => {
     const { view } = await openTabWithStoppedClock();
     otherTabSaves(OTHER, { notify: true });
-    expectConflict();
+    expect(alertTexts()).toEqual(["다른 탭에서 이 문제의 코드를 저장했습니다."]);
     pass(SAVE_DELAY_MS);
     fireEvent(window, new Event("pagehide"));
     view.unmount();
@@ -675,16 +681,21 @@ describe("충돌이 저절로 풀리거나 다른 탭이 이 탭의 것을 건�
     expectNoConflict();
   });
 
-  it("다른 탭이 이 탭이 알던 글로 되돌려 저장해 충돌이 풀리면 이 탭의 글이 제자리에 저장된다", async () => {
+  it("충돌한 뒤 다른 탭이 이 탭이 알던 글로 되돌려도 저절로 풀리지 않는다 — 두 글이 모두 남고 다음 편집도 덮지 않는다", async () => {
     await openTabWithStoppedClock();
     typeAndSave("이 탭의 첫 저장\n");
     otherTabSaves(OTHER, { notify: false });
     typeAndSave(MINE);
     expectConflict();
-    otherTabSaves(bundleWith("이 탭의 첫 저장\n"), { notify: true });
-    expectNoConflict();
-    expect(stored(DRAFT_KEY)).toBe(rawOf(bundleWith(MINE)));
-    expect(keptKeys()).toEqual([]);
+    const known = bundleWith("이 탭의 첫 저장\n");
+    otherTabSaves(known, { notify: true });
+    expectConflict();
+    expect(stored(DRAFT_KEY)).toBe(rawOf(known));
+    expect(keptBundles()).toEqual([bundleWith(MINE)]);
+    typeAndSave("더 쓴 글\n");
+    expectConflict();
+    expect(stored(DRAFT_KEY)).toBe(rawOf(known));
+    expect(keptBundles()).toEqual([bundleWith("더 쓴 글\n")]);
   });
 
   it.each([
@@ -771,5 +782,149 @@ describe("충돌과 남은 코드가 함께 있을 때", () => {
     otherTabWrites(LEFT_KEY, null, { notify: true });
     expectNoLeftover();
     expect(keptBundles()).toEqual([bundleWith("충돌 중인 탭의 글\n")]);
+  });
+});
+
+describe("확인 창이 떠 있던 사이의 저장 — 창 직후의 저장소는 아직 옛 글을 준다", () => {
+  const LEFT = bundleWith("남은 글\n");
+  const LEFT_KEY = `practice.draft-kept:${PROBLEM_PATH}#earlier-tab`;
+  const NEWEST = bundleWith("창이 떠 있던 사이의 새 글\n");
+
+  /** 창이 떠 있는 사이 다른 탭이 저장하고 닫힌다 — 이 탭은 다음 할 일(타이머)이 돌 때까지 옛 글을 읽는다(실제 브라우저에서 잰 것) */
+  function confirmWhileOtherTabSaves() {
+    return vi.spyOn(window, "confirm").mockImplementation(() => {
+      const before = stored(DRAFT_KEY);
+      otherTabSaves(NEWEST, { notify: false });
+      const read = Storage.prototype.getItem;
+      const staleRead = vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (this: Storage, key: string) {
+        return key === DRAFT_KEY ? before : read.call(this, key);
+      });
+      setTimeout(() => staleRead.mockRestore(), 0);
+      return true;
+    });
+  }
+
+  it("남은 코드 가져오기: 새 글을 덮지 않고 충돌로 드러난다 — 세 글이 모두 남는다", async () => {
+    window.localStorage.setItem(LEFT_KEY, rawOf(LEFT));
+    window.localStorage.setItem(DRAFT_KEY, rawOf(OTHER));
+    await openTabWithStoppedClock();
+    confirmWhileOtherTabSaves();
+    clickOnly(TAKE_LEFTOVER);
+    pass(SAVE_DELAY_MS);
+    expect(stored(DRAFT_KEY)).toBe(rawOf(NEWEST));
+    expect(filesIn(stored(LEFT_KEY))).toEqual(LEFT);
+    expect(editor().value).toBe("남은 글\n");
+    expectConflict();
+  });
+
+  it("다른 탭의 코드 가져오기: 가장 새 글을 가져온다", async () => {
+    await openInConflict();
+    confirmWhileOtherTabSaves();
+    clickOnly(TAKE_OTHER);
+    pass(SAVE_DELAY_MS);
+    expect(editor().value).toBe("창이 떠 있던 사이의 새 글\n");
+    expect(stored(DRAFT_KEY)).toBe(rawOf(NEWEST));
+    expectNoConflict();
+  });
+
+  it("이 탭의 코드로 저장: 창을 띄우기 전과 다른 글이 저장돼 있으면 덮지 않고 충돌을 그대로 둔다 — 다시 고르면 저장된다", async () => {
+    await openInConflict();
+    const confirm = confirmWhileOtherTabSaves();
+    clickOnly(SAVE_MINE);
+    pass(SAVE_DELAY_MS);
+    expect(stored(DRAFT_KEY)).toBe(rawOf(NEWEST));
+    expect(keptBundles()).toEqual([bundleWith(MINE)]);
+    expectConflict();
+    confirm.mockReturnValue(true);
+    clickOnly(SAVE_MINE);
+    pass(SAVE_DELAY_MS);
+    expect(stored(DRAFT_KEY)).toBe(rawOf(bundleWith(MINE)));
+    expectNoConflict();
+  });
+
+  it("창을 띄우기 전에 늦춰 둔 저장을 마저 한다 — 창이 닫히자마자 밀린 저장이 옛 글을 보고 새 글을 덮지 않게", async () => {
+    window.localStorage.setItem(LEFT_KEY, rawOf(LEFT));
+    await openTabWithStoppedClock();
+    type(MINE);
+    const storedDuringConfirm: (string | null)[] = [];
+    vi.spyOn(window, "confirm").mockImplementation(() => { storedDuringConfirm.push(stored(DRAFT_KEY)); return false; });
+    clickOnly(TAKE_LEFTOVER);
+    expect(storedDuringConfirm.map(filesIn)).toEqual([bundleWith(MINE)]);
+  });
+
+  it("고른 것을 하기 전에 쓴 글까지 저장하고, 그 사이 단추를 또 눌러도 한 번만 묻는다", async () => {
+    await openInConflict();
+    const confirm = answerConfirm(true);
+    clickOnly(SAVE_MINE);
+    clickOnly(SAVE_MINE);
+    clickOnly(TAKE_OTHER);
+    type("확인한 뒤에 쓴 글\n");
+    pass(SAVE_DELAY_MS);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(stored(DRAFT_KEY)).toBe(rawOf(bundleWith("확인한 뒤에 쓴 글\n")));
+    expect(keptKeys()).toEqual([]);
+  });
+
+  it.each(["화면이 사라지면", "다른 문제로 옮기면", "주인의 확인이 거둬지면"])("고른 것을 하기 전에 %s 하지 않는다 — 두 글이 그대로 남는다", async (label) => {
+    const submitted = deferred<Response>();
+    const { view } = await openInConflict({ more: {
+      submit: [() => submitted.promise], owner: [ownerYes(), ownerYes()], problem: [ok(problemData()), ok(secondProblem())],
+    } });
+    if (label === "주인의 확인이 거둬지면") clickOnly("제출");
+    answerConfirm(true);
+    clickOnly(SAVE_MINE);
+    if (label === "화면이 사라지면") view.unmount();
+    else if (label === "다른 문제로 옮기면") view.rerender(<PracticeWorkspace problemPath={SECOND_PROBLEM_PATH} />);
+    else {
+      submitted.resolve(fail(403, "owner_only"));
+      await act(async () => { for (let turn = 0; turn < 20; turn++) await Promise.resolve(); });
+      expect(screen.queryByRole("button", { name: "제출" })).toBeNull();
+    }
+    pass(SAVE_DELAY_MS);
+    expect(stored(DRAFT_KEY)).toBe(rawOf(OTHER));
+    expect(keptBundles()).toEqual([bundleWith(MINE)]);
+  });
+
+  it.each([TAKE_LEFTOVER, DELETE_LEFTOVER])("%s: 묻던 것이 그 사이 치워졌으면 다음 남은 코드를 대신 건드리지 않는다", async (name) => {
+    window.localStorage.setItem(`practice.draft-kept:${PROBLEM_PATH}#1`, rawOf(bundleWith("하나\n")));
+    window.localStorage.setItem(`practice.draft-kept:${PROBLEM_PATH}#2`, rawOf(bundleWith("둘\n")));
+    await openTabWithStoppedClock();
+    const asked = vi.spyOn(window, "confirm").mockReturnValue(true);
+    clickOnly(name);
+    expect(asked).toHaveBeenCalledTimes(1);
+    const [first, second] = keptKeys();
+    otherTabWrites(first, null, { notify: true });
+    pass(SAVE_DELAY_MS);
+    expect(stored(second)).not.toBeNull();
+    expect(editor().value).toBe(STARTER_CONTENT);
+    expectLeftover();
+  });
+});
+
+describe("https 와 localhost 밖의 주소", () => {
+  it("crypto.randomUUID 가 없어도 화면이 열리고, 탭마다 다른 자리에 둔다", async () => {
+    const { crypto } = window;
+    vi.stubGlobal("crypto", { getRandomValues: crypto.getRandomValues.bind(crypto) });
+    for (const text of ["첫 탭의 글\n", "둘째 탭의 글\n"]) {
+      window.localStorage.removeItem(DRAFT_KEY);
+      const { view } = await openTabWithStoppedClock();
+      otherTabSaves(OTHER, { notify: false });
+      typeAndSave(text);
+      view.unmount();
+    }
+    expect(keptKeys()).toHaveLength(2);
+  });
+});
+
+describe("편집하지 않은 탭의 충돌 알림", () => {
+  it("따로 두지 않으므로 두 코드를 남겨 둔다고 말하지 않는다 — 편집해 따로 두면 말한다", async () => {
+    await openTabWithStoppedClock();
+    otherTabSaves(OTHER, { notify: true });
+    expect(alertTexts()).toEqual(["다른 탭에서 이 문제의 코드를 저장했습니다."]);
+    expect(screen.getByRole("button", { name: TAKE_OTHER })).toBeEnabled();
+    expect(screen.getByRole("button", { name: SAVE_MINE })).toBeEnabled();
+    typeAndSave(MINE);
+    expectConflict();
+    expect(keptBundles()).toEqual([bundleWith(MINE)]);
   });
 });
