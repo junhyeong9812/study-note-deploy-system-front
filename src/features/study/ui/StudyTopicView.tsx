@@ -14,7 +14,7 @@ import {
 import {
   CONNECT_STEP, GRADE_WORDS, IntegrationPanel, QuestionText, QuizList, StageProgress, questionStep, type QuizActions, type SubmitOutcome,
 } from "./StudyRetrieval";
-import { needsLogin, suggestionRefusalNotice, suggestionRefusalOf } from "@/features/study/lib/suggestionRefusal";
+import { LOGIN_REQUIRED, suggestionRefusalOf } from "@/features/study/lib/suggestionRefusal";
 import { isLoggedOut, useLatestAccount } from "@/shared/lib/account";
 import { RECORD_FULL, RECORD_FULL_NOTICE } from "@/shared/lib/recordFull";
 import { sectionCell, workingSection } from "@/features/study/lib/sectionCells";
@@ -323,9 +323,9 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
   const requestedSuggestions = useRef(new Set<string>());
   const [submittedAnswers, setSubmittedAnswers] = useState<Record<string, string>>({});
   const [contentChangedAttempts, setContentChangedAttempts] = useState<ReadonlySet<string>>(new Set());
-  const [loginRequiredAttempts, setLoginRequiredAttempts] = useState<ReadonlySet<string>>(new Set());
-  const addLoginRequired = useCallback((attemptId: string) =>
-    setLoginRequiredAttempts((current) => (current.has(attemptId) ? current : new Set(current).add(attemptId))), []);
+  const [suggestionRefusals, setSuggestionRefusals] = useState<Readonly<Record<string, string>>>({});
+  const noteRefusal = useCallback((attemptId: string, refusal: string) =>
+    setSuggestionRefusals((current) => (current[attemptId] === refusal ? current : { ...current, [attemptId]: refusal })), []);
   const account = useLatestAccount();
   // 예측이 409 review_pending 을 받았다 — 다시 받지 않고(쓰던 예측 글을 지킨다) 오늘의 복습으로 가는 길을 보인다(S4 고침 1 의 10)
   const [reviewPending, setReviewPending] = useState(false);
@@ -462,10 +462,10 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
     submit("/api/study/contrasts", { ...body, topic }, (next) => ({ notice: NOTICE.contrastSaved, focus: focusTargetOf(next) })), [submit, topic]);
 
   /** 채점 제안을 청한다(시도마다 한 번) — 기다리는 동안 알림 · 오면 그 시도가 아직 확정 전일 때만 얹는다(확정 뒤에 온 제안은 버린다).
-   *  로그인하지 않은 것을 알면 청하지 않는다. 실패(403 · 409 · 429 · 503 · 닿지 못함 · 꼴이 틀림 · `manual`)면 까닭을 알리고 직접 고르기 — 저절로 다시 청하지 않는다. 다른 내기와 겹쳐도 된다 — 기다리는 동안 골라 확정할 수 있다 */
+   *  로그인하지 않은 것을 알면 청하지 않는다. 실패(403 · 409 · 429 · 503 · 닿지 못함 · 꼴이 틀림 · `manual`)면 까닭을 그 확정 칸에 보이고 직접 고르기 — 저절로 다시 청하지 않는다. 다른 내기와 겹쳐도 된다 — 기다리는 동안 골라 확정할 수 있다 */
   const requestSuggestion = useCallback(async (name: string, attemptId: string) => {
     if (isLoggedOut(account)) {
-      addLoginRequired(attemptId);
+      noteRefusal(attemptId, LOGIN_REQUIRED);
       return;
     }
     if (requestedSuggestions.current.has(attemptId)) return;
@@ -493,12 +493,14 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
     if (merged === current) return;
     dataRef.current = merged;
     setData(merged);
-    if (needsLogin(refusal)) addLoginRequired(attemptId);
-    setNotice(suggestion.manual ? suggestionRefusalNotice(refusal) : NOTICE.suggestionFilled);
-  }, [account, addLoginRequired, deletionsRef]);
+    if (suggestion.manual) {
+      noteRefusal(attemptId, refusal);
+      setNotice((current) => (current === NOTICE.suggestionWaiting ? "" : current));   // 까닭은 확정 칸이 알린다 — 여기서 되풀이하지 않는다
+    } else setNotice(NOTICE.suggestionFilled);
+  }, [account, noteRefusal, deletionsRef]);
 
   const quizActions: QuizActions = {
-    topic, saving, submittedAnswers, contentChangedAttempts, requestSuggestion, loginRequiredAttempts,
+    topic, saving, submittedAnswers, contentChangedAttempts, requestSuggestion, suggestionRefusals,
     openHint: (body) => submit("/api/study/hints", { ...body, topic }, () => ({ notice: NOTICE.hintOpened, focus: null })),
     submitAnswer: async (body) => {
       const outcome = await submit("/api/study/answers", { ...body, topic },

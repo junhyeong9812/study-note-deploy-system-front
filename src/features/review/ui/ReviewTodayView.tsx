@@ -7,7 +7,7 @@ import { announceReviewTodayChanged } from "@/features/review/lib/reviewTodayCou
 import {
   codePointLength, hasForbiddenCharacter, lengthWithoutSpaces, type StudyGrade, type StudyQuizQuestion, type StudySuggestion,
 } from "@/features/study/lib/studyTopic";
-import { needsLogin, suggestionRefusalNotice, suggestionRefusalOf } from "@/features/study/lib/suggestionRefusal";
+import { LOGIN_REQUIRED, suggestionRefusalOf } from "@/features/study/lib/suggestionRefusal";
 import { isLoggedOut, useLatestAccount } from "@/shared/lib/account";
 import { RECORD_FULL, RECORD_FULL_NOTICE } from "@/shared/lib/recordFull";
 import {
@@ -231,9 +231,9 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
   const savingRef = useRef(false);   // 같은 순간에 두 번 눌러도 요청은 하나
   const [contentChangedAttempts, setContentChangedAttempts] = useState<ReadonlySet<string>>(new Set());
   const requestedSuggestions = useRef(new Set<string>());
-  const [loginRequiredAttempts, setLoginRequiredAttempts] = useState<ReadonlySet<string>>(new Set());
-  const addLoginRequired = useCallback((attemptId: string) =>
-    setLoginRequiredAttempts((current) => (current.has(attemptId) ? current : new Set(current).add(attemptId))), []);
+  const [suggestionRefusals, setSuggestionRefusals] = useState<Readonly<Record<string, string>>>({});
+  const noteRefusal = useCallback((attemptId: string, refusal: string) =>
+    setSuggestionRefusals((current) => (current[attemptId] === refusal ? current : { ...current, [attemptId]: refusal })), []);
   const account = useLatestAccount();
   // 낸 뒤 · 다음 문제로 간 뒤 초점 — 그린 뒤에 지금 칸의 제목으로
   const [focusRequest, setFocusRequest] = useState({ count: 0, onlyWhenLost: false });
@@ -364,10 +364,10 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
   }, [deletionsRef, reload, showData]);
 
   /** 채점 제안을 청한다(시도마다 한 번) — 오면 그 시도가 아직 확정 전일 때만 얹는다. 로그인하지 않은 것을 알면 청하지 않는다.
-   *  실패(403 · 409 · 429 · 503 · 닿지 못함 · 꼴이 틀림 · manual)면 까닭을 알리고 직접 고르기 — 저절로 다시 청하지 않는다 */
+   *  실패(403 · 409 · 429 · 503 · 닿지 못함 · 꼴이 틀림 · manual)면 까닭을 그 확정 칸에 보이고 직접 고르기 — 저절로 다시 청하지 않는다 */
   const requestSuggestion = useCallback(async (_question: string, attemptId: string) => {
     if (isLoggedOut(account)) {
-      addLoginRequired(attemptId);
+      noteRefusal(attemptId, LOGIN_REQUIRED);
       return;
     }
     if (requestedSuggestions.current.has(attemptId)) return;
@@ -394,9 +394,11 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
     const merged = withSuggestion(current, attemptId, suggestion);
     if (merged === current) return;
     showData(merged);
-    if (needsLogin(refusal)) addLoginRequired(attemptId);
-    setNotice(suggestion.manual ? suggestionRefusalNotice(refusal) : NOTICE.suggestionFilled);
-  }, [account, addLoginRequired, deletionsRef, showData]);
+    if (suggestion.manual) {
+      noteRefusal(attemptId, refusal);
+      setNotice((current) => (current === NOTICE.suggestionWaiting ? "" : current));   // 까닭은 확정 칸이 알린다 — 여기서 되풀이하지 않는다
+    } else setNotice(NOTICE.suggestionFilled);
+  }, [account, noteRefusal, deletionsRef, showData]);
 
   const goNext = () => {
     setCurrentKey(null);
@@ -418,7 +420,7 @@ export default function ReviewTodayView({ initialData }: ReviewTodayViewProps) {
   const done = data.items.filter((candidate) => candidate.state === "DONE").length;
   const cells = reviewCells(data, order, item === null ? null : keyOf(item));
   const actions: ConfirmActions | null = item === null ? null : {
-    topic: item.topic, saving, contentChangedAttempts, requestSuggestion, loginRequiredAttempts,
+    topic: item.topic, saving, contentChangedAttempts, requestSuggestion, suggestionRefusals,
     // 내 답은 응답의 my_answer(고침 4 의 2) — 없으면 칸이 없다
     submittedAnswers: item.my_answer !== undefined ? { [item.question]: item.my_answer } : {},
     submitAnswer: async (body) => {

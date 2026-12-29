@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { accountReply, backendRejection, backendResponse, fakeFrontRoutes, type BackendCall } from "@/shared/api/fakeBackend.testing";
 import { announceAccount, type Account } from "@/shared/lib/account";
 import { REVIEW_ATTEMPT_ID, SUGGESTED_REVIEW, reviewItemAt, reviewTodayData, submittedReviewToday } from "@/features/review/lib/reviewFixtures.testing";
@@ -56,6 +56,16 @@ afterEach(() => {
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); });
 const suggestionCalls = () => calls.filter((call) => call.url.pathname.endsWith("/suggestions"));
 const statusText = () => screen.getAllByRole("status").map((element) => element.textContent).join(" ");
+/** 확정 칸 — 제목과 요소의 radio 를 함께 품은 칸 */
+const confirmStep = () => screen.getByRole("heading", { name: /^확정/ }).parentElement!;
+/** 확정 칸 안의 알림 — 요소를 고르는 첫 칸보다 앞에 선다 */
+function refusalText() {
+  const status = within(confirmStep()).getByRole("status");
+  expect(status.compareDocumentPosition(screen.getAllByRole("radiogroup")[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  return status.textContent ?? "";
+}
+/** 확정 칸 밖(쪽 머리)의 알림 줄 */
+const headText = () => screen.getAllByRole("status").filter((element) => !confirmStep().contains(element)).map((element) => element.textContent).join(" ");
 const pageText = () => document.body.textContent ?? "";
 const know = (account: Account) => act(() => announceAccount(account));
 
@@ -86,7 +96,7 @@ describe.each(SCREENS)("$screenName — 채점 제안을 받지 못한 까닭", 
   it("로그인하지 않은 것을 알면 청하지 않고, 까닭과 로그인하러 가는 길을 보이며, 직접 골라 확정할 수 있다", async () => {
     await openAs(ANONYMOUS);
     expect(suggestionCalls()).toHaveLength(0);
-    expect(pageText()).toContain(LOGIN_GUIDE);
+    expect(refusalText()).toContain(LOGIN_GUIDE);
     expect(screen.getByRole("link", { name: "GitHub 로 로그인" })).toHaveAttribute("href", expect.stringMatching(/^\/api\/account\/login\?return_to=/));
     expect(statusText()).not.toContain("살피는 중");
     expectSelfGradingWorks();
@@ -112,8 +122,8 @@ describe.each(SCREENS)("$screenName — 채점 제안을 받지 못한 까닭", 
     await openAs(undefined);
     await settle();
     expect(suggestionCalls()).toHaveLength(1);
-    expect(pageText()).toContain(LOGIN_GUIDE);
-    expect(statusText()).toContain("직접 골라");
+    expect(refusalText()).toBe(`${LOGIN_GUIDE} GitHub 로 로그인`);
+    expect(headText()).toBe("");
     expect(calls.filter((call) => call.url.pathname === "/api/account/me")).toHaveLength(1);   // 머리띠도 지금 상태를 보이게
     expectSelfGradingWorks();
   });
@@ -124,15 +134,16 @@ describe.each(SCREENS)("$screenName — 채점 제안을 받지 못한 까닭", 
     await openAs(MEMBER);
     await settle();
     expect(suggestionCalls()).toHaveLength(1);
-    expect(statusText()).toContain("로그인이 풀려");
-    expect(pageText()).toContain(LOGIN_GUIDE);
+    expect(refusalText()).toContain("로그인이 풀려");
+    expect(refusalText()).toContain(LOGIN_GUIDE);
+    expect(headText()).toBe("");
   });
 
   it("로그인한 사람의 409 not_current 에는 로그인하라고 하지 않는다", async () => {
     suggestionReply = () => backendRejection(409, "not_current");
     await openAs(MEMBER);
     expect(pageText()).not.toContain("로그인하면");
-    expect(statusText()).toContain("제안을 받지 못했습니다");
+    expect(refusalText()).toContain("제안을 받지 못했습니다");
   });
 
   it("로그인하고 돌아온 것을 알면 그때 한 번 청하고 안내를 치운다", async () => {
@@ -161,10 +172,13 @@ describe.each(SCREENS)("$screenName — 채점 제안을 받지 못한 까닭", 
     ["busy", "지금 Claude 가 다른 답을 살피는 중이라"],
     ["brand_new_code", "제안을 받지 못했습니다 — 요소마다 직접 골라"],
     ["toString", "제안을 받지 못했습니다 — 요소마다 직접 골라"],
-  ])("429 %s — 까닭을 알리고, 로그인 상태가 다시 와도 저절로 다시 청하지 않으며, 다시 열면 한 번 청한다", async (code, text) => {
+  ])("429 %s — 까닭을 확정 칸의 고르는 자리에 한 번만 알리고(초점은 그대로), 로그인 상태가 다시 와도 저절로 다시 청하지 않으며, 다시 열면 한 번 청한다", async (code, text) => {
     suggestionReply = () => backendRejection(429, code);
     await openAs(MEMBER);
-    expect(statusText()).toContain(text);
+    expect(refusalText()).toContain(text);
+    expect(headText()).toBe("");
+    expect(pageText().split(text)).toHaveLength(2);
+    expect(document.body).toHaveFocus();
     know({ ...MEMBER });
     await settle();
     expect(suggestionCalls()).toHaveLength(1);
@@ -174,6 +188,32 @@ describe.each(SCREENS)("$screenName — 채점 제안을 받지 못한 까닭", 
     await openAs(MEMBER);
     expect(suggestionCalls()).toHaveLength(2);
   });
+});
+
+it.each(SCREENS)("$screenName — 까닭이 늦게 와도 고르던 칸의 초점이 남고, 까닭이 들어갈 알림 칸은 먼저 서 있다", async ({ open }) => {
+  let refuse = () => {};
+  const gate = new Promise<void>((resolve) => { refuse = resolve; });
+  const answer = globalThis.fetch;
+  vi.stubGlobal("fetch", async (...request: Parameters<typeof fetch>) => {
+    if (String(request[0]).includes("/suggestions")) await gate;
+    return answer(...request);
+  });
+  suggestionReply = () => backendRejection(429, "daily_limit");
+  announceAccount(MEMBER);
+  open();
+  await settle();
+  const announcer = within(confirmStep()).getByRole("status");
+  expect(announcer).toBeEmptyDOMElement();
+  expect(headText()).toContain("살피는 중");
+  const picked = screen.getAllByRole("radio", { name: "없음" })[0];
+  picked.focus();
+  fireEvent.click(picked);
+  refuse();
+  await settle();
+  expect(announcer).toHaveTextContent("오늘 받을 수 있는 채점 제안을 모두 썼습니다.");
+  expect(headText()).toBe("");
+  expect(picked).toHaveFocus();
+  expect(picked).toBeChecked();
 });
 
 it.each([
