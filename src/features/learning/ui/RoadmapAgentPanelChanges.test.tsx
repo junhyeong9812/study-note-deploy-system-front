@@ -31,7 +31,7 @@ let reply: (response: Response) => void;
 beforeEach(() => {
   replies = {
     [MESSAGES]: () => conversation(), [QUESTIONS]: () => new Promise<Response>((resolve) => { reply = resolve; }),
-    "/api/account/me": () => accountReply({ kind: "anonymous" }),
+    "/api/account/me": () => accountReply({ kind: "member", login: "learner" }),
   };
   ({ calls } = stubSiteFetch(new Proxy({}, { get: (_, path: string) => replies[path] })));
   vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
@@ -261,7 +261,7 @@ describe("보낼 때 누구인지 몰랐다", () => {
   it("보내기 직전에 다시 물어 알게 되면 그 사람과 견준다", async () => {
     replies["/api/account/me"] = unknown;
     await openPanel();
-    replies["/api/account/me"] = () => accountReply({ kind: "anonymous" });
+    replies["/api/account/me"] = () => accountReply({ kind: "member", login: "learner" });
     ask("질문");
     await settle();
     await answer(answered({ saved: false }));
@@ -370,11 +370,15 @@ describe("입력 칸", () => {
 describe("고지", () => {
   const footerText = () => screen.getByRole("contentinfo").textContent;
   it("칸이 서면 푸터의 저장 고지와 지우기 확인이 로드맵 대화를 말한다", async () => {
+    replies["/api/account/me"] = () => accountReply({ kind: "anonymous" });
     replies["/api/quiz/my-records"] = () => envelope({ quiz_attempts: 1, reading_marks: 0, chat_history: true });
     await openPanel();
     expect(footerText()).toContain("읽음 표시와 문서 질문 · 로드맵 대화를 서버에 저장합니다");
     fireEvent.click(screen.getByRole("button", { name: "내 기록 지우기" }));
     expect(await screen.findByText(/퀴즈 기록 1개와 문서 질문 · 로드맵 대화 이력을 지웁니다/)).toBeInTheDocument();
+  });
+  it("로그인한 사람의 질문 칸 아래에 Claude 에 보내는 것을 적는다", async () => {
+    await openPanel();
     expect(screen.getByText(/지금 경로의 주제마다의 상태와 답한 수 · 맞은 수/)).toBeInTheDocument();
   });
   it("꺼졌으면 지금의 글 그대로다", async () => {

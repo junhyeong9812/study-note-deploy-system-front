@@ -34,13 +34,15 @@ export interface RoadmapState {
   loadNotice: string | null;
   /** 쪽을 그린 뒤 방문자가 바뀌었다 — 쪽의 진행은 앞사람의 것이다 */
   visitorChanged: boolean;
+  /** backend 가 로그인을 청했다(401) — 화면이 아는 로그인 상태보다 앞선다. 다른 사람이 로그인하면 풀린다 */
+  loginRequired: boolean;
 }
 
 export const ROADMAP_QUESTION_MAX_LENGTH = 1_000;
 
 const INITIAL_STATE: RoadmapState = {
   open: false, conversation: null, loadFailed: false, settled: false, receivedAnswers: [], pendingQuestion: null, disconnected: null, draft: "",
-  notice: null, loadNotice: null, visitorChanged: false,
+  notice: null, loadNotice: null, visitorChanged: false, loginRequired: false,
 };
 
 /** 보낼 글이 상한을 넘었나 — backend 와 같이 앞뒤 공백을 떼고 코드 포인트로 센다 */
@@ -59,6 +61,8 @@ const STORAGE_NOTICE = "학습 기록이나 글을 읽지 못해 답을 받지 �
 /** 거절의 낱말 → 까닭과 다음에 할 일. 없는 낱말은 `NO_ANSWER_NOTICE` */
 const REFUSAL_NOTICES: Record<string, string> = {
   daily_limit: "오늘 물을 수 있는 횟수를 다 썼습니다. 내일 다시 열립니다.",
+  daily_limit_all: "오늘 사이트 전체에서 물을 수 있는 횟수를 모두 썼습니다. 내일 다시 열립니다.",
+  login_required: "로그인하지 않아 질문을 보내지 못했습니다.",
   claude_limit: "Claude 가 답할 수 있는 횟수를 모두 썼습니다. 한 시간쯤 뒤나 내일 다시 보내 주세요.",
   claude_disabled: "지금은 Claude 를 꺼 두어 답할 수 없습니다. 진행과 다음 주제는 이 화면에서 그대로 볼 수 있습니다.",
   claude_busy: "다른 질문에 답하는 중입니다. 잠시 뒤 다시 보내 주세요.",
@@ -80,6 +84,7 @@ let latestLoad = 0;
 let visitorGeneration = 0;
 /** 마지막으로 알려진 사람 — 모르면 null. 칸이 없는 쪽에서 바뀐 것도 돌아왔을 때 알게 컴포넌트 밖에 둔다 */
 let knownPerson: string | null = null;
+const ANONYMOUS = "anonymous";
 let hearsDeletion = false;
 
 function update(changes: Partial<RoadmapState>): void {
@@ -190,7 +195,7 @@ function resetVisitor({ keepsDraft }: { keepsDraft: boolean }): void {
   visitorGeneration += 1;
   update({
     conversation: state.conversation && { ...state.conversation, messages: [], ofCurrentVisitor: false },
-    receivedAnswers: [], pendingQuestion: null, disconnected: null, loadNotice: null,
+    receivedAnswers: [], pendingQuestion: null, disconnected: null, loadNotice: null, loginRequired: false,
     ...(keepsDraft ? {} : { draft: "", notice: null }),
     // 칸이 막 선 것이면 쪽도 막 받은 것이다 — 앞사람의 진행이 아니다
     visitorChanged: state.visitorChanged || state.conversation !== null || state.loadFailed,
@@ -201,7 +206,7 @@ function resetVisitor({ keepsDraft }: { keepsDraft: boolean }): void {
 /** 로그인 상태를 받았다 — 알던 사람과 다르면 바뀐 것이다. 처음 알게 된 것과 확인하지 못한 것은 바뀐 것이 아니다 */
 export function noteRoadmapAccount(account: Account | null | undefined): void {
   if (!account) return;
-  const person = account.kind === "member" ? `member ${account.login}` : "anonymous";
+  const person = account.kind === "member" ? `member ${account.login}` : ANONYMOUS;
   const changed = knownPerson !== null && knownPerson !== person;
   knownPerson = person;
   if (changed) resetVisitor({ keepsDraft: false });
@@ -258,7 +263,7 @@ function hasNewAnswer(before: RoadmapMessage[], after: RoadmapMessage[], questio
   return after.length === before.length && after.some(({ role, content }, index) => role !== before[index].role || content !== before[index].content);
 }
 
-/** 질문 하나를 보낸다 — 기다리는 질문이 있거나 학습 기록이 없으면(읽지 못한 것도) 보내지 않는다. 거절되면 질문을 입력 칸에 돌려놓는다.
+/** 질문 하나를 보낸다 — 로그인하지 않은 것을 알거나, 기다리는 질문이 있거나 학습 기록이 없으면(읽지 못한 것도) 보내지 않는다. 거절되면 질문을 입력 칸에 돌려놓는다.
  *  기다리는 사이 방문자가 바뀌었으면 답도 거절도 버린다 */
 export async function askRoadmap(written: string): Promise<void> {
   const question = written.trim();
@@ -270,6 +275,10 @@ export async function askRoadmap(written: string): Promise<void> {
     // 보낼 때의 사람을 알아 두어야 저장되지 않은 답이 왔을 때 견줄 수 있다
     noteRoadmapAccount(await refreshAccount());
     if (generation !== visitorGeneration) return;
+    if (knownPerson === ANONYMOUS) {
+      update({ pendingQuestion: null, draft: state.draft === "" ? question : state.draft, notice: REFUSAL_NOTICES.login_required, loginRequired: true });
+      return;
+    }
   }
   const personKnown = knownPerson !== null;
   const outcome = await sendQuestion(question);
@@ -313,6 +322,15 @@ export async function askRoadmap(written: string): Promise<void> {
     return;
   }
   update({ pendingQuestion: null, draft: restoredDraft(), notice: Object.hasOwn(REFUSAL_NOTICES, code) ? REFUSAL_NOTICES[code] : NO_ANSWER_NOTICE });
+  if (code === "login_required") {
+    // 로그인한 줄 알고 물었으면 세션이 끝난 것이다 — 앞사람의 대화와 진행을 치운다. 돌려놓은 질문은 로그인 상태가 늦게 갱신돼도 남긴다
+    const sessionEnded = knownPerson !== null && knownPerson !== ANONYMOUS;
+    knownPerson = ANONYMOUS;
+    if (sessionEnded && panels > 0) resetVisitor({ keepsDraft: true });
+    update({ loginRequired: true });
+    void refreshAccount();
+    return;
+  }
   if (code !== "visitor_changed" && code !== "no_record") return;
   knownPerson = null;   // 바뀐 것은 이미 알았다 — 로그인 상태가 늦게 갱신돼도 돌려놓은 질문을 또 지우지 않는다
   if (panels > 0) resetVisitor({ keepsDraft: true });

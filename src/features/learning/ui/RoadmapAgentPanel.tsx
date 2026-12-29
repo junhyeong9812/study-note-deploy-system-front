@@ -1,13 +1,14 @@
 "use client";
 import { useEffect, useId, useRef, type RefObject } from "react";
 import Link from "next/link";
-import { refreshAccount, useLatestAccount } from "@/shared/lib/account";
+import { isLoggedOut, refreshAccount, useLatestAccount } from "@/shared/lib/account";
 import { QUIZ_RECORDS_DELETED_EVENT } from "@/shared/ui/SiteFooter";
 import type { LearningTopicRef } from "@/features/learning/lib/learningPaths";
 import {
   DISCONNECTED_NOTICE, ROADMAP_QUESTION_MAX_LENGTH, askRoadmap, enterRoadmapPanel, isTooLongQuestion, loadRoadmapConversation, noteRoadmapAccount,
   retryRoadmapConversation, setRoadmapDraft, setRoadmapOpen, useRoadmapState, type RoadmapMessage, type RoadmapState,
 } from "@/features/learning/lib/roadmapConversation";
+import LoginForClaude from "./LoginForClaude";
 import styles from "./RoadmapAgentPanel.module.css";
 
 /** 시스템이 계산한 진행 — 쪽이 이미 받은 `GET /api/learning/paths` 의 답에서 센 것 */
@@ -165,8 +166,18 @@ function SentToClaude() {
   );
 }
 
-/** 펼친 몸 — 기록이 있으면 대화와 질문 칸, 없으면 시작 안내, 읽지 못했으면 다시 불러오기만 */
-function PanelBody({ state, progress, firstPath }: { state: RoadmapState } & Omit<RoadmapAgentPanelProps, "className">) {
+/** 로그인하지 않은 사람에게 질문 칸 대신 — 보내지 못한 질문이 있으면 옮겨 적을 수 있게 보인다 */
+function LoginInstead({ unsentQuestion }: { unsentQuestion: string }) {
+  return (
+    <>
+      <LoginForClaude benefit="로드맵에게 물을" className={styles.quiet} />
+      {unsentQuestion !== "" && <p className={styles.quiet}>{`보내지 못한 질문: ${unsentQuestion}`}</p>}
+    </>
+  );
+}
+
+/** 펼친 몸 — 기록이 있으면 대화와 질문 칸(로그인하지 않았으면 로그인 안내), 없으면 시작 안내, 읽지 못했으면 다시 불러오기만 */
+function PanelBody({ state, loggedOut, progress, firstPath }: { state: RoadmapState; loggedOut: boolean } & Omit<RoadmapAgentPanelProps, "className">) {
   const recordProgress = state.conversation?.progress ?? "unavailable";
   const messages = shownMessages(state);
   const waiting = state.pendingQuestion !== null;
@@ -187,7 +198,8 @@ function PanelBody({ state, progress, firstPath }: { state: RoadmapState } & Omi
           <button type="button" className={styles.button} onClick={retryRoadmapConversation}>다시 불러오기</button>
         </p>
       )}
-      {recordProgress === "loaded" && <><QuestionForm state={state} /><SentToClaude /></>}
+      {recordProgress !== "unavailable" && loggedOut && <LoginInstead unsentQuestion={state.draft} />}
+      {recordProgress === "loaded" && !loggedOut && <><QuestionForm state={state} /><SentToClaude /></>}
     </>
   );
 }
@@ -229,7 +241,7 @@ export default function RoadmapAgentPanel({ progress, firstPath, className }: Ro
             </button>
           </h2>
           <div id={bodyId} hidden={!state.open} className={styles.body}>
-            {state.open && <PanelBody state={state} progress={progress} firstPath={firstPath} />}
+            {state.open && <PanelBody state={state} loggedOut={state.loginRequired || isLoggedOut(account)} progress={progress} firstPath={firstPath} />}
           </div>
         </section>
       )}
