@@ -29,9 +29,11 @@ const loggedOutReply = () => accountReply({ available: true, logged_in: false, l
 let suggestionReply: () => Response;
 let writeReply: () => Response;
 let accountAnswer: () => Response;
+let stateReplies: Record<string, () => Response>;
 let calls: BackendCall[];
 
 beforeEach(() => {
+  stateReplies = {};
   suggestionReply = () => backendRejection(503, "unavailable");
   writeReply = () => backendRejection(409, "record_full");
   accountAnswer = memberReply;
@@ -40,6 +42,7 @@ beforeEach(() => {
     if (path === "/api/account/me") return accountAnswer();
     if (path.endsWith("/suggestions")) return suggestionReply();
     if (path === "/api/chat/history") return backendResponse(200, { success: true, data: { messages: [] } });
+    if (stateReplies[path]) return stateReplies[path]();
     return call.method === "POST" ? writeReply() : backendRejection(404, "not_found");
   }));
   vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
@@ -101,14 +104,17 @@ describe.each(SCREENS)("$screenName — 채점 제안을 받지 못한 까닭", 
     expect(screen.queryByRole("link", { name: /로그인/ })).toBeNull();
   });
 
-  it("상태를 모르면 한 번 청하고, 403 login_required 면 같은 글이다", async () => {
-    accountAnswer = loggedOutReply;
+  it.each([
+    ["로그인하지 않음", loggedOutReply], ["여전히 모름", () => backendRejection(503, "storage_unavailable")],
+  ])("상태를 모르면 한 번 청하고, 403 login_required 면 같은 글이다 — 다시 물은 상태: %s", async (_, answer) => {
+    accountAnswer = answer;
     suggestionReply = () => backendRejection(403, "login_required");
     await openAs(undefined);
     await settle();
     expect(suggestionCalls()).toHaveLength(1);
     expect(pageText()).toContain(LOGIN_GUIDE);
     expect(statusText()).toContain("직접 골라");
+    expect(calls.filter((call) => call.url.pathname === "/api/account/me")).toHaveLength(1);   // 머리띠도 지금 상태를 보이게
     expectSelfGradingWorks();
   });
 
@@ -168,6 +174,23 @@ describe.each(SCREENS)("$screenName — 채점 제안을 받지 못한 까닭", 
     await openAs(MEMBER);
     expect(suggestionCalls()).toHaveLength(2);
   });
+});
+
+it.each([
+  ["단계 학습", SCREENS[0].open, "/api/study/topic", quizOnSection2(questionAt(1, "CONFIRM"))],
+  ["오늘의 복습", SCREENS[1].open, "/api/review/today", reviewTodayData([reviewItemAt("elements", "CONFIRM")])],
+])("%s — 한도에 걸린 뒤 상태를 다시 받아도(저장된 제안이 없다) 저절로 다시 청하지 않는다", async (_, open, statePath, state) => {
+  announceAccount(MEMBER);
+  suggestionReply = () => backendRejection(429, "daily_limit");
+  writeReply = () => backendRejection(409, "not_current");
+  stateReplies[statePath] = () => backendResponse(200, { success: true, data: state });
+  open();
+  await settle();
+  for (const choice of screen.getAllByRole("radio", { name: "있음" })) fireEvent.click(choice);
+  fireEvent.click(screen.getByRole("button", { name: "확정하기" }));
+  await settle();
+  expect(calls.filter((call) => call.url.pathname === statePath)).toHaveLength(1);
+  expect(suggestionCalls()).toHaveLength(1);
 });
 
 describe("저장할 수 있는 양을 모두 썼다(409 record_full) — 까닭을 알리고, 다시 내지 않고, 쓰던 글을 남긴다", () => {
