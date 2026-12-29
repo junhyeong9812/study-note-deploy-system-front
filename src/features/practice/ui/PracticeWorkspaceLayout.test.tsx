@@ -92,7 +92,7 @@ describe("쓰던 코드가 남는다", () => {
     fireEvent.change(editor, { target: { value: "쓰던 글" } });
     const alert = await screen.findByText(/임시 저장에 실패했습니다/);
     expect(editor.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(alert.parentElement, "감추는 칸 안에 있으면 문제나 결과를 보는 동안 보이지 않는다").toBe(document.querySelector("[data-view]"));
+    expect(alert.parentElement?.parentElement, "감추는 칸 안에 있으면 문제나 결과를 보는 동안 보이지 않는다").toBe(document.querySelector("[data-view]"));
   });
 });
 
@@ -320,6 +320,13 @@ describe("작업 화면의 css", () => {
     expect(css).toMatch(/html:has\(\.saveFailed\) \{ scroll-padding-bottom: 54px; \}/);
     expect(css).toMatch(/html:has\(\.workspace\) \{ --covered: 76px; scroll-padding-bottom: var\(--covered\); \}\s*html:has\(\.saveFailed\) \{ --covered: 114px; \}/);
     expect(css).toMatch(/\(max-width: 719px\) and \(max-height: 47\.5rem\) \{\s*html:has\(\.saveFailed\) \{ --covered: 136px; \}/);
+  });
+
+  it("두 코드 가운데 고르는 알림이 붙은 낮은 창은 그 높이까지 커서 아래를 비우고, 저장 실패까지 겹치면 더 비운다", () => {
+    expect(css).toMatch(/html:has\(\.draftChoice\) \{ scroll-padding-bottom: 64px; \}[^{]*html:has\(\.draftChoice\):has\(\.saveFailed\) \{ scroll-padding-bottom: 103px; \}/);
+    expect(css).toMatch(/html:has\(\.draftChoice\) \{ --covered: 184px; [^}]*\}\s*html:has\(\.draftChoice\):has\(\.saveFailed\) \{ --covered: 223px; /);
+    expect(css).toMatch(/html:has\(\.draftChoice\):has\(\.saveFailed\) \{ --covered: 245px; \}/);
+    expect(css).toMatch(/\.workspace:has\(\.draftChoice\) \{ min-height: 48\.75rem; \}/);
   });
 
   it("폴더 · 탭 · 테스트 파일이 많아도 편집기의 높이를 누르지 않는다 — 폴더 줄은 높이에 한계가 있고 나머지 둘은 옆으로 민다", () => {
