@@ -701,6 +701,18 @@ describe("충돌이 저절로 풀리거나 다른 탭이 이 탭의 것을 건�
     expectNoConflict();
   });
 
+  it("따로 두지 못했다는 알림은 다른 탭의 코드를 가져오면 사라진다 — 화면의 글이 곧 저장된 글이다", async () => {
+    await openTabWithStoppedClock();
+    failWritesTo((key) => key.startsWith("practice.draft-kept:"));
+    otherTabSaves(OTHER, { notify: false });
+    typeAndSave(MINE);
+    expect(alertTexts().join()).toContain("임시 저장에 실패했습니다");
+    answerConfirm(true);
+    press(TAKE_OTHER);
+    expect(alertTexts()).toEqual([]);
+    expect(editor().value).toBe("다른 탭의 글\n");
+  });
+
   it("뒤로 가기로 되살아난 화면은 사건을 받지 못했어도 다른 탭의 저장을 안다", async () => {
     await openTabWithStoppedClock();
     typeAndSave(MINE);

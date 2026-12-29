@@ -118,7 +118,7 @@ export interface TabDraft {
   leftoverKeys: readonly string[];
 }
 
-/** 한 걸음의 결과 — `saved` 는 쓰기의 성공 여부, 쓰지 않았으면 null */
+/** 한 걸음의 결과 — `saved` 는 이 탭의 글이 저장됐는가, 쓰지 않아 알 수 없으면 null */
 export interface TabDraftStep { tab: TabDraft; saved: boolean | null }
 /** 다른 글을 가져온 결과 — 가져올 글이 없어졌거나 깨졌으면 `taken` 은 null 이고 이 탭의 묶음은 그대로다 */
 export interface TabDraftTake extends TabDraftStep { taken: { files: PracticeFile[]; notice: DraftNotice | null } | null }
@@ -220,7 +220,7 @@ export function takeStoredDraft(storage: Storage | null, tab: TabDraft): TabDraf
       ...tab, files: stored.files, seenRaw: storedRaw, edited: false, conflicted: false,
       leftoverKeys: unansweredLeftovers(storage, tab.leftoverKeys, stored.files),
     },
-    saved: null,
+    saved: true,   // 화면의 글이 곧 저장된 글이다 — 앞의 저장 실패 알림을 거둔다
     taken: { files: stored.files, notice: versionNoticeOf(stored, tab.contentSha) },
   };
 }
