@@ -1,10 +1,12 @@
 /** 깃 저장(내 GitHub 저장소에 학습 기록을 올리기)의 상태와 요청 — 브라우저에서만 부른다 */
 import { callQuizRoute } from "@/features/quiz/lib/browserQuizApi";
 
-/** 연결한 저장소와 마지막 저장. `linkId` 는 연결할 때마다 새 번호라 같은 저장소여도 연결이 바뀐 것을 가른다. `private` 는 연결하거나 마지막으로 저장한 때에 본 값이다 */
+/** 연결한 저장소와 마지막 저장. `linkId` 는 연결할 때마다 새 번호라 같은 저장소여도 연결이 바뀐 것을 가른다. `private` 는 연결하거나 마지막으로 저장한 때에 본 값이다.
+ *  `overdue` 는 마지막 성공이 이틀을 넘겼는가. `nextAutoSaveAt` 은 멈췄거나, 저장 중이거나, 자동 저장이 없는 옛 backend 면 null 이다 */
 export interface GitRecordLink {
   linkId: string; repositoryName: string; private: boolean; state: "linked" | "stopped"; reason: string | null; saving: boolean;
   lastSuccessAt: string | null; lastAttemptAt: string | null; nextManualSaveAt: string | null; settingsUrl: string | null;
+  overdue: boolean; nextAutoSaveAt: string | null;
 }
 /** 꺼짐 · 로그인되어 있지 않음 · 켜짐(`link` 가 null 이면 연결 없음) */
 export type GitRecordStatus = { kind: "off" } | { kind: "login_required" } | { kind: "on"; installUrl: string | null; link: GitRecordLink | null };
@@ -39,6 +41,8 @@ function readLink(value: unknown): GitRecordLink | null | undefined {
   return {
     linkId: link.link_id, repositoryName: link.repository_name, private: link.private, state: link.state, reason: link.reason, saving: link.saving,
     lastSuccessAt, lastAttemptAt, nextManualSaveAt, settingsUrl: gitHubAddress(link.settings_url),
+    // 옛 backend 의 답에는 없다 — 없거나 틀려도 나머지는 그대로 읽는다
+    overdue: link.overdue === true, nextAutoSaveAt: isTimeOrNull(link.next_auto_save_at) ? link.next_auto_save_at : null,
   };
 }
 

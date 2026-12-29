@@ -6,7 +6,7 @@ import {
   checkRepository, linkRepository, loadGitRecord, saveNow, unlinkRepository,
   type CheckedRepository, type GitRecordLink, type GitRecordReply, type GitRecordStatus,
 } from "@/features/git-record/lib/gitRecord";
-import { OTHER_SAVE_FINISHED_TEXT, RELINK_REASONS, STALE_SCREEN_REFUSALS, koreanTime, refusalText, saveFailureText, saveRefusalText } from "@/features/git-record/lib/gitRecordTexts";
+import { OTHER_SAVE_FINISHED_TEXT, RELINK_REASONS, STALE_SCREEN_REFUSALS, koreanTime, refusalText, saveAlertText, saveRefusalText } from "@/features/git-record/lib/gitRecordTexts";
 import { useLatestAccount } from "@/shared/lib/account";
 import { QUIZ_RECORDS_DELETED_EVENT } from "@/shared/ui/SiteFooter";
 import button from "@/shared/ui/button.module.css";
@@ -264,7 +264,7 @@ export default function GitRecordView() {
           <>
             <p>
               쓴 답과 채점, 예측과 대조의 설명, 연결해 쓴 글, 읽음 표시를 내 GitHub 저장소의 <code>study-record</code> 폴더에 파일로 저장합니다.
-              연결하면 한 번 저장하고, 그 뒤에는 &apos;지금 저장&apos;을 눌러 저장합니다. 커밋은 내 GitHub 계정의 이름으로 남습니다.
+              연결하면 한 번 저장하고, 그 뒤에는 하루에 한 번(새벽 5시 무렵) 자동으로 저장합니다. &apos;지금 저장&apos;으로 바로 저장할 수도 있습니다. 커밋은 내 GitHub 계정의 이름으로 남습니다.
             </p>
             {steps}
           </>
@@ -320,7 +320,8 @@ function ConnectSteps({ installUrl, repository, relinking, busy, onCheck, onConn
         {!repository.private && (
           <>
             <p id={warningId} className={styles.publicWarning}>
-              <strong>공개 저장소입니다. 쓴 답이 누구에게나 보입니다.</strong> 비공개로 저장하려면 GitHub 에서 저장소를 비공개로 바꾼 뒤 다시 확인해 주세요.
+              <strong>공개 저장소입니다. 쓴 답이 누구에게나 보입니다.</strong> 연결해 두면 새로 쓴 답도 하루에 한 번 자동으로 올라갑니다. 연결을 끊으면 멈춥니다.
+              비공개로 저장하려면 GitHub 에서 저장소를 비공개로 바꾼 뒤 다시 확인해 주세요.
             </p>
             <label className={styles.publicConfirmation}>
               <input type="checkbox" aria-describedby={warningId} checked={publicConfirmed} disabled={busy} onChange={(event) => setPublicConfirmed(event.target.checked)} />
@@ -384,9 +385,10 @@ function LinkedPanel({ link, savingUnknown, busy, onSave, onUnlink }: {
   useEffect(() => { if (unlinkAsked) confirmationRef.current?.focus(); }, [unlinkAsked]);
 
   const becamePublic = link.reason === "became_public";
+  const alertText = saveAlertText(link);
   return (
     <>
-      {link.reason !== null && !link.saving && <p role="alert" className={becamePublic ? styles.publicWarning : styles.alert}>{saveFailureText(link.reason)}</p>}
+      {alertText !== null && <p role="alert" className={becamePublic ? styles.publicWarning : styles.alert}>{alertText}</p>}
       <dl className={styles.facts}>
         <div><dt>저장소</dt><dd className={styles.repositoryName}>{link.repositoryName}</dd></div>
         <div>
@@ -396,6 +398,9 @@ function LinkedPanel({ link, savingUnknown, busy, onSave, onUnlink }: {
         <div><dt>마지막 저장</dt><dd>{link.lastSuccessAt === null ? "아직 없습니다" : `${koreanTime(link.lastSuccessAt)} (한국 시간)`}</dd></div>
         {link.reason !== null && link.lastAttemptAt !== null && !link.saving && (
           <div><dt>저장하지 못한 때</dt><dd>{`${koreanTime(link.lastAttemptAt)} (한국 시간)`}</dd></div>
+        )}
+        {link.nextAutoSaveAt !== null && (
+          <div><dt>다음 자동 저장</dt><dd>{Date.parse(link.nextAutoSaveAt) > Date.now() ? `${koreanTime(link.nextAutoSaveAt)} (한국 시간)` : "곧 합니다"}</dd></div>
         )}
       </dl>
       <p className={styles.actions}>
