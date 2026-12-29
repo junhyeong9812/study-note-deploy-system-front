@@ -99,6 +99,7 @@ async function openTab({ problem = problemData(), more = {} }: { problem?: Retur
   const routes = practiceRoutes({ owner: [ownerYes()], problem: [ok(problem)], submissions: [emptyHistory(), emptyHistory()], ...more }, unexpectedCalls);
   const view = render(<PracticeWorkspace problemPath={PROBLEM_PATH} />);
   await ownerReady();
+  await act(async () => {});   // 단추가 선 그리기의 effect(다른 탭의 사건을 듣기 시작함)까지 끝나게
   return { ...routes, view };
 }
 /** 연 뒤에 시계를 멈춘다 — 늦춘 저장은 `pass` 로만 지나간다 */
