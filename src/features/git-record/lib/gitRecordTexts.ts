@@ -3,28 +3,60 @@ import type { GitRecordLink } from "./gitRecord";
 
 const SAVE_AGAIN = "잠시 뒤 '지금 저장'을 다시 눌러 주세요.";
 
-/** 저장하지 못한 까닭과 할 일 */
-const SAVE_FAILURE_TEXTS = new Map<string, string>([
-  ["github_unavailable", `GitHub 에서 답을 받지 못해 저장하지 못했습니다. ${SAVE_AGAIN}`],
-  ["rate_limited", "GitHub 이 정한 요청 수를 넘어 저장하지 못했습니다. 한 시간쯤 뒤 '지금 저장'을 다시 눌러 주세요."],
-  ["content_unavailable", `사이트가 노트를 읽지 못해 저장하지 못했습니다. ${SAVE_AGAIN}`],
-  ["storage_unavailable", `사이트가 학습 기록을 읽거나 쓰지 못해 저장하지 못했습니다. ${SAVE_AGAIN}`],
-  ["internal", `사이트 쪽 문제로 저장하지 못했습니다. ${SAVE_AGAIN}`],
-  ["branch_moved", `저장하는 동안 저장소에 다른 커밋이 올라와 저장하지 못했습니다. ${SAVE_AGAIN}`],
-  ["app_misconfigured", "사이트 쪽의 GitHub 설정이 잘못되어 저장하지 못했습니다. 사이트에서 고칠 때까지는 저장되지 않습니다."],
-  ["rejected", "GitHub 이 저장을 거절했습니다. 저장소의 설정을 확인한 뒤 '지금 저장'을 다시 눌러 주세요."],
-  ["timed_out", `시간이 너무 오래 걸려 저장을 끝내지 못했습니다. ${SAVE_AGAIN}`],
-  ["interrupted", `저장하는 도중에 끊겨 끝났는지 확인하지 못했습니다. ${SAVE_AGAIN}`],
-  ["installation_gone", "GitHub 에서 이 사이트의 App 설치가 지워졌거나 멈춰 있습니다. App 을 다시 설치하거나 멈춤을 푼 뒤 다시 연결해 주세요."],
-  ["repository_gone", "저장소가 지워졌거나, 보관되었거나, App 이 쓸 수 있는 저장소에서 빠졌습니다. 저장소를 다시 고른 뒤 연결해 주세요."],
-  ["permission_missing", "이 사이트의 App 에 파일을 쓸 권한이 없습니다. GitHub 에서 권한을 허락한 뒤 다시 연결해 주세요."],
-  ["became_public", "비공개로 연결한 저장소가 공개로 바뀌어 더 올리지 않습니다. 이미 올린 답과 그 이력은 누구나 볼 수 있습니다. 저장소를 비공개로 되돌린 뒤 '지금 저장'을 누르거나, 공개로 두려면 다시 연결해 주세요."],
-  ["branch_protected", "저장소의 기본 브랜치에 바로 쓸 수 없게 되어 있습니다(브랜치 보호나 서명 규칙). 규칙을 바꾼 뒤 '지금 저장'을 눌러 주세요."],
-  ["path_conflict", "저장소의 study-record 자리에 이름이 겹치는 다른 것이 있어 쓰지 못했습니다. 그것을 옮기거나 지운 뒤 '지금 저장'을 눌러 주세요."],
-  ["too_large", "올릴 기록이 한 번에 올릴 수 있는 크기를 넘었습니다. 사이트의 기록은 그대로입니다. 아래 '저장하는 정보와 지우는 법'에 있는 이슈로 알려 주세요."],
-  ["tree_too_large", "저장소에 파일이 너무 많아 바뀐 것을 견줄 수 없습니다. 연결을 끊고, 기록만 담을 새 저장소를 만들어 연결해 주세요."],
+/** 저장하지 못한 까닭과 할 일. `automatic` 은 저절로 다시 할 때, `stopped` 는 멈췄을 때 `todo` 를 대신한다 */
+interface SaveFailure { happened: string; todo: string; automatic?: string; stopped?: string }
+const retriedAlone = (todo = SAVE_AGAIN) => ({ todo, automatic: "자동으로 다시 저장합니다." });
+const resumedBySaving = (todo: string) => ({ todo, stopped: `${todo} 저장되면 하루 한 번 저장도 다시 이어집니다.` });
+
+const SAVE_FAILURES = new Map<string, SaveFailure>([
+  ["github_unavailable", { happened: "GitHub 에서 답을 받지 못해 저장하지 못했습니다.", ...retriedAlone() }],
+  ["rate_limited", { happened: "GitHub 이 정한 요청 수를 넘어 저장하지 못했습니다.", ...retriedAlone("한 시간쯤 뒤 '지금 저장'을 다시 눌러 주세요.") }],
+  ["content_unavailable", { happened: "사이트가 노트를 읽지 못해 저장하지 못했습니다.", ...retriedAlone() }],
+  ["storage_unavailable", { happened: "사이트가 학습 기록을 읽거나 쓰지 못해 저장하지 못했습니다.", ...retriedAlone() }],
+  ["internal", { happened: "사이트 쪽 문제로 저장하지 못했습니다.", ...retriedAlone() }],
+  ["branch_moved", { happened: "저장하는 동안 저장소에 다른 커밋이 올라와 저장하지 못했습니다.", ...retriedAlone() }],
+  ["app_misconfigured", {
+    happened: "사이트 쪽의 GitHub 설정이 잘못되어 저장하지 못했습니다.",
+    todo: "사이트에서 고칠 때까지는 저장되지 않습니다.", automatic: "사이트에서 고치면 자동으로 다시 저장합니다.",
+  }],
+  ["rejected", {
+    happened: "GitHub 이 저장을 거절했습니다.", ...retriedAlone("저장소의 설정을 확인한 뒤 '지금 저장'을 다시 눌러 주세요."),
+    stopped: "저장소의 설정을 확인한 뒤 '지금 저장'을 눌러 주세요.",
+  }],
+  ["timed_out", { happened: "시간이 너무 오래 걸려 저장을 끝내지 못했습니다.", ...retriedAlone() }],
+  ["interrupted", { happened: "저장하는 도중에 끊겨 끝났는지 확인하지 못했습니다.", ...retriedAlone() }],
+  ["installation_gone", { happened: "GitHub 에서 이 사이트의 App 설치가 지워졌거나 멈춰 있습니다.", todo: "App 을 다시 설치하거나 멈춤을 푼 뒤 다시 연결해 주세요." }],
+  ["repository_gone", { happened: "저장소가 지워졌거나, 보관되었거나, App 이 쓸 수 있는 저장소에서 빠졌습니다.", todo: "저장소를 다시 고른 뒤 연결해 주세요." }],
+  ["permission_missing", { happened: "이 사이트의 App 에 파일을 쓸 권한이 없습니다.", todo: "GitHub 에서 권한을 허락한 뒤 다시 연결해 주세요." }],
+  ["became_public", {
+    happened: "비공개로 연결한 저장소가 공개로 바뀌어 더 올리지 않습니다. 이미 올린 답과 그 이력은 누구나 볼 수 있습니다.",
+    ...resumedBySaving("저장소를 비공개로 되돌린 뒤 '지금 저장'을 누르거나, 공개로 두려면 다시 연결해 주세요."),
+  }],
+  ["branch_protected", {
+    happened: "저장소의 기본 브랜치에 바로 쓸 수 없게 되어 있습니다(브랜치 보호나 서명 규칙).", ...resumedBySaving("규칙을 바꾼 뒤 '지금 저장'을 눌러 주세요."),
+  }],
+  ["path_conflict", {
+    happened: "저장소의 study-record 자리에 이름이 겹치는 다른 것이 있어 쓰지 못했습니다.", ...resumedBySaving("그것을 옮기거나 지운 뒤 '지금 저장'을 눌러 주세요."),
+  }],
+  ["too_large", { happened: "올릴 기록이 한 번에 올릴 수 있는 크기를 넘었습니다. 사이트의 기록은 그대로입니다.", todo: "아래 '저장하는 정보와 지우는 법'에 있는 이슈로 알려 주세요." }],
+  ["tree_too_large", { happened: "저장소에 파일이 너무 많아 바뀐 것을 견줄 수 없습니다.", todo: "연결을 끊고, 기록만 담을 새 저장소를 만들어 연결해 주세요." }],
 ]);
-export const saveFailureText = (reason: string) => SAVE_FAILURE_TEXTS.get(reason) ?? "저장하지 못했습니다.";
+
+/** 까닭의 글 — 저절로 다시 하는 것은 연결이 살아 있고 다음 자동 저장이 잡혀 있을 때뿐이다 */
+function saveFailureText(reason: string, { state, nextAutoSaveAt }: GitRecordLink): string {
+  const failure = SAVE_FAILURES.get(reason);
+  if (failure === undefined) return "저장하지 못했습니다.";
+  const instead = state === "stopped" ? failure.stopped : nextAutoSaveAt !== null ? failure.automatic : undefined;
+  return `${failure.happened} ${instead ?? failure.todo}`;
+}
+
+const OVERDUE_TEXT = "이틀 넘게 저장되지 않았습니다.";
+/** 연결된 화면의 알림 — 이틀 넘게 저장되지 않았음과 까닭을 한 덩이로. 알릴 것이 없거나 저장 중이면 null */
+export function saveAlertText(link: GitRecordLink): string | null {
+  if (link.saving) return null;
+  const texts = [link.overdue ? OVERDUE_TEXT : null, link.reason !== null ? saveFailureText(link.reason, link) : null].filter((text) => text !== null);
+  return texts.length === 0 ? null : texts.join(" ");
+}
 
 /** 다시 연결해야 풀리는 까닭 */
 export const RELINK_REASONS = ["became_public", "installation_gone", "repository_gone", "permission_missing"];
@@ -70,6 +102,7 @@ export const koreanTime = (time: string) => KOREAN_TIME.format(new Date(time));
 export function lastSaveLine(link: GitRecordLink): string {
   if (link.saving) return "저장하는 중입니다.";
   const lastSuccess = link.lastSuccessAt === null ? "아직 저장한 적이 없습니다." : `마지막 저장: ${koreanTime(link.lastSuccessAt)}`;
-  if (link.state === "stopped") return `저장이 멈췄습니다. ${lastSuccess}`;
-  return link.reason === null ? lastSuccess : `저장하지 못했습니다. ${lastSuccess}`;
+  const overdueOrNot = link.overdue ? `${OVERDUE_TEXT} ${lastSuccess}` : lastSuccess;
+  if (link.state === "stopped") return `저장이 멈췄습니다. ${overdueOrNot}`;
+  return link.reason === null || link.overdue ? overdueOrNot : `저장하지 못했습니다. ${lastSuccess}`;
 }

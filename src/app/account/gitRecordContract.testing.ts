@@ -34,9 +34,9 @@ export const OFF = succeeded({ available: false, install_url: null, link: null }
 
 export interface FakeScreen { calls: BackendCall[]; account: Answer; record: Answer; check: Answer; link: Answer; save: Answer; unlink: Answer }
 
-/** 가짜 front — 답은 시험이 도중에 갈아 끼운다 */
-export function startFakeScreen(): FakeScreen {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+/** 가짜 front — 답은 시험이 도중에 갈아 끼운다. `now` 를 주면 지금의 시각도 그때부터 가짜로 흐른다(앞날과 지난 시각을 가르는 화면) */
+export function startFakeScreen(now?: string): FakeScreen {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", ...(now === undefined ? [] : ["Date" as const])], now: now === undefined ? undefined : new Date(now) });
   vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
   window.localStorage.clear();
   const fake: FakeScreen = {
@@ -129,6 +129,19 @@ export function unlinkConfirmation(first: HTMLElement): HTMLElement {
   expect(confirmation, "끊기를 확인하는 단추가 없다").toBeDefined();
   return confirmation;
 }
+
+/** 자동 저장의 시험이 함께 쓰는 때 — 2026-12-29 12:00(한국 시간). `LINK` 의 마지막 저장은 이때 이미 이틀을 넘었다: 화면이 스스로 셈하면 드러난다 */
+export const DAILY_NOW = "2026-12-29T03:00:00Z";
+/** 이튿날 05:00(한국 시간) — UTC 로는 날이 다르다 */
+export const NEXT_AUTO_SAVE = "2026-12-29T20:00:00Z";
+export const NEXT_AUTO_SAVE_TEXT = "2026-12-30 05:00 (한국 시간)";
+export const DAILY_LINK = { ...LINK, overdue: false as unknown, next_auto_save_at: NEXT_AUTO_SAVE as unknown };
+export const OVERDUE_TEXT = "이틀 넘게 저장되지 않았습니다.";
+/** 공개 확인의 자리와 안내 쪽이 함께 적는 글 */
+export const DAILY_UPLOAD_NOTICE = "연결해 두면 새로 쓴 답도 하루에 한 번 자동으로 올라갑니다. 연결을 끊으면 멈춥니다.";
+
+/** 공백을 모두 뺀 글 — 문장을 어느 요소로 나누었는지에 기대지 않고 글만 견준다 */
+export const compact = (text: string | null | undefined): string => (text ?? "").replace(/\s+/g, "");
 
 /** 답이 오지 않은 채 멈춘 요청 — `answer` 를 부르면 온다 */
 export function pending(): { answer: (response: Response) => void; reply: Answer } {
