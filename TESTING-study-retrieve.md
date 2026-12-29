@@ -24,11 +24,11 @@
 |---|---|
 | hints | `{ hint_id: UUID, topic, question: "Q1", draft }` |
 | answers | `{ attempt_id: UUID, topic, question, answer }` · 포기 `{ attempt_id, topic, question, give_up: true }`(answer 없음) |
-| suggestions | `{ attempt_id }` — 확정 칸이 서면(답의 응답이 CONFIRM 이고 저장된 `suggestion` 이 없으면) 한 번 |
+| suggestions | `{ attempt_id }` — 확정 칸이 서면(답의 응답이 CONFIRM 이고 저장된 `suggestion` 이 없으면) 한 번. 로그인하지 않은 것을 알면 청하지 않는다 |
 | confirmations | `{ attempt_id, elements: boolean[] }`(있음 = true) |
 | connections | `{ connection_id: UUID, topic, texts: string[] }` |
 
-제안의 실패: 429 · 503(봉투 `error.manual: true` — 있든 없든) · 닿지 못함 · 성공이지만 `suggestion.manual` → 직접 고르기. 오류 코드: `not_current` · `id_taken` · `content_changed` · `in_progress` · `daily_limit`.
+제안의 실패: 403 `login_required` · 409 · 429 · 503(봉투 `error.manual: true` — 있든 없든) · 닿지 못함 · 성공이지만 `suggestion.manual` → 직접 고르기. 오류 코드: `not_current` · `id_taken` · `content_changed` · `in_progress` · `daily_limit` · `daily_limit_all` · `limit_reached` · `busy` · `login_required` · `record_full`(글을 쓰는 POST). 까닭마다의 글은 `suggestionRefusal.ts` 의 표(`SuggestionRefusal.test.tsx`)이고, 어느 까닭에도 저절로 다시 청하지 않는다.
 
 ## 화면 (`src/features/study/ui/StudyRetrieval.test.tsx` — `StudyTopicView` 안)
 

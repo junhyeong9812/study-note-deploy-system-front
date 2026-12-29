@@ -14,6 +14,9 @@ import {
 import {
   CONNECT_STEP, GRADE_WORDS, IntegrationPanel, QuestionText, QuizList, StageProgress, questionStep, type QuizActions, type SubmitOutcome,
 } from "./StudyRetrieval";
+import { needsLogin, suggestionRefusalNotice, suggestionRefusalOf } from "@/features/study/lib/suggestionRefusal";
+import { isLoggedOut, useLatestAccount } from "@/shared/lib/account";
+import { RECORD_FULL, RECORD_FULL_NOTICE } from "@/shared/lib/recordFull";
 import { sectionCell, workingSection } from "@/features/study/lib/sectionCells";
 import { nameWithoutNumber } from "@/features/learning/lib/topicCell";
 import NumberCell, { type NumberCellState } from "@/shared/ui/NumberCell";
@@ -62,7 +65,6 @@ const NOTICE = {
   connectionSaved: "연결 쓰기를 저장했습니다.",
   suggestionWaiting: "Claude 가 내 답을 살피는 중입니다 — 기다리는 동안 먼저 골라도 됩니다.",
   suggestionFilled: "Claude 의 제안을 채웠습니다 — 근거 구절을 살펴보고 확정해 주세요.",
-  suggestionFailed: "Claude 의 제안을 받지 못했습니다 — 요소마다 직접 골라 확정해 주세요.",
   reviewPending: "오늘 복습할 것이 남아 새 절을 열 수 없습니다 — 복습을 먼저 끝내 주세요. 쓰던 예측은 칸에 남겨 둡니다.",
 } as const;
 
@@ -321,6 +323,10 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
   const requestedSuggestions = useRef(new Set<string>());
   const [submittedAnswers, setSubmittedAnswers] = useState<Record<string, string>>({});
   const [contentChangedAttempts, setContentChangedAttempts] = useState<ReadonlySet<string>>(new Set());
+  const [loginRequiredAttempts, setLoginRequiredAttempts] = useState<ReadonlySet<string>>(new Set());
+  const addLoginRequired = useCallback((attemptId: string) =>
+    setLoginRequiredAttempts((current) => (current.has(attemptId) ? current : new Set(current).add(attemptId))), []);
+  const account = useLatestAccount();
   // 예측이 409 review_pending 을 받았다 — 다시 받지 않고(쓰던 예측 글을 지킨다) 오늘의 복습으로 가는 길을 보인다(S4 고침 1 의 10)
   const [reviewPending, setReviewPending] = useState(false);
 
@@ -435,6 +441,7 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
       }
       if (code === "daily_limit") setNotice(NOTICE.dailyLimit);
       else if (code === "invalid_request") setNotice(NOTICE.invalid);
+      else if (code === RECORD_FULL) setNotice(RECORD_FULL_NOTICE);
       else setNotice(NOTICE.retryLater);
       return code === "id_taken" ? "id_taken" : "failed";
     } finally {
@@ -452,18 +459,24 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
     submit("/api/study/contrasts", { ...body, topic }, (next) => ({ notice: NOTICE.contrastSaved, focus: focusTargetOf(next) })), [submit, topic]);
 
   /** 채점 제안을 청한다(시도마다 한 번) — 기다리는 동안 알림 · 오면 그 시도가 아직 확정 전일 때만 얹는다(확정 뒤에 온 제안은 버린다).
-   *  실패(429 · 503 · 닿지 못함 · 꼴이 틀림 · `manual`)면 직접 고르기. 다른 내기와 겹쳐도 된다 — 기다리는 동안 골라 확정할 수 있다 */
+   *  로그인하지 않은 것을 알면 청하지 않는다. 실패(403 · 409 · 429 · 503 · 닿지 못함 · 꼴이 틀림 · `manual`)면 까닭을 알리고 직접 고르기 — 저절로 다시 청하지 않는다. 다른 내기와 겹쳐도 된다 — 기다리는 동안 골라 확정할 수 있다 */
   const requestSuggestion = useCallback(async (name: string, attemptId: string) => {
+    if (isLoggedOut(account)) {
+      addLoginRequired(attemptId);
+      return;
+    }
     if (requestedSuggestions.current.has(attemptId)) return;
     requestedSuggestions.current.add(attemptId);
     setNotice(NOTICE.suggestionWaiting);
     let suggestion: StudySuggestion = { manual: true };
+    let refusal = "";
     const deletionsWhenSent = deletionsRef.current;
     try {
       const response = await fetch("/api/study/suggestions", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ attempt_id: attemptId }),
       });
       const envelope = await response.json().catch(() => null);
+      if (!response.ok) refusal = await suggestionRefusalOf(response.status, envelope, account);
       const next = response.ok && envelope?.success === true ? studyTopicOf(envelope.data) : null;
       const found = next === null ? null : findQuestion(next, name);
       if (found?.question.state === "CONFIRM" && found.question.suggestion !== undefined) suggestion = found.question.suggestion;
@@ -477,11 +490,12 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
     if (merged === current) return;
     dataRef.current = merged;
     setData(merged);
-    setNotice(suggestion.manual ? NOTICE.suggestionFailed : NOTICE.suggestionFilled);
-  }, [deletionsRef]);
+    if (needsLogin(refusal)) addLoginRequired(attemptId);
+    setNotice(suggestion.manual ? suggestionRefusalNotice(refusal) : NOTICE.suggestionFilled);
+  }, [account, addLoginRequired, deletionsRef]);
 
   const quizActions: QuizActions = {
-    topic, saving, submittedAnswers, contentChangedAttempts, requestSuggestion,
+    topic, saving, submittedAnswers, contentChangedAttempts, requestSuggestion, loginRequiredAttempts,
     openHint: (body) => submit("/api/study/hints", { ...body, topic }, () => ({ notice: NOTICE.hintOpened, focus: null })),
     submitAnswer: async (body) => {
       const outcome = await submit("/api/study/answers", { ...body, topic },

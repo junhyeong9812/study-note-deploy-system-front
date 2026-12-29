@@ -1,0 +1,204 @@
+// @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { accountReply, backendRejection, backendResponse, fakeFrontRoutes, type BackendCall } from "@/shared/api/fakeBackend.testing";
+import { announceAccount, type Account } from "@/shared/lib/account";
+import { REVIEW_ATTEMPT_ID, SUGGESTED_REVIEW, reviewItemAt, reviewTodayData, submittedReviewToday } from "@/features/review/lib/reviewFixtures.testing";
+import ReviewTodayView from "@/features/review/ui/ReviewTodayView";
+import { STUDY_TOPIC, studyTopicAt, submittedStudyTopic } from "@/features/study/lib/studyFixtures.testing";
+import { SUGGESTED_Q1, TEST_ATTEMPT_ID, integrationAt, questionAt, quizOnSection2 } from "@/features/study/lib/studyRetrievalFixtures.testing";
+import StudyTopicView from "./StudyTopicView";
+
+/* 단계 학습과 오늘의 복습 — 채점 제안을 받지 못한 까닭(로그인 · 한도 · 바쁨)과 저장할 양이 찬 것(record_full) */
+
+vi.mock("@/shared/lib/logger", () => ({ log: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), back: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => "/review",
+}));
+if (typeof Element.prototype.scrollTo !== "function") Element.prototype.scrollTo = () => {};
+
+const LOGIN_GUIDE = "로그인하면 Claude 의 채점 제안을 받을 수 있습니다.";
+const RECORD_FULL_TEXT = "저장할 수 있는 양(50MB)을 모두 써서 저장하지 못했습니다. '내 기록 지우기'로 지우면 다시 쓸 수 있습니다.";
+const MEMBER: Account = { kind: "member", login: "learner" };
+const ANONYMOUS: Account = { kind: "anonymous" };
+const memberReply = () => accountReply({ available: true, logged_in: true, login: "learner" });
+const loggedOutReply = () => accountReply({ available: true, logged_in: false, login: null });
+
+let suggestionReply: () => Response;
+let writeReply: () => Response;
+let accountAnswer: () => Response;
+let calls: BackendCall[];
+
+beforeEach(() => {
+  suggestionReply = () => backendRejection(503, "unavailable");
+  writeReply = () => backendRejection(409, "record_full");
+  accountAnswer = memberReply;
+  ({ calls } = fakeFrontRoutes((call) => {
+    const path = call.url.pathname;
+    if (path === "/api/account/me") return accountAnswer();
+    if (path.endsWith("/suggestions")) return suggestionReply();
+    if (path === "/api/chat/history") return backendResponse(200, { success: true, data: { messages: [] } });
+    return call.method === "POST" ? writeReply() : backendRejection(404, "not_found");
+  }));
+  vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
+});
+afterEach(() => {
+  cleanup();
+  announceAccount(undefined);
+  vi.unstubAllGlobals();
+});
+
+const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); });
+const suggestionCalls = () => calls.filter((call) => call.url.pathname.endsWith("/suggestions"));
+const statusText = () => screen.getAllByRole("status").map((element) => element.textContent).join(" ");
+const pageText = () => document.body.textContent ?? "";
+const know = (account: Account) => act(() => announceAccount(account));
+
+const SCREENS = [
+  {
+    screenName: "단계 학습",
+    open: () => render(<StudyTopicView topic={STUDY_TOPIC} initialData={quizOnSection2(questionAt(1, "CONFIRM"))} />),
+    suggested: () => submittedStudyTopic(quizOnSection2(questionAt(1, "CONFIRM", { attemptId: TEST_ATTEMPT_ID, suggestion: SUGGESTED_Q1 }))),
+  },
+  {
+    screenName: "오늘의 복습",
+    open: () => render(<ReviewTodayView initialData={reviewTodayData([reviewItemAt("elements", "CONFIRM")])} />),
+    suggested: () => submittedReviewToday(reviewTodayData([reviewItemAt("elements", "CONFIRM", { attemptId: REVIEW_ATTEMPT_ID, suggestion: SUGGESTED_REVIEW })])),
+  },
+];
+
+describe.each(SCREENS)("$screenName — 채점 제안을 받지 못한 까닭", ({ open, suggested }) => {
+  async function openAs(account: Account | undefined) {
+    if (account !== undefined) announceAccount(account);
+    open();
+    await settle();
+  }
+  function expectSelfGradingWorks() {
+    for (const choice of screen.getAllByRole("radio", { name: "있음" })) fireEvent.click(choice);
+    expect(screen.getByRole("button", { name: "확정하기" })).toBeEnabled();
+  }
+
+  it("로그인하지 않은 것을 알면 청하지 않고, 까닭과 로그인하러 가는 길을 보이며, 직접 골라 확정할 수 있다", async () => {
+    await openAs(ANONYMOUS);
+    expect(suggestionCalls()).toHaveLength(0);
+    expect(pageText()).toContain(LOGIN_GUIDE);
+    expect(screen.getByRole("link", { name: "GitHub 로 로그인" })).toHaveAttribute("href", expect.stringMatching(/^\/api\/account\/login\?return_to=/));
+    expect(statusText()).not.toContain("살피는 중");
+    expectSelfGradingWorks();
+  });
+
+  it("가입 신청을 받는 중이면 그 길이 신청이 될 수 있음을 말한다", async () => {
+    await openAs({ kind: "anonymous", applicationsOpen: true });
+    expect(screen.getByRole("link", { name: "GitHub 로 로그인 · 가입 신청" })).toBeInTheDocument();
+  });
+
+  it("로그인 기능이 꺼졌으면 청하지 않고, 갈 수 없는 로그인을 권하지 않는다", async () => {
+    await openAs({ kind: "off" });
+    expect(suggestionCalls()).toHaveLength(0);
+    expect(pageText()).toContain("지금은 로그인을 열지 않아 Claude 의 채점 제안을 받을 수 없습니다.");
+    expect(screen.queryByRole("link", { name: /로그인/ })).toBeNull();
+  });
+
+  it("상태를 모르면 한 번 청하고, 403 login_required 면 같은 글이다", async () => {
+    accountAnswer = loggedOutReply;
+    suggestionReply = () => backendRejection(403, "login_required");
+    await openAs(undefined);
+    await settle();
+    expect(suggestionCalls()).toHaveLength(1);
+    expect(pageText()).toContain(LOGIN_GUIDE);
+    expect(statusText()).toContain("직접 골라");
+    expectSelfGradingWorks();
+  });
+
+  it("살아 있지 않은 세션의 409 not_current 는 로그인 상태를 다시 물어 로그인하라고 알린다", async () => {
+    accountAnswer = loggedOutReply;
+    suggestionReply = () => backendRejection(409, "not_current");
+    await openAs(MEMBER);
+    await settle();
+    expect(suggestionCalls()).toHaveLength(1);
+    expect(statusText()).toContain("로그인이 풀려");
+    expect(pageText()).toContain(LOGIN_GUIDE);
+  });
+
+  it("로그인한 사람의 409 not_current 에는 로그인하라고 하지 않는다", async () => {
+    suggestionReply = () => backendRejection(409, "not_current");
+    await openAs(MEMBER);
+    expect(pageText()).not.toContain("로그인하면");
+    expect(statusText()).toContain("제안을 받지 못했습니다");
+  });
+
+  it("로그인하고 돌아온 것을 알면 그때 한 번 청하고 안내를 치운다", async () => {
+    suggestionReply = () => backendResponse(200, { success: true, data: suggested() });
+    await openAs(ANONYMOUS);
+    know(MEMBER);
+    await settle();
+    expect(suggestionCalls()).toHaveLength(1);
+    expect(statusText()).toContain("제안을 채웠습니다");
+    expect(pageText()).not.toContain(LOGIN_GUIDE);
+  });
+
+  it("옛 backend 가 상태를 모르는 사이에 제안을 주면, 뒤에 로그인하지 않은 것을 알아도 제안이 남고 안내가 없다", async () => {
+    suggestionReply = () => backendResponse(200, { success: true, data: suggested() });
+    await openAs(undefined);
+    know(ANONYMOUS);
+    await settle();
+    expect(statusText()).toContain("제안을 채웠습니다");
+    expect(pageText()).not.toContain(LOGIN_GUIDE);
+  });
+
+  it.each([
+    ["daily_limit", "오늘 받을 수 있는 채점 제안을 모두 썼습니다. 스스로 채점해 주세요."],
+    ["daily_limit_all", "오늘 사이트 전체에서 쓸 수 있는 채점 제안을 모두 썼습니다. 스스로 채점해 주세요."],
+    ["limit_reached", "지금 사이트 전체에서 쓸 수 있는 채점 제안을 모두 썼습니다. 스스로 채점해 주세요."],
+    ["busy", "지금 Claude 가 다른 답을 살피는 중이라"],
+    ["brand_new_code", "제안을 받지 못했습니다 — 요소마다 직접 골라"],
+    ["toString", "제안을 받지 못했습니다 — 요소마다 직접 골라"],
+  ])("429 %s — 까닭을 알리고, 로그인 상태가 다시 와도 저절로 다시 청하지 않으며, 다시 열면 한 번 청한다", async (code, text) => {
+    suggestionReply = () => backendRejection(429, code);
+    await openAs(MEMBER);
+    expect(statusText()).toContain(text);
+    know({ ...MEMBER });
+    await settle();
+    expect(suggestionCalls()).toHaveLength(1);
+    expect(pageText()).not.toContain(LOGIN_GUIDE);
+    expectSelfGradingWorks();
+    cleanup();
+    await openAs(MEMBER);
+    expect(suggestionCalls()).toHaveLength(2);
+  });
+});
+
+describe("저장할 수 있는 양을 모두 썼다(409 record_full) — 까닭을 알리고, 다시 내지 않고, 쓰던 글을 남긴다", () => {
+  const LONG_TEXT = "남아 있어야 하는 글 — 열 글자는 넘는다";
+  const openStudy = (data: Parameters<typeof StudyTopicView>[0]["initialData"]) => render(<StudyTopicView topic={STUDY_TOPIC} initialData={data} />);
+  it.each([
+    ["예측", () => openStudy(studyTopicAt("start")), "내 예측", "예측 내기", "/api/study/predictions"],
+    ["단계 학습의 답", () => openStudy(quizOnSection2(questionAt(1, "ANSWER"))), "내 답", "답 내기", "/api/study/answers"],
+    ["힌트의 초안", () => openStudy(quizOnSection2(questionAt(1, "ANSWER"))), "내 답", "힌트 보기", "/api/study/hints"],
+    ["연결 쓰기", () => openStudy(integrationAt("CONNECT")), "연결 쓰기 1", "연결 쓰기 내기", "/api/study/connections"],
+    ["복습의 답", () => render(<ReviewTodayView initialData={reviewTodayData([reviewItemAt("elements", "ANSWER")])} />), "내 답", "답 내기", "/api/review/answers"],
+  ])("%s", async (_, open, label, submitName, path) => {
+    announceAccount(MEMBER);
+    open();
+    fireEvent.change(screen.getByRole("textbox", { name: label }), { target: { value: LONG_TEXT } });
+    fireEvent.click(screen.getByRole("button", { name: submitName }));
+    await settle();
+    expect(statusText()).toContain(RECORD_FULL_TEXT);
+    expect(calls.filter((call) => call.url.pathname === path)).toHaveLength(1);
+    expect(screen.getByRole("textbox", { name: label })).toHaveValue(LONG_TEXT);
+    expect(screen.getByRole("button", { name: submitName })).toBeEnabled();
+  });
+
+  it("대조의 글", async () => {
+    announceAccount(MEMBER);
+    openStudy(studyTopicAt("predicted2"));
+    fireEvent.click(screen.getByRole("button", { name: "달랐다" }));
+    fireEvent.change(screen.getByRole("textbox", { name: /어디서 왜 달랐나/ }), { target: { value: LONG_TEXT } });
+    fireEvent.click(screen.getByRole("button", { name: "대조 내기" }));
+    await settle();
+    expect(statusText()).toContain(RECORD_FULL_TEXT);
+    expect(screen.getByRole("textbox", { name: /어디서 왜 달랐나/ })).toHaveValue(LONG_TEXT);
+  });
+});

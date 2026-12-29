@@ -5,6 +5,9 @@ import { callQuizRoute } from "@/features/quiz/lib/browserQuizApi";
 /** 기능이 꺼짐 · 로그인 전(`applicationsOpen` = 가입 신청을 받는 중 — 없으면 받지 않는 것) · 로그인함(`login` 은 GitHub 의 이름 — 모르면 null) */
 export type Account = { kind: "off" } | { kind: "anonymous"; applicationsOpen?: boolean } | { kind: "member"; login: string | null };
 
+/** 로그인하지 않은 것을 안다 — 꺼진 기능도 같다. 모르는 때(받기 전 · 확인하지 못함)는 거짓 */
+export const isLoggedOut = (account: Account | null | undefined): boolean => account?.kind === "anonymous" || account?.kind === "off";
+
 /** 이 경로가 없는 옛 backend 의 답인가 — 옛 backend 는 없는 경로를 404 가 아니라 500 `internal` 로 답하고 `detail` 에 예외의 이름을 싣는다.
  *  다른 500 은 지금 backend 의 장애일 수 있어 꺼짐으로 보지 않는다(계정의 기록을 이 브라우저의 것이라고 말하게 된다) */
 function isMissingRoute(status: number, body: unknown): boolean {

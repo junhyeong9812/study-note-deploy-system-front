@@ -5,6 +5,7 @@ import {
   type StudyGrade, type StudyIntegration, type StudyQuizQuestion, type StudyTopicData,
 } from "@/features/study/lib/studyTopic";
 import { stagedCount, workingSection } from "@/features/study/lib/sectionCells";
+import LoginForClaude from "@/features/learning/ui/LoginForClaude";
 import Markdown from "@/features/wiki/ui/Markdown";
 import styles from "./StudyTopicView.module.css";
 
@@ -24,8 +25,10 @@ export interface QuizActions {
   submitAnswer: (body: { attempt_id: string; question: string; answer?: string; give_up?: true }) => Promise<SubmitOutcome>;
   confirm: (question: string, body: { attempt_id: string; elements: boolean[] }) => Promise<SubmitOutcome>;
   submitConnections: (body: { connection_id: string; texts: string[] }) => Promise<SubmitOutcome>;
-  /** 확정 칸이 섰고 저장된 제안이 없을 때 — 시도마다 한 번만 청한다(두 번째 부름은 무시) */
+  /** 확정 칸이 섰고 저장된 제안이 없을 때 — 시도마다 한 번만 청한다(두 번째 부름은 무시). 로그인하지 않은 것을 알면 청하지 않는다 */
   requestSuggestion: (question: string, attemptId: string) => void;
+  /** 로그인하지 않아 제안을 받지 못한 시도 — 그 확정 칸에 까닭과 로그인하러 가는 길을 둔다 */
+  loginRequiredAttempts: ReadonlySet<string>;
   /** 이 화면에서 마지막으로 낸 답의 글(확정 칸에서 견주어 보게) — 새로 고친 뒤에는 없다 */
   submittedAnswers: Record<string, string>;
   /** 확정이 409 content_changed 를 받은 시도 — 그 확정 칸에 포기의 길을 둔다(화면 상태로 기억 · 고침 4 의 1) */
@@ -35,7 +38,7 @@ export interface QuizActions {
 /** 포기 칸이 쓰는 일 — 오늘의 복습(S4)도 이 칸을 그대로 쓴다 */
 export type GiveUpActions = Pick<QuizActions, "saving" | "submitAnswer">;
 /** 확정 칸이 쓰는 일 — 오늘의 복습(S4)도 이 칸을 그대로 쓴다 */
-export type ConfirmActions = Pick<QuizActions, "topic" | "saving" | "submitAnswer" | "confirm" | "requestSuggestion" | "submittedAnswers" | "contentChangedAttempts">;
+export type ConfirmActions = Pick<QuizActions, "topic" | "saving" | "submitAnswer" | "confirm" | "requestSuggestion" | "loginRequiredAttempts" | "submittedAnswers" | "contentChangedAttempts">;
 
 /** 힌트를 열 초안의 하한 · 답 · 연결 쓰기의 상한(코드 포인트 — backend 의 입력 검사와 같은 값) */
 const HINT_DRAFT_MIN_LENGTH = 10;
@@ -188,6 +191,9 @@ export function ConfirmForm({ question, actions }: { question: StudyQuizQuestion
           <p className={styles.label}>내 답</p>
           <blockquote className={styles.prediction}>{myAnswer}</blockquote>
         </>
+      )}
+      {actions.loginRequiredAttempts.has(attemptId) && suggested === undefined && (
+        <LoginForClaude benefit="Claude 의 채점 제안을 받을" className={styles.hint} />
       )}
       {elements.map((element, index) => {
         const quote = suggested?.[index]?.present !== null ? suggested?.[index]?.quote ?? null : null;
