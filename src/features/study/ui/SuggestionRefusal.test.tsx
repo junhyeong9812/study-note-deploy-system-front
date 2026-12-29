@@ -210,6 +210,7 @@ describe("저장할 수 있는 양을 모두 썼다(409 record_full) — 까닭�
     await settle();
     expect(statusText()).toContain(RECORD_FULL_TEXT);
     expect(calls.filter((call) => call.url.pathname === path)).toHaveLength(1);
+    if (path.startsWith("/api/study/")) expect(document.activeElement).toHaveTextContent(RECORD_FULL_TEXT);   // 긴 쪽의 머리에 있는 알림이 보이게
     expect(screen.getByRole("textbox", { name: label })).toHaveValue(LONG_TEXT);
     expect(screen.getByRole("button", { name: submitName })).toBeEnabled();
   });

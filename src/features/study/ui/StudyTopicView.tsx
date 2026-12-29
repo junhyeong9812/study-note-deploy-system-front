@@ -441,7 +441,10 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
       }
       if (code === "daily_limit") setNotice(NOTICE.dailyLimit);
       else if (code === "invalid_request") setNotice(NOTICE.invalid);
-      else if (code === RECORD_FULL) setNotice(RECORD_FULL_NOTICE);
+      else if (code === RECORD_FULL) {
+        setNotice(RECORD_FULL_NOTICE);
+        setFocusTarget("status");   // 알림 줄은 쪽의 머리에 있다 — 아래의 칸에서 내면 화면 밖이고, 다시 내도 풀리지 않는 까닭이라 꼭 보여야 한다
+      }
       else setNotice(NOTICE.retryLater);
       return code === "id_taken" ? "id_taken" : "failed";
     } finally {
