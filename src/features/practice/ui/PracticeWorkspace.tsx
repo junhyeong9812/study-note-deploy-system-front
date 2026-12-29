@@ -11,7 +11,7 @@ import Markdown from "@/features/wiki/ui/Markdown";
 import { browserPracticeApi } from "@/features/practice/lib/browserPracticeApi";
 import { bundleRejectionText, createFile, deletePath, renamePath, writeFile, type BundleChange } from "@/features/practice/lib/fileBundle";
 import {
-  draftChoiceOf, dropLeftover, isDraftKeyOf, keepTabDraft, openTabDraft, storedDraftRaw, syncTabDraft, takeLeftover, takeStoredDraft,
+  askedDraftOf, draftChoiceOf, dropLeftover, isDraftKeyOf, keepTabDraft, openTabDraft, syncTabDraft, takeLeftover, takeStoredDraft,
   type DraftChoice, type DraftNotice, type TabDraft, type TabDraftStep, type TabDraftTake,
 } from "@/features/practice/lib/draftStorage";
 import { errorCodeOf, successDataOf } from "@/features/practice/lib/practiceEnvelope";
@@ -502,8 +502,7 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
     flushSave();   // 창이 떠 있는 동안 밀린 저장이 닫히자마자 옛 글을 보고 쓰지 않게
     if (tabDraftRef.current === null) return;
     const storage = browserStorage();
-    const askedRaw = storedDraftRaw(storage, tabDraftRef.current.problemPath);
-    const askedKey = tabDraftRef.current.leftoverKeys[0];
+    const asked = askedDraftOf(storage, tabDraftRef.current, choice);
     const text = DRAFT_CHOICE_TEXT[choice];
     if (!window.confirm(action === "take" ? text.takeConfirm : text.otherConfirm)) return;
     pendingChoice.current = setTimeout(() => {
@@ -511,10 +510,10 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
       const tab = tabDraftRef.current;
       if (tab === null) return;
       if (choice === "leftover") {
-        if (action === "take") showTaken(takeLeftover(storage, tab, askedKey));
-        else applyDraftStep(dropLeftover(storage, tab, askedKey));
+        if (action === "take") showTaken(takeLeftover(storage, tab, asked));
+        else applyDraftStep(dropLeftover(storage, tab, asked));
       } else if (action === "take") showTaken(takeStoredDraft(storage, tab));
-      else applyDraftStep(keepTabDraft(storage, tab, askedRaw));
+      else applyDraftStep(keepTabDraft(storage, tab, asked));
     }, CHOICE_DELAY_MS);
   };
 

@@ -791,13 +791,13 @@ describe("확인 창이 떠 있던 사이의 저장 — 창 직후의 저장소�
   const NEWEST = bundleWith("창이 떠 있던 사이의 새 글\n");
 
   /** 창이 떠 있는 사이 다른 탭이 저장하고 닫힌다 — 이 탭은 다음 할 일(타이머)이 돌 때까지 옛 글을 읽는다(실제 브라우저에서 잰 것) */
-  function confirmWhileOtherTabSaves() {
+  function confirmWhileOtherTabSaves(savedKey = DRAFT_KEY) {
     return vi.spyOn(window, "confirm").mockImplementation(() => {
-      const before = stored(DRAFT_KEY);
-      otherTabSaves(NEWEST, { notify: false });
+      const before = stored(savedKey);
+      otherTabWrites(savedKey, rawOf(NEWEST), { notify: false });
       const read = Storage.prototype.getItem;
       const staleRead = vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (this: Storage, key: string) {
-        return key === DRAFT_KEY ? before : read.call(this, key);
+        return key === savedKey ? before : read.call(this, key);
       });
       setTimeout(() => staleRead.mockRestore(), 0);
       return true;
@@ -840,6 +840,21 @@ describe("확인 창이 떠 있던 사이의 저장 — 창 직후의 저장소�
     pass(SAVE_DELAY_MS);
     expect(stored(DRAFT_KEY)).toBe(rawOf(bundleWith(MINE)));
     expectNoConflict();
+  });
+
+  it("남은 코드 지우기: 창이 떠 있던 사이 그 탭이 더 썼으면 지우지 않고 알림을 그대로 둔다 — 다시 고르면 지운다", async () => {
+    window.localStorage.setItem(LEFT_KEY, rawOf(LEFT));
+    await openTabWithStoppedClock();
+    const confirm = confirmWhileOtherTabSaves(LEFT_KEY);
+    clickOnly(DELETE_LEFTOVER);
+    pass(SAVE_DELAY_MS);
+    expect(stored(LEFT_KEY)).toBe(rawOf(NEWEST));
+    expectLeftover();
+    confirm.mockReturnValue(true);
+    clickOnly(DELETE_LEFTOVER);
+    pass(SAVE_DELAY_MS);
+    expect(keptKeys()).toEqual([]);
+    expectNoLeftover();
   });
 
   it("창을 띄우기 전에 늦춰 둔 저장을 마저 한다 — 창이 닫히자마자 밀린 저장이 옛 글을 보고 새 글을 덮지 않게", async () => {
