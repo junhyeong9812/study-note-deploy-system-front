@@ -31,7 +31,7 @@ import PracticeWorkspace from "./PracticeWorkspace";
 const CONFLICT = "다른 탭에서 이 문제의 코드를 저장했습니다. 고르기 전에는 두 코드를 모두 남겨 둡니다.";
 const TAKE_OTHER = "다른 탭의 코드 가져오기";
 const SAVE_MINE = "이 탭의 코드로 저장";
-const LEFTOVER = "고르지 않고 닫은 탭의 코드가 남아 있습니다.";
+const LEFTOVER = "다른 탭에서 고르지 않은 코드가 남아 있습니다.";
 const TAKE_LEFTOVER = "남은 코드 가져오기";
 const DELETE_LEFTOVER = "남은 코드 지우기";
 const NEW_BUTTONS = [TAKE_OTHER, SAVE_MINE, TAKE_LEFTOVER, DELETE_LEFTOVER];
@@ -645,5 +645,118 @@ describe("불변식 5 — 방문자는 그대로다", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "제출" })).toBeNull());
     expectNoLeftover();
     expect(keptBundles()).toEqual([bundleWith(MINE)]);
+  });
+});
+
+// =====================================================================================================
+describe("충돌이 저절로 풀리거나 다른 탭이 이 탭의 것을 건드릴 때", () => {
+  const reversed = (files: PracticeFile[]) => [...files].reverse();
+
+  it("충돌한 탭이 따로 둔 것을 다른 탭이 지우면 곧바로 다시 둔다 — 그대로 닫아도 사라지지 않게", async () => {
+    const { view } = await openInConflict();
+    const [key] = keptKeys();
+    otherTabWrites(key, null, { notify: true });
+    expect(filesIn(stored(key))).toEqual(bundleWith(MINE));
+    view.unmount();
+    expect(filesIn(stored(key))).toEqual(bundleWith(MINE));
+    expectNoConflict();
+  });
+
+  it("충돌한 동안 저장된 글이 이 탭의 글과 같아지면(파일의 차례는 달라도) 충돌이 풀리고 따로 둔 것을 지운다", async () => {
+    await openInConflict();
+    otherTabSaves(reversed(bundleWith(MINE)), { notify: true });
+    expectNoConflict();
+    expect(keptKeys()).toEqual([]);
+    expect(filesIn(stored(DRAFT_KEY))).toHaveLength(2);
+    expect(filesIn(stored(DRAFT_KEY))).toEqual(expect.arrayContaining(bundleWith(MINE)));
+    typeAndSave("풀린 뒤에 쓴 글\n");
+    expect(filesIn(stored(DRAFT_KEY))).toEqual(bundleWith("풀린 뒤에 쓴 글\n"));
+    expectNoConflict();
+  });
+
+  it("다른 탭이 이 탭이 알던 글로 되돌려 저장해 충돌이 풀리면 이 탭의 글이 제자리에 저장된다", async () => {
+    await openTabWithStoppedClock();
+    typeAndSave("이 탭의 첫 저장\n");
+    otherTabSaves(OTHER, { notify: false });
+    typeAndSave(MINE);
+    expectConflict();
+    otherTabSaves(bundleWith("이 탭의 첫 저장\n"), { notify: true });
+    expectNoConflict();
+    expect(stored(DRAFT_KEY)).toBe(rawOf(bundleWith(MINE)));
+    expect(keptKeys()).toEqual([]);
+  });
+
+  it.each([
+    { label: "없어졌으면", value: null, isEdited: true }, { label: "깨졌으면", value: "{broken", isEdited: true },
+    { label: "없어졌으면", value: null, isEdited: false },
+  ])("가져오려는데 저장된 것이 $label 이 탭의 글을 저장하고 충돌을 끝낸다(편집 $isEdited)", async ({ value, isEdited }) => {
+    await openTabWithStoppedClock();
+    if (isEdited) typeAndSave(MINE);
+    otherTabSaves(OTHER, { notify: true });
+    otherTabWrites(DRAFT_KEY, value, { notify: false });
+    answerConfirm(true);
+    press(TAKE_OTHER);
+    expect(stored(DRAFT_KEY)).toBe(rawOf(isEdited ? bundleWith(MINE) : STARTER));
+    expect(keptKeys()).toEqual([]);
+    expectNoConflict();
+  });
+
+  it("뒤로 가기로 되살아난 화면은 사건을 받지 못했어도 다른 탭의 저장을 안다", async () => {
+    await openTabWithStoppedClock();
+    typeAndSave(MINE);
+    otherTabSaves(OTHER, { notify: false });
+    act(() => { window.dispatchEvent(new Event("pageshow")); });
+    expectConflict();
+    expect(keptBundles()).toEqual([bundleWith(MINE)]);
+  });
+});
+
+describe("충돌과 남은 코드가 함께 있을 때", () => {
+  const LEFT_KEY = `practice.draft-kept:${PROBLEM_PATH}#earlier-tab`;
+  const LEFT = bundleWith("남은 글\n");
+
+  it.each([TAKE_OTHER, SAVE_MINE])("충돌을 먼저 보이고, 고르면(%s) 남은 코드를 보인다", async (name) => {
+    window.localStorage.setItem(LEFT_KEY, rawOf(LEFT));
+    await openTabWithStoppedClock();
+    expectLeftover();
+    typeAndSave(MINE);
+    otherTabSaves(OTHER, { notify: true });
+    expectConflict();
+    expectNoLeftover();
+    answerConfirm(true);
+    press(name);
+    expectNoConflict();
+    expectLeftover();
+    expect(keptBundles()).toEqual([LEFT]);
+  });
+
+  it("남은 코드를 가져오려는 사이 다른 탭이 저장했으면 덮지 않고 충돌로 알린다 — 세 글이 모두 남는다", async () => {
+    window.localStorage.setItem(LEFT_KEY, rawOf(LEFT));
+    await openTabWithStoppedClock();
+    otherTabSaves(OTHER, { notify: false });
+    answerConfirm(true);
+    press(TAKE_LEFTOVER);
+    expectConflict();
+    expect(editor().value).toBe("남은 글\n");
+    expect(stored(DRAFT_KEY)).toBe(rawOf(OTHER));
+    expect(filesIn(stored(LEFT_KEY))).toEqual(LEFT);
+  });
+
+  it("차례만 다른 남은 코드는 같은 글이라 묻지 않고 지운다", async () => {
+    window.localStorage.setItem(DRAFT_KEY, rawOf(LEFT));
+    window.localStorage.setItem(LEFT_KEY, rawOf([...LEFT].reverse()));
+    await openTab();
+    expectNoLeftover();
+    expect(keptKeys()).toEqual([]);
+  });
+
+  it("묻고 있던 남은 코드를 다른 탭이 치우면 알림도 사라진다 — 연 뒤에 다른 탭이 새로 둔 것은 묻지 않는다", async () => {
+    window.localStorage.setItem(LEFT_KEY, rawOf(LEFT));
+    await openTabWithStoppedClock();
+    expectLeftover();
+    otherTabWrites(`practice.draft-kept:${PROBLEM_PATH}#another-tab`, rawOf(bundleWith("충돌 중인 탭의 글\n")), { notify: true });
+    otherTabWrites(LEFT_KEY, null, { notify: true });
+    expectNoLeftover();
+    expect(keptBundles()).toEqual([bundleWith("충돌 중인 탭의 글\n")]);
   });
 });
