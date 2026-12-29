@@ -10,7 +10,10 @@ import buttons from "@/shared/ui/button.module.css";
 import Markdown from "@/features/wiki/ui/Markdown";
 import { browserPracticeApi } from "@/features/practice/lib/browserPracticeApi";
 import { bundleRejectionText, createFile, deletePath, renamePath, writeFile, type BundleChange } from "@/features/practice/lib/fileBundle";
-import { openDraft, saveDraft, type DraftNotice } from "@/features/practice/lib/draftStorage";
+import {
+  askedDraftOf, draftChoiceOf, dropLeftover, isDraftKeyOf, keepTabDraft, openTabDraft, syncTabDraft, takeLeftover, takeStoredDraft,
+  type DraftChoice, type DraftNotice, type TabDraft, type TabDraftStep, type TabDraftTake,
+} from "@/features/practice/lib/draftStorage";
 import { errorCodeOf, successDataOf } from "@/features/practice/lib/practiceEnvelope";
 import { topicPathOf } from "@/features/practice/lib/practicePaths";
 import {
@@ -44,12 +47,29 @@ type OpenFile = { kind: "file" | "test"; path: string } | null;
 
 /** 임시 저장을 늦춰 묶는 시간 — 타이핑마다 localStorage 에 쓰지 않게(300ms 안) */
 const SAVE_DELAY_MS = 250;
+/** 확인 창이 닫힌 뒤 저장소를 다시 읽기까지 — 창이 떠 있던 사이 다른 탭이 쓴 글은 창이 닫힌 뒤의 할 일로 이 탭에 닿아, 바로 읽으면 옛 글이다.
+ *  부하가 있는 Chromium 에서 잰 가장 늦은 `storage` 사건이 82ms 였다. 타이머와 그 할 일의 차례는 정해진 것이 없어 0 으로 두지 않는다 */
+const CHOICE_DELAY_MS = 250;
 
 const DRAFT_NOTICE_TEXT: Record<DraftNotice, string> = {
   draft_discarded: "임시 저장된 것이 깨져 시작 코드로 열었습니다.",
   problem_changed: "문제가 바뀌었습니다 — 쓰던 것을 그대로 두었습니다. 시작 코드와 다를 수 있습니다.",
 };
 const SAVE_FAILED_TEXT = "임시 저장에 실패했습니다 — 쓰던 것은 이 화면에 남아 있지만 브라우저에 저장되지 않았습니다.";
+/** 두 탭의 코드 가운데 고르기 — 확인 창은 무엇을 버리는지 말한다 */
+const CONFLICT_ACTIONS = {
+  take: "다른 탭의 코드 가져오기", takeConfirm: "이 탭에서 쓰던 코드를 버리고 다른 탭의 코드로 바꿀까요?",
+  other: "이 탭의 코드로 저장", otherConfirm: "다른 탭의 코드를 덮고 이 탭의 코드로 저장할까요? 덮은 코드는 되살릴 수 없습니다.",
+};
+const DRAFT_CHOICE_TEXT: Record<DraftChoice, { notice: string; take: string; takeConfirm: string; other: string; otherConfirm: string }> = {
+  conflict: { notice: "다른 탭에서 이 문제의 코드를 저장했습니다. 고르기 전에는 두 코드를 모두 남겨 둡니다.", ...CONFLICT_ACTIONS },
+  unedited_conflict: { notice: "다른 탭에서 이 문제의 코드를 저장했습니다.", ...CONFLICT_ACTIONS },
+  leftover: {
+    notice: "다른 탭에서 고르지 않은 코드가 남아 있습니다.",
+    take: "남은 코드 가져오기", takeConfirm: "이 탭에서 쓰던 코드를 버리고 남은 코드로 바꿀까요?",
+    other: "남은 코드 지우기", otherConfirm: "남은 코드를 지울까요? 지우면 되살릴 수 없습니다.",
+  },
+};
 const SUBMITTING_TEXT = "채점 중…(길면 1분 반)";
 const OWNER_ONLY_TEXT = "제출은 이 사이트의 주인만 할 수 있습니다";
 const OWNER_REVOKED_TEXT = "주인으로 확인되지 않아 읽기 전용으로 바꿨습니다.";
@@ -68,6 +88,9 @@ function newFileExampleOf(language: string): string {
   if (language === "rust") return "src/helper.rs";
   return "lib/helper";
 }
+
+/** 탭마다 다르기만 하면 되는 값 — `crypto.randomUUID` 는 https 와 localhost 밖(LAN 의 http 주소)에 없다 */
+const newTabId = () => crypto.getRandomValues(new Uint32Array(4)).join("-");
 
 function browserStorage(): Storage | null {
   try { return window.localStorage; } catch { return null; }
@@ -149,6 +172,9 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
   /** 묶음이 통째로 바뀔 때마다 하나씩 — 연 파일의 경로와 글이 그대로여도 이력을 새로 시작한다 */
   const [wholeBundleVersion, setWholeBundleVersion] = useState(0);
   const [openFile, setOpenFile] = useState<OpenFile>(null);
+  /** 지금 연 파일 — 늦춰서 하는 고르기가 누른 때가 아니라 하는 때의 것을 보게 */
+  const openFileRef = useRef<OpenFile>(null);
+  openFileRef.current = openFile;
   const [selection, setSelection] = useState<Selection>(null);
   /** 어긴 조작의 까닭 — 같은 까닭이 또 나도 다시 그리게(편집기의 글을 앞의 것으로 되돌린다) 매번 새 값 */
   const [rejection, setRejection] = useState<{ text: string; count: number } | null>(null);
@@ -156,6 +182,14 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
   /** 임시 저장을 연 문제 — 연 뒤에야 주인의 편집 · 제출이 선다(그 전에 쓴 글이 저장된 묶음에 덮이지 않게) */
   const [draftOpenedFor, setDraftOpenedFor] = useState<ProblemData | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
+  /** 이 탭의 임시 저장 — 무엇을 어디에 쓸지는 `draftStorage` 가 정한다. 그리는 것은 물을 것(`draftChoice`)뿐 */
+  const tabDraftRef = useRef<TabDraft | null>(null);
+  const [draftChoice, setDraftChoice] = useState<DraftChoice | null>(null);
+  const applyDraftStep = useCallback(({ tab, saved }: TabDraftStep) => {
+    tabDraftRef.current = tab;
+    setDraftChoice(draftChoiceOf(tab));
+    if (saved !== null) setSaveFailed(!saved);
+  }, []);
 
   // ---- 제출: `submissionFlow` 의 상태 전이를 그린다(퀴즈와 같은 꼴) ----
   const [submission, setSubmission] = useState<SubmissionState>(startSubmission);
@@ -278,7 +312,8 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
   // 주인으로 확인된 뒤에만 임시 저장을 연다 — 그 전과 방문자에게는 시작 코드
   useEffect(() => {
     if (!owner || problem === null) return;
-    const opening = openDraft(browserStorage(), problem);
+    const { opening, tab } = openTabDraft(browserStorage(), problem, newTabId());
+    applyDraftStep({ tab, saved: null });
     setFiles(opening.files);
     setDraftNotice(opening.notice);
     setDraftOpenedFor(problem);
@@ -288,7 +323,7 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
     const first = opening.files[0]?.path;
     setOpenFile((previous) => (keep(previous) ? previous : first === undefined ? null : { kind: "file", path: first }));
     setSelection((previous) => (keep(previous) ? previous : first === undefined ? null : { kind: "file", path: first }));
-  }, [owner, problem]);
+  }, [owner, problem, applyDraftStep]);
 
   // 주인으로 확인되고 임시 저장을 연 뒤에 기록을 부른다 — 방문자는 이 길을 부르지 않는다
   useEffect(() => {
@@ -319,29 +354,61 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
   const showInResults = (part: "result" | "past" | "solution") => { setView("results"); setRevealed({ part }); };
 
   // ---- 임시 저장: 주인이 바꾼 것만, 늦춰 묶어서 ----
-  const pendingSave = useRef<{ timer: ReturnType<typeof setTimeout>; files: PracticeFile[] } | null>(null);
-  const flushSave = useCallback(() => {
-    const pending = pendingSave.current;
-    if (pending === null || problem === null) return;
-    clearTimeout(pending.timer);
+  const pendingSave = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelPendingSave = () => {
+    if (pendingSave.current !== null) clearTimeout(pendingSave.current);
     pendingSave.current = null;
-    setSaveFailed(!saveDraft(browserStorage(), problem.path, problem.content_sha, pending.files));
-  }, [problem]);
+  };
+  const flushSave = useCallback(() => {
+    if (pendingSave.current === null || tabDraftRef.current === null) return;
+    cancelPendingSave();
+    applyDraftStep(syncTabDraft(browserStorage(), tabDraftRef.current, true));
+  }, [applyDraftStep]);
 
   useEffect(() => {
-    // 떠날 때(다른 화면 · 탭을 닫음) 늦춰 둔 저장을 마저 한다
+    // 떠날 때(다른 화면 · 다른 문제 · 탭을 닫음) 늦춰 둔 저장을 마저 한다
     window.addEventListener("pagehide", flushSave);
     return () => { window.removeEventListener("pagehide", flushSave); flushSave(); };
-  }, [flushSave]);
+  }, [flushSave, problem]);
 
-  /** 주인의 조작으로 묶음이 바뀐다 — 화면에 곧바로, 저장은 늦춰서. `kept` 는 이력을 남길 파일 */
-  const changeFiles = (next: PracticeFile[], { kept }: { kept: KeptFiles }) => {
+  /** 확인을 받고 아직 하지 않은 고르기 */
+  const pendingChoice = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // 다른 탭의 저장을 안다 — 이 탭이 쓰는 중이 아니어도. 뒤로 가기로 되살아난 화면(pageshow)은 그동안의 사건을 받지 못해 다시 본다
+  useEffect(() => {
+    if (!isOwner || problem === null) return;
+    const syncWithOtherTabs = () => {
+      if (tabDraftRef.current !== null) applyDraftStep(syncTabDraft(browserStorage(), tabDraftRef.current, false));
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || isDraftKeyOf(problem.path, event.key)) syncWithOtherTabs();
+    };
+    window.addEventListener("storage", onStorage);
+    window.addEventListener("pageshow", syncWithOtherTabs);
+    syncWithOtherTabs();   // 임시 저장을 연 뒤 여기까지 오는 사이의 저장
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("pageshow", syncWithOtherTabs);
+      // 문제가 바뀌거나 화면이 사라지거나 주인 확인이 거둬지면 미뤄 둔 고르기도 하지 않는다
+      if (pendingChoice.current !== null) clearTimeout(pendingChoice.current);
+      pendingChoice.current = null;
+    };
+  }, [isOwner, problem, applyDraftStep]);
+
+  /** 화면의 묶음을 바꾼다. `kept` 는 이력을 남길 파일 */
+  const showFiles = (next: PracticeFile[], { kept }: { kept: KeptFiles }) => {
     if (kept !== "all") setBundleVersion((version) => version + 1);
     if (kept === "none") setWholeBundleVersion((version) => version + 1);
     setFiles(next);
     setRejection(null);
-    if (pendingSave.current !== null) clearTimeout(pendingSave.current.timer);
-    pendingSave.current = { files: next, timer: setTimeout(flushSave, SAVE_DELAY_MS) };
+  };
+
+  /** 주인의 조작으로 묶음이 바뀐다 — 화면에 곧바로, 저장은 늦춰서 */
+  const changeFiles = (next: PracticeFile[], keeps: { kept: KeptFiles }) => {
+    showFiles(next, keeps);
+    if (tabDraftRef.current !== null) tabDraftRef.current = { ...tabDraftRef.current, files: next, edited: true };
+    cancelPendingSave();
+    pendingSave.current = setTimeout(flushSave, SAVE_DELAY_MS);
   };
 
   /** 조작의 결과를 묶음에 — 어기면 묶음은 그대로이고 까닭만 알린다 */
@@ -410,6 +477,46 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
     setSelection(first === undefined ? null : { kind: "file", path: first });
   };
 
+  /** 통째로 바뀐 묶음에서 열 파일 — 열려 있던 경로가 있으면 그대로, 없으면 첫 파일 */
+  const openFileAmong = (next: readonly PracticeFile[]) => {
+    const current = openFileRef.current;
+    const keep = current?.kind === "file" && next.some((file) => file.path === current.path);
+    const nextOpen: OpenFile = keep ? current : next[0] === undefined ? null : { kind: "file", path: next[0].path };
+    setOpenFile(nextOpen);
+    setSelection(nextOpen);
+  };
+
+  /** 다른 탭의 글 · 남은 글을 가져온 결과를 그린다 — 가져오지 못했으면 쓰던 묶음 그대로 */
+  const showTaken = (step: TabDraftTake) => {
+    applyDraftStep(step);
+    if (step.taken === null) return;
+    cancelPendingSave();
+    showFiles(step.taken.files, { kept: "none" });
+    setDraftNotice(step.taken.notice);
+    openFileAmong(step.taken.files);
+  };
+
+  /** 두 코드 가운데 고른다 — 확인 창이 떠 있던 사이의 저장까지 보게, 확인 뒤 잠시 두었다가 그때의 저장소와 이 탭의 글로 한다 */
+  const chooseDraft = (choice: DraftChoice, action: "take" | "other") => {
+    if (pendingChoice.current !== null) return;
+    flushSave();   // 창이 떠 있는 동안 밀린 저장이 닫히자마자 옛 글을 보고 쓰지 않게
+    if (tabDraftRef.current === null) return;
+    const storage = browserStorage();
+    const asked = askedDraftOf(storage, tabDraftRef.current, choice);
+    const text = DRAFT_CHOICE_TEXT[choice];
+    if (!window.confirm(action === "take" ? text.takeConfirm : text.otherConfirm)) return;
+    pendingChoice.current = setTimeout(() => {
+      pendingChoice.current = null;
+      const tab = tabDraftRef.current;
+      if (tab === null) return;
+      if (choice === "leftover") {
+        if (action === "take") showTaken(takeLeftover(storage, tab, asked));
+        else applyDraftStep(dropLeftover(storage, tab, asked));
+      } else if (action === "take") showTaken(takeStoredDraft(storage, tab));
+      else applyDraftStep(keepTabDraft(storage, tab, asked));
+    }, CHOICE_DELAY_MS);
+  };
+
   /** 일하던 파일만 낸다 — 테스트 파일은 묶음에 없다(`fileBundle` 이 테스트 경로를 받지 않는다) */
   const submitFiles = () => {
     flushSave();
@@ -445,11 +552,7 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
     if (!window.confirm("쓰던 것을 버리고 이 제출의 파일로 바꿀까요?")) return;
     changeFiles(detail.files, { kept: "none" });
     setDraftNotice(null);
-    const keep = openFile?.kind === "file" && detail.files.some((file) => file.path === openFile.path);
-    const first = detail.files[0]?.path;
-    const next: OpenFile = keep ? openFile : first === undefined ? null : { kind: "file", path: first };
-    setOpenFile(next);
-    setSelection(next);
+    openFileAmong(detail.files);
     setView("code");
   };
 
@@ -618,8 +721,19 @@ export default function PracticeWorkspace({ problemPath }: PracticeWorkspaceProp
         </div>
       )}
 
-      {/* 저장되지 않는 것은 어느 칸을 보든 알아야 한다 — 칸들 아래의 제 줄에 */}
-      {isOwner && saveFailed && <p role="alert" className={`${styles.notice} ${styles.saveFailed}`}>{SAVE_FAILED_TEXT}</p>}
+      {/* 저장되지 않는 것과 고를 것은 어느 칸을 보든 알아야 한다 — 칸들 아래의 제 줄에 */}
+      {isOwner && (saveFailed || draftChoice !== null) && (
+        <div className={styles.saveNotices}>
+          {saveFailed && <p role="alert" className={`${styles.notice} ${styles.saveFailed}`}>{SAVE_FAILED_TEXT}</p>}
+          {draftChoice !== null && (
+            <div className={`${styles.notice} ${styles.draftChoice}`}>
+              <p role="alert">{DRAFT_CHOICE_TEXT[draftChoice].notice}</p>
+              <button type="button" className={styles.action} onClick={() => chooseDraft(draftChoice, "take")}>{DRAFT_CHOICE_TEXT[draftChoice].take}</button>
+              <button type="button" className={styles.action} onClick={() => chooseDraft(draftChoice, "other")}>{DRAFT_CHOICE_TEXT[draftChoice].other}</button>
+            </div>
+          )}
+        </div>
+      )}
       <PracticeDock view={shownView} fileCount={files.length} onPick={setView}
                     resultNote={hasResults ? resultNoteOf(submission) : null} />
     </div>
