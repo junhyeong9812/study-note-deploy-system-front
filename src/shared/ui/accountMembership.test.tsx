@@ -100,6 +100,10 @@ describe("'나' 탭의 깃 저장", () => {
     ["저장 중", on({ ...LINK, saving: true }), `${LINK_NAME} · 저장하는 중입니다.`],
     ["실패", on({ ...LINK, reason: "rate_limited", last_success_at: null }), `${LINK_NAME} · 저장하지 못했습니다. 아직 저장한 적이 없습니다.`],
     ["멈춤", on({ ...LINK, state: "stopped", reason: "became_public" }), `${LINK_NAME} · 저장이 멈췄습니다. 마지막 저장: 2026-12-26 05:00`],
+    ["이틀 넘음", on({ ...LINK, overdue: true }), `${LINK_NAME} · 이틀 넘게 저장되지 않았습니다. 마지막 저장: 2026-12-26 05:00`],
+    ["이틀 넘은 실패", on({ ...LINK, reason: "rate_limited", overdue: true }), `${LINK_NAME} · 이틀 넘게 저장되지 않았습니다. 마지막 저장: 2026-12-26 05:00`],
+    ["이틀 넘은 멈춤", on({ ...LINK, state: "stopped", reason: "became_public", overdue: true }), `${LINK_NAME} · 저장이 멈췄습니다. 이틀 넘게 저장되지 않았습니다. 마지막 저장: 2026-12-26 05:00`],
+    ["이틀 넘어 저장 중", on({ ...LINK, saving: true, overdue: true }), `${LINK_NAME} · 저장하는 중입니다.`],
   ])("켜져 있으면 링크와 마지막 저장의 상태 한 줄: %s", async (_label, answer, text) => {
     gitRecordAnswer = answer;
     const { panel } = await openMeTab();

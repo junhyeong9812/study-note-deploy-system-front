@@ -675,3 +675,102 @@ describe("늦게 온 답과 겹친 일", () => {
     expect(panel()).toHaveTextContent("로그인이 필요합니다");
   });
 });
+
+describe("하루 한 번 저장", () => {
+  const OVERDUE = "이틀 넘게 저장되지 않았습니다.";
+  const RETRIES = "자동으로 다시 저장합니다. 바로 하려면 '지금 저장'을 눌러 주세요.";
+  const RESUMES = "저장되면 하루 한 번 저장도 다시 이어집니다.";
+  /** 자동 저장이 있는 backend 의 연결 — 위의 LINK 에는 두 칸이 없다(옛 backend) */
+  const DAILY = { ...LINK, overdue: false, next_auto_save_at: "2026-12-26T20:00:00Z" };
+  const NOT_SCHEDULED = { ...DAILY, next_auto_save_at: null };
+  const factOf = (name: string) => screen.queryByText(name, { selector: "dt" })?.nextElementSibling?.textContent;
+
+  /** 까닭 | 앞 문장 | 저절로 다시 할 때 | 옛 backend | 멈췄을 때 */
+  const AGAIN = "잠시 뒤 '지금 저장'을 다시 눌러 주세요.";
+  const REASONS: [string, string, string, string, string][] = [
+    ["github_unavailable", "GitHub 에서 답을 받지 못해 저장하지 못했습니다.", RETRIES, AGAIN, AGAIN],
+    ["rate_limited", "GitHub 이 정한 요청 수를 넘어 저장하지 못했습니다.", RETRIES, "한 시간쯤 뒤 '지금 저장'을 다시 눌러 주세요.", "한 시간쯤 뒤 '지금 저장'을 다시 눌러 주세요."],
+    ["content_unavailable", "사이트가 노트를 읽지 못해 저장하지 못했습니다.", RETRIES, AGAIN, AGAIN],
+    ["storage_unavailable", "사이트가 학습 기록을 읽거나 쓰지 못해 저장하지 못했습니다.", RETRIES, AGAIN, AGAIN],
+    ["internal", "사이트 쪽 문제로 저장하지 못했습니다.", RETRIES, AGAIN, AGAIN],
+    ["branch_moved", "저장하는 동안 저장소에 다른 커밋이 올라와 저장하지 못했습니다.", RETRIES, AGAIN, AGAIN],
+    ["timed_out", "시간이 너무 오래 걸려 저장을 끝내지 못했습니다.", RETRIES, AGAIN, AGAIN],
+    ["interrupted", "저장하는 도중에 끊겨 끝났는지 확인하지 못했습니다.", RETRIES, AGAIN, AGAIN],
+    ["app_misconfigured", "사이트 쪽의 GitHub 설정이 잘못되어 저장하지 못했습니다.", "사이트에서 고치면 자동으로 다시 저장합니다.", "사이트에서 고칠 때까지는 저장되지 않습니다.", "사이트에서 고칠 때까지는 저장되지 않습니다."],
+    ["rejected", "GitHub 이 저장을 거절했습니다.", RETRIES, "저장소의 설정을 확인한 뒤 '지금 저장'을 다시 눌러 주세요.", "저장소의 설정을 확인한 뒤 '지금 저장'을 눌러 주세요."],
+  ];
+  it.each(REASONS.flatMap(([reason, happened, automatic, old, stopped]) => [
+    [reason, "연결됨", { ...DAILY, reason }, `${happened} ${automatic}`],
+    [reason, "연결됨 · 옛 backend", { ...LINK, reason }, `${happened} ${old}`],
+    [reason, "멈춤", { ...NOT_SCHEDULED, state: "stopped", reason }, `${happened} ${stopped}`],
+    [reason, "멈춤인데 시각이 온 답", { ...DAILY, state: "stopped", reason }, `${happened} ${stopped}`],
+  ] as const))("까닭 %s — %s: 저절로 다시 하는 연결에만 자동이라고 말한다", async (_reason, _label, link, text) => {
+    await open(on(link));
+    expect(screen.getByRole("alert").textContent).toBe(text);
+  });
+
+  it.each([
+    ["branch_protected", "규칙을 바꾼 뒤 '지금 저장'을 눌러 주세요."], ["path_conflict", "그것을 옮기거나 지운 뒤 '지금 저장'을 눌러 주세요."],
+    ["became_public", "공개로 두려면 다시 연결해 주세요."],
+  ])("고친 뒤 눌러야 하는 멈춤 %s 는 저장되면 자동 저장도 이어진다고 말한다", async (reason, todo) => {
+    await open(on({ ...NOT_SCHEDULED, state: "stopped", reason }));
+    expect(screen.getByRole("alert").textContent?.endsWith(`${todo} ${RESUMES}`)).toBe(true);
+  });
+
+  it.each(["installation_gone", "repository_gone", "permission_missing", "too_large", "tree_too_large", "brand_new"])(
+    "그 밖의 까닭 %s 는 자동 저장을 말하지 않는다", async (reason) => {
+      await open(on({ ...NOT_SCHEDULED, state: "stopped", reason }));
+      expect(screen.getByRole("alert")).not.toHaveTextContent(/자동|하루 한 번/);
+    });
+
+  it.each<[string, unknown, string | undefined]>([
+    ["앞날", DAILY, "2026-12-27 05:00 (한국 시간)"],
+    ["지금", { ...DAILY, next_auto_save_at: NOW.toISOString() }, "곧 합니다"],
+    ["지난 시각", { ...DAILY, next_auto_save_at: "2026-12-26T02:59:59Z" }, "곧 합니다"],
+    ["null", NOT_SCHEDULED, undefined],
+    ["옛 backend", LINK, undefined],
+    ["시각이 아닌 글", { ...DAILY, next_auto_save_at: "내일" }, undefined],
+    ["시각이 아닌 수", { ...DAILY, next_auto_save_at: 5 }, undefined],
+  ])("다음 자동 저장의 줄: %s", async (_label, link, text) => {
+    await open(on(link));
+    expect(factOf("다음 자동 저장")).toBe(text);
+    expect(factOf("마지막 저장")).toBe("2026-12-26 05:00 (한국 시간)");
+  });
+
+  it.each<[string, Record<string, unknown>, string]>([
+    ["까닭이 없으면 그것만", {}, OVERDUE],
+    ["다시 하는 까닭 앞에", { reason: "github_unavailable" }, `${OVERDUE} GitHub 에서 답을 받지 못해 저장하지 못했습니다. ${RETRIES}`],
+    ["멈춘 까닭 앞에", { state: "stopped", reason: "branch_protected", next_auto_save_at: null },
+      `${OVERDUE} 저장소의 기본 브랜치에 바로 쓸 수 없게 되어 있습니다(브랜치 보호나 서명 규칙). 규칙을 바꾼 뒤 '지금 저장'을 눌러 주세요. ${RESUMES}`],
+  ])("이틀 넘게 저장되지 않았음을 알림 하나로 말한다: %s", async (_label, changes, text) => {
+    await open(on({ ...DAILY, overdue: true, ...changes }));
+    expect(screen.getByRole("alert").textContent).toBe(text);
+  });
+
+  it.each<[string, unknown]>([
+    ["거짓", DAILY], ["옛 backend", LINK], ["참거짓이 아닌 글", { ...DAILY, overdue: "true" }], ["저장 중", { ...NOT_SCHEDULED, saving: true, overdue: true }],
+  ])("이틀 넘게라고 말하지 않는다: %s", async (_label, link) => {
+    await open(on(link));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(panel()).toHaveTextContent("octocat/study");
+  });
+
+  it("자동 저장을 기다리며 상태를 되묻지 않는다", async () => {
+    await open(on({ ...DAILY, next_auto_save_at: "2026-12-26T03:01:00Z", overdue: true, reason: "internal" }));
+    await settle(10 * 60_000);
+    expect(callsTo("")).toHaveLength(1);
+  });
+
+  it("연결하기 전에 하루 한 번 자동으로 저장함을 말한다", async () => {
+    await open();
+    expect(panel()).toHaveTextContent("연결하면 한 번 저장하고, 그 뒤에는 하루에 한 번(새벽 5시 무렵) 자동으로 저장합니다. '지금 저장'으로 바로 저장할 수도 있습니다.");
+  });
+
+  it.each([[false, true], [true, false]])("공개 저장소의 확인에만 새 답도 저절로 올라감을 말한다 — 비공개 %s", async (isPrivate, shown) => {
+    actionAnswers.check = () => succeeded({ repository: { ...REPOSITORY, private: isPrivate } });
+    await open();
+    await press("연결 확인");
+    const text = "연결해 두면 새로 쓴 답도 하루에 한 번 자동으로 올라갑니다. 연결을 끊으면 멈춥니다.";
+    expect(screen.getByRole("group", { name: "연결할 저장소 확인" }).textContent?.includes(text)).toBe(shown);
+  });
+});
