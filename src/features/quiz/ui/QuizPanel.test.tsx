@@ -506,6 +506,24 @@ describe("QuizPanel — 기록되지 않음", () => {
     for (const { name } of GRADE_BUTTONS) expect(screen.queryByRole("button", { name })).toBeNull();
     expect(screen.getByRole("button", { name: NEXT_BUTTON_NAME })).toBeEnabled();
   });
+
+  it("쓸 수 있는 양을 모두 썼으면 저절로 다시 내지 않고, 지우면 다시 쓸 수 있다고 알리며, 쓴 답과 정답은 보인다", async () => {
+    const { user, answerCalls } = renderQuiz({ questions: [questionsResponse()], answers: [notSavedAnswer("record_full")] });
+    await writeAndSubmit(user);
+    await expectAlert(/저장할 수 있는 양\(50MB\)을 모두 써서 저장하지 못했습니다\. '내 기록 지우기'로 지우면 다시 쓸 수 있습니다\./);
+    await settleNetwork();
+    expect(answerCalls()).toHaveLength(1);
+    expect(screen.getByRole("region", { name: "내 답" })).toHaveTextContent(answerBodyOf(answerCalls()[0]).answer);
+    expect(correctAnswerRegion()).toHaveTextContent(`${CORRECT_ANSWER_MARK}1`);
+  });
+
+  it.each(["brand_new_reason", "toString"])("모르는 까닭(%s)이 와도 빈 글자나 낱말을 보이지 않는다", async (reason) => {
+    const unknownReason = notSavedAnswer(reason as NotSavedReason);
+    const { user } = renderQuiz({ questions: [questionsResponse()], answers: [unknownReason, unknownReason] });
+    await writeAndSubmit(user);
+    await expectAlert(/기록되지 않았습니다 — 이번 답은 저장하지 못했습니다\. 정답은 아래에서/);
+    expect(pageText()).not.toMatch(/undefined|function|brand_new_reason/);
+  });
 });
 
 describe("QuizPanel — 그 밖의 갈래", () => {

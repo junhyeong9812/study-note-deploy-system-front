@@ -10,6 +10,7 @@ import { GRADE_CELLS, NO_CHANGES, questionCells, type QuestionCell, type RecordC
 import QuizOpinion from "./QuizOpinion";
 import { useQuizRecordReport } from "./QuizRecordContext";
 import { QUIZ_RECORDS_DELETED_EVENT } from "@/shared/ui/SiteFooter";
+import { RECORD_FULL_NOTICE } from "@/shared/lib/recordFull";
 import { isFocusLost, mayTakeFocus } from "@/shared/ui/mayTakeFocus";
 import NumberCell, { type NumberCellState } from "@/shared/ui/NumberCell";
 import button from "@/shared/ui/button.module.css";
@@ -26,7 +27,11 @@ const NOT_SAVED_REASON_TEXT: Record<NotSavedReason, string> = {
   storage_unavailable: "기록 저장소에 장애가 있습니다.",
   new_visitor_rate_limited: "지금 처음 오는 사람이 몰려 새 기록을 만들지 못했습니다.",
   daily_limit_reached: "하루에 낼 수 있는 답의 수에 닿았습니다.",
+  record_full: RECORD_FULL_NOTICE,
 };
+/** 새 backend 가 이 화면이 모르는 까닭을 보낼 수 있다 */
+const notSavedReasonText = (reason: string): string =>
+  Object.hasOwn(NOT_SAVED_REASON_TEXT, reason) ? NOT_SAVED_REASON_TEXT[reason as NotSavedReason] : "이번 답은 저장하지 못했습니다.";
 
 /** 칸의 상태마다의 낱말 — 범례의 차례 */
 const CELL_WORDS: ReadonlyArray<{ state: NumberCellState; word: string }> = [
@@ -69,7 +74,7 @@ function QuizProgress({ cells, known }: { cells: QuestionCell[]; known: boolean 
 /** 알림의 글 — backend 의 코드 · 까닭의 이름은 화면에 내지 않는다 */
 function noticeText(notice: QuizNotice, phase: QuizState["phase"]): string {
   switch (notice.kind) {
-    case "not_recorded": return `기록되지 않았습니다 — ${NOT_SAVED_REASON_TEXT[notice.reason]} 정답은 아래에서 볼 수 있습니다.`;
+    case "not_recorded": return `기록되지 않았습니다 — ${notSavedReasonText(notice.reason)} 정답은 아래에서 볼 수 있습니다.`;
     case "retry_later":
       return phase === "load_failed"
         ? "질문을 불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요."
