@@ -26,7 +26,7 @@ let replies: Record<string, SiteReply>;
 let calls: SiteCall[];
 
 beforeEach(() => {
-  replies = { [MESSAGES]: () => conversation(), [QUESTIONS]: () => answered(), "/api/account/me": () => envelope({ available: false, logged_in: false, login: null }) };
+  replies = { [MESSAGES]: () => conversation(), [QUESTIONS]: () => answered(), "/api/account/me": () => envelope({ available: true, logged_in: true, login: "learner" }) };
   ({ calls } = stubSiteFetch(new Proxy({}, { get: (_, path: string) => replies[path] })));
   vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
 });

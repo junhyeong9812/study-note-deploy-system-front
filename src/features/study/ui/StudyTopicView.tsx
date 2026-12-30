@@ -14,6 +14,8 @@ import {
 import {
   CONNECT_STEP, GRADE_WORDS, IntegrationPanel, QuestionText, QuizList, StageProgress, questionStep, type QuizActions, type SubmitOutcome,
 } from "./StudyRetrieval";
+import { useSuggestionRequests, type SuggestionScreen } from "@/features/study/lib/useSuggestionRequests";
+import { RECORD_FULL, RECORD_FULL_NOTICE } from "@/shared/lib/recordFull";
 import { sectionCell, workingSection } from "@/features/study/lib/sectionCells";
 import { nameWithoutNumber } from "@/features/learning/lib/topicCell";
 import NumberCell, { type NumberCellState } from "@/shared/ui/NumberCell";
@@ -60,9 +62,6 @@ const NOTICE = {
   answerSaved: "답을 저장했습니다 — 정답의 요소마다 내 답에 있는지 골라 확정해 주세요.",
   gaveUp: "포기했습니다 — 정답을 보이고 틀림으로 남깁니다.",
   connectionSaved: "연결 쓰기를 저장했습니다.",
-  suggestionWaiting: "Claude 가 내 답을 살피는 중입니다 — 기다리는 동안 먼저 골라도 됩니다.",
-  suggestionFilled: "Claude 의 제안을 채웠습니다 — 근거 구절을 살펴보고 확정해 주세요.",
-  suggestionFailed: "Claude 의 제안을 받지 못했습니다 — 요소마다 직접 골라 확정해 주세요.",
   reviewPending: "오늘 복습할 것이 남아 새 절을 열 수 없습니다 — 복습을 먼저 끝내 주세요. 쓰던 예측은 칸에 남겨 둡니다.",
 } as const;
 
@@ -123,6 +122,16 @@ function withSuggestion(data: StudyTopicData, name: string, attemptId: string, s
   const integration = data.integration ? { ...data.integration, quiz: apply(data.integration.quiz) } : undefined;
   return changed ? { ...data, sections, ...(integration ? { integration } : {}) } : data;
 }
+
+const SUGGESTIONS: SuggestionScreen<StudyTopicData> = {
+  path: "/api/study/suggestions",
+  read: studyTopicOf,
+  suggestionIn: (data, name) => {
+    const question = findQuestion(data, name)?.question;
+    return question?.state === "CONFIRM" ? question.suggestion : undefined;
+  },
+  withSuggestion,
+};
 
 /** 목차 — 열린 절은 제목의 링크, 제목을 받지 못한 절은 "절 N". 넓은 화면은 왼쪽 열에 늘 펴 있고(css), 좁은 화면은 아래 막대가 여는 시트다.
  *  처음은 접힘 — 서버의 HTML 부터 같다. 머리말은 넣지 않는다 */
@@ -318,7 +327,6 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
 
   // 제안의 응답이 올 때의 지금 상태 — 확정 뒤에 온 제안을 버리려고 본다
   const dataRef = useRef<StudyTopicData | null>(initialData);
-  const requestedSuggestions = useRef(new Set<string>());
   const [submittedAnswers, setSubmittedAnswers] = useState<Record<string, string>>({});
   const [contentChangedAttempts, setContentChangedAttempts] = useState<ReadonlySet<string>>(new Set());
   // 예측이 409 review_pending 을 받았다 — 다시 받지 않고(쓰던 예측 글을 지킨다) 오늘의 복습으로 가는 길을 보인다(S4 고침 1 의 10)
@@ -332,7 +340,7 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
     setSubmittedAnswers({});
     setContentChangedAttempts(new Set());
     setReviewPending(false);
-    requestedSuggestions.current = new Set();
+    forgetSuggestionRequests();
     void reloadAfterDeletion();
   });
 
@@ -343,6 +351,9 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
     setChatTarget((target) =>
       target !== null && next.sections.some((section) => !isClosedSection(section) && section.id === target.id) ? target : null);
   }, []);
+
+  const { suggestionRefusals, requestSuggestion, forgetSuggestionRequests } =
+    useSuggestionRequests(SUGGESTIONS, dataRef, deletionsRef, showData, setNotice);
 
   /** 지금 상태 — 받지 못했으면 null · 받는 사이에 기록을 지웠으면 "stale" */
   const loadTopic = useCallback(async (): Promise<StudyTopicData | null | "stale"> => {
@@ -435,6 +446,10 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
       }
       if (code === "daily_limit") setNotice(NOTICE.dailyLimit);
       else if (code === "invalid_request") setNotice(NOTICE.invalid);
+      else if (code === RECORD_FULL) {
+        setNotice(RECORD_FULL_NOTICE);
+        setFocusTarget("status");   // 알림 줄은 쪽의 머리에 있다 — 아래의 칸에서 내면 화면 밖이고, 다시 내도 풀리지 않는 까닭이라 꼭 보여야 한다
+      }
       else setNotice(NOTICE.retryLater);
       return code === "id_taken" ? "id_taken" : "failed";
     } finally {
@@ -451,37 +466,8 @@ export default function StudyTopicView({ topic, initialData }: StudyTopicViewPro
   const submitContrast = useCallback((body: Record<string, unknown>) =>
     submit("/api/study/contrasts", { ...body, topic }, (next) => ({ notice: NOTICE.contrastSaved, focus: focusTargetOf(next) })), [submit, topic]);
 
-  /** 채점 제안을 청한다(시도마다 한 번) — 기다리는 동안 알림 · 오면 그 시도가 아직 확정 전일 때만 얹는다(확정 뒤에 온 제안은 버린다).
-   *  실패(429 · 503 · 닿지 못함 · 꼴이 틀림 · `manual`)면 직접 고르기. 다른 내기와 겹쳐도 된다 — 기다리는 동안 골라 확정할 수 있다 */
-  const requestSuggestion = useCallback(async (name: string, attemptId: string) => {
-    if (requestedSuggestions.current.has(attemptId)) return;
-    requestedSuggestions.current.add(attemptId);
-    setNotice(NOTICE.suggestionWaiting);
-    let suggestion: StudySuggestion = { manual: true };
-    const deletionsWhenSent = deletionsRef.current;
-    try {
-      const response = await fetch("/api/study/suggestions", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ attempt_id: attemptId }),
-      });
-      const envelope = await response.json().catch(() => null);
-      const next = response.ok && envelope?.success === true ? studyTopicOf(envelope.data) : null;
-      const found = next === null ? null : findQuestion(next, name);
-      if (found?.question.state === "CONFIRM" && found.question.suggestion !== undefined) suggestion = found.question.suggestion;
-    } catch {
-      // 닿지 못함 — 직접 고르기
-    }
-    if (deletionsWhenSent !== deletionsRef.current) return;   // 이미 지운 시도의 제안
-    const current = dataRef.current;
-    if (current === null) return;
-    const merged = withSuggestion(current, name, attemptId, suggestion);
-    if (merged === current) return;
-    dataRef.current = merged;
-    setData(merged);
-    setNotice(suggestion.manual ? NOTICE.suggestionFailed : NOTICE.suggestionFilled);
-  }, [deletionsRef]);
-
   const quizActions: QuizActions = {
-    topic, saving, submittedAnswers, contentChangedAttempts, requestSuggestion,
+    topic, saving, submittedAnswers, contentChangedAttempts, requestSuggestion, suggestionRefusals,
     openHint: (body) => submit("/api/study/hints", { ...body, topic }, () => ({ notice: NOTICE.hintOpened, focus: null })),
     submitAnswer: async (body) => {
       const outcome = await submit("/api/study/answers", { ...body, topic },

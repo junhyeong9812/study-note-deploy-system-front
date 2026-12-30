@@ -105,7 +105,7 @@ describe("기록을 지우면", () => {
     await deleteRecords();
     await answerLate();
     expect(screen.getAllByRole("radio").every((radio) => !(radio as HTMLInputElement).checked)).toBe(true);
-    expect(screen.getByRole("status")).toHaveTextContent("기록을 지워");
+    expect(screen.getAllByRole("status")[0]).toHaveTextContent("기록을 지워");   // 쪽 머리의 알림 줄(뒤의 것은 확정 칸의 알림)
     expect(count(SUGGESTION)).toBe(1);
   });
 

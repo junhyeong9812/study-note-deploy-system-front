@@ -31,7 +31,7 @@ let reply: (response: Response) => void;
 beforeEach(() => {
   replies = {
     [MESSAGES]: () => conversation(), [QUESTIONS]: () => new Promise<Response>((resolve) => { reply = resolve; }),
-    "/api/account/me": () => accountReply({ kind: "anonymous" }),
+    "/api/account/me": () => accountReply({ kind: "member", login: "learner" }),
   };
   ({ calls } = stubSiteFetch(new Proxy({}, { get: (_, path: string) => replies[path] })));
   vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
@@ -60,11 +60,11 @@ const showTabAgain = async () => { act(() => { document.dispatchEvent(new Event(
 const answer = async (response: Response) => { await act(async () => reply(response)); await settle(); };
 
 describe("기다리는 사이 방문자가 바뀌면 앞사람의 것은 버린다", () => {
-  const logIn = async () => { replies["/api/account/me"] = () => accountReply({ kind: "member", login: "next" }); await showTabAgain(); };
+  const switchAccount = async () => { replies["/api/account/me"] = () => accountReply({ kind: "member", login: "next" }); await showTabAgain(); };
   const deleteRecords = async () => { act(() => { window.dispatchEvent(new Event(QUIZ_RECORDS_DELETED_EVENT)); }); await settle(); };
   it.each<[string, () => Promise<void>, () => Response]>([
-    ["로그인 · 답", logIn, () => answered()], ["로그인 · 저장되지 않은 답", logIn, () => answered({ saved: false })],
-    ["로그인 · 거절", logIn, () => rejection(429, "claude_busy")], ["기록 지우기 · 답", deleteRecords, () => answered({ saved: false })],
+    ["다른 계정으로 바뀜 · 답", switchAccount, () => answered()], ["다른 계정으로 바뀜 · 저장되지 않은 답", switchAccount, () => answered({ saved: false })],
+    ["다른 계정으로 바뀜 · 거절", switchAccount, () => rejection(429, "claude_busy")], ["기록 지우기 · 답", deleteRecords, () => answered({ saved: false })],
   ])("%s", async (_, change, response) => {
     await openPanel();
     ask("앞사람의 질문");
@@ -87,7 +87,7 @@ describe("기다리는 사이 방문자가 바뀌면 앞사람의 것은 버린�
     expect(screen.queryByText("늦게 온 답")).toBeNull();
   });
 
-  it("칸이 없는 쪽에 다녀오는 사이 로그인했으면 돌아와도 앞사람의 질문이 없다", async () => {
+  it("칸이 없는 쪽에 다녀오는 사이 다른 계정으로 바뀌었으면 돌아와도 앞사람의 질문이 없다", async () => {
     await openPanel();
     ask("앞사람의 질문");
     cleanup();
@@ -104,13 +104,13 @@ describe("기다리는 사이 방문자가 바뀌면 앞사람의 것은 버린�
     await answer(rejection(409, code));
     expect(input()).toHaveValue("다시 보낼 질문");
     expect(panelStatus()).not.toBeEmptyDOMElement();
-    // 그 뒤에 로그인 상태가 갱신돼도 남는다
+    // 그 뒤에 다른 계정인 것을 알게 돼도 남는다
     replies["/api/account/me"] = () => accountReply({ kind: "member", login: "next" });
     await showTabAgain();
     expect(input()).toHaveValue("다시 보낼 질문");
   });
 
-  it("로그인하지 않은 채 다른 탭에서 기록을 지웠으면(progress none) 받은 답이 모두 사라진다", async () => {
+  it("다른 탭에서 기록을 지웠으면(progress none) 받은 답이 모두 사라진다", async () => {
     await openPanel();
     ask("질문");
     await answer(answered({ saved: false }));
@@ -261,7 +261,7 @@ describe("보낼 때 누구인지 몰랐다", () => {
   it("보내기 직전에 다시 물어 알게 되면 그 사람과 견준다", async () => {
     replies["/api/account/me"] = unknown;
     await openPanel();
-    replies["/api/account/me"] = () => accountReply({ kind: "anonymous" });
+    replies["/api/account/me"] = () => accountReply({ kind: "member", login: "learner" });
     ask("질문");
     await settle();
     await answer(answered({ saved: false }));
@@ -370,11 +370,15 @@ describe("입력 칸", () => {
 describe("고지", () => {
   const footerText = () => screen.getByRole("contentinfo").textContent;
   it("칸이 서면 푸터의 저장 고지와 지우기 확인이 로드맵 대화를 말한다", async () => {
+    replies["/api/account/me"] = () => accountReply({ kind: "anonymous" });
     replies["/api/quiz/my-records"] = () => envelope({ quiz_attempts: 1, reading_marks: 0, chat_history: true });
     await openPanel();
     expect(footerText()).toContain("읽음 표시와 문서 질문 · 로드맵 대화를 서버에 저장합니다");
     fireEvent.click(screen.getByRole("button", { name: "내 기록 지우기" }));
     expect(await screen.findByText(/퀴즈 기록 1개와 문서 질문 · 로드맵 대화 이력을 지웁니다/)).toBeInTheDocument();
+  });
+  it("로그인한 사람의 질문 칸 아래에 Claude 에 보내는 것을 적는다", async () => {
+    await openPanel();
     expect(screen.getByText(/지금 경로의 주제마다의 상태와 답한 수 · 맞은 수/)).toBeInTheDocument();
   });
   it("꺼졌으면 지금의 글 그대로다", async () => {

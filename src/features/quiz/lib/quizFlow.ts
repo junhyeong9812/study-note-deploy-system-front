@@ -1,11 +1,13 @@
 /** 퀴즈 흐름의 상태 전이 — 화면(04c)이 쓴다. React 없이 도는 순수 전이 + 할 일(네트워크 호출)의 목록.
  * 꼴: `quizTransition(상태, 사건, 주입) → { 상태, 할 일[] }`. 할 일은 `runQuizEffect(할 일, api)` 가 돌려 다음 사건을 낸다.
  * 네트워크(`QuizApi`)와 시도 번호 만들기(`QuizFlowDeps.newAttemptId`)는 주입한다.
- * 되풀이는 두 가지뿐이고 한 번의 내기에 한 번까지다: `saved:false` 에는 같은 시도 번호로, `attempt_id_taken` 에는 새 번호로. */
+ * 되풀이는 두 가지뿐이고 한 번의 내기에 한 번까지다: `saved:false` 에는 같은 시도 번호로(총량이 찬 `record_full` 은 빼고 — 다시 내도 저장되지 않는다),
+ * `attempt_id_taken` 에는 새 번호로. */
+import { RECORD_FULL } from "@/shared/lib/recordFull";
 
 // ---- backend 계약(`/api/quiz/…` 응답의 data — backend QuizController 의 꼴 그대로) ----
 export type Grade = "CORRECT" | "PARTIAL" | "WRONG";
-export type NotSavedReason = "storage_unavailable" | "new_visitor_rate_limited" | "daily_limit_reached";
+export type NotSavedReason = "storage_unavailable" | "new_visitor_rate_limited" | "daily_limit_reached" | typeof RECORD_FULL;
 export type ProgressLoad = "none" | "loaded" | "unavailable";
 
 export interface QuestionStatus {
@@ -223,7 +225,7 @@ function onAnswerResponse(state: QuizState, response: QuizApiResponse, deps: Qui
   if (envelope.success) {
     const data = envelope.data as AnswerData;
     if (!data.saved) {
-      if (!state.resubmitted) return submit(state, state.attemptId!, true);
+      if (!state.resubmitted && data.not_saved_reason !== RECORD_FULL) return submit(state, state.attemptId!, true);
       const notice: QuizNotice = { kind: "not_recorded", reason: data.not_saved_reason ?? "storage_unavailable" };
       return stay({ ...state, phase: "reviewing", notice, answerResult: { saved: false, correctAnswer: data.correct_answer } });
     }

@@ -46,7 +46,7 @@ let unanswered: (() => void)[];
 beforeEach(() => {
   messagesReply = () => conversation();
   questionsReply = () => answered();
-  accountAnswer = () => accountReply();
+  accountAnswer = () => member("learner");   // 질문 칸은 로그인한 사람에게만 선다
   unanswered = [];
   vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
   ({ calls } = fakeFrontRoutes((call) => {
@@ -365,7 +365,6 @@ describe("기다리는 중에 화면을 떠났다", () => {
 
 describe("다른 탭에서 로그인 · 로그아웃했다", () => {
   const ACCOUNT_CHANGES: [string, Reply, Reply][] = [
-    ["로그인", loggedOut, () => member("second")],
     ["로그아웃", () => member("first"), loggedOut],
     ["다른 계정으로 바뀜", () => member("first"), () => member("second")],
   ];

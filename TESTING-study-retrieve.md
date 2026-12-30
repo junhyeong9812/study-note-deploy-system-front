@@ -24,11 +24,11 @@
 |---|---|
 | hints | `{ hint_id: UUID, topic, question: "Q1", draft }` |
 | answers | `{ attempt_id: UUID, topic, question, answer }` · 포기 `{ attempt_id, topic, question, give_up: true }`(answer 없음) |
-| suggestions | `{ attempt_id }` — 확정 칸이 서면(답의 응답이 CONFIRM 이고 저장된 `suggestion` 이 없으면) 한 번 |
+| suggestions | `{ attempt_id }` — 확정 칸이 서면(답의 응답이 CONFIRM 이고 저장된 `suggestion` 이 없으면) 한 번. 로그인하지 않은 것을 알면 청하지 않는다 |
 | confirmations | `{ attempt_id, elements: boolean[] }`(있음 = true) |
 | connections | `{ connection_id: UUID, topic, texts: string[] }` |
 
-제안의 실패: 429 · 503(봉투 `error.manual: true` — 있든 없든) · 닿지 못함 · 성공이지만 `suggestion.manual` → 직접 고르기. 오류 코드: `not_current` · `id_taken` · `content_changed` · `in_progress` · `daily_limit`.
+제안의 실패: 403 `login_required` · 409 · 429 · 503(봉투 `error.manual: true` — 있든 없든) · 닿지 못함 · 성공이지만 `suggestion.manual` → 직접 고르기. 오류 코드: `not_current` · `id_taken` · `content_changed` · `in_progress` · `daily_limit` · `daily_limit_all` · `limit_reached` · `busy` · `login_required` · `record_full`(글을 쓰는 POST). 까닭마다의 글은 `suggestionRefusal.ts` 의 표(`SuggestionRefusal.test.tsx`)이고, 저절로 다시 청하지 않는다 — `login_required` 로 거절된 시도만, 뒤에 로그인한 것을 알면 한 번 더 청한다(한 시도에 모두 둘까지).
 
 ## 화면 (`src/features/study/ui/StudyRetrieval.test.tsx` — `StudyTopicView` 안)
 
@@ -38,7 +38,7 @@
 | 힌트 보기 | 칸의 글이 공백을 뺀 10자 아래 · 마지막으로 힌트를 연 초안과 글이 같음 · 세 칸을 다 엶 → 잠김(셋째는 없어도 됨). 연 힌트들의 글이 보인다. 힌트를 연 뒤 칸의 글은 남는다 |
 | 답 내기 | 칸이 비면(공백뿐) 잠김 |
 | 포기 | 처음 누름은 요청 없이 button **"확인: 포기하고 정답 보기"** 를 보인다(그것으로 보낸다). DONE 의 `gave_up` 이면 글에 "포기" |
-| 확정 | heading "확정…" · 요소마다 **`radiogroup` 이름 = 요소의 글** · 그 안의 radio **"있음" · "없음"** · 근거 구절을 그 group 안의 글로 · button **"확정하기"**(모든 요소를 골라야) · 제안을 기다리는 동안 알림 "…살피는…" · 실패면 알림 "…직접 골라…" · 제안은 **학습자가 아직 고르지 않은 group 만** 채운다 · 저장된 `suggestion` 이 있으면(새로 고침) 그것으로 채운다 · 확정 뒤에 온 제안은 무시 |
+| 확정 | heading "확정…" · 요소마다 **`radiogroup` 이름 = 요소의 글** · 그 안의 radio **"있음" · "없음"** · 근거 구절을 그 group 안의 글로 · button **"확정하기"**(모든 요소를 골라야) · 제안을 기다리는 동안 알림 "…살피는…" · 실패면 까닭을 이 칸 안의 `role="status"` 에(요소의 바로 위 — 쪽 머리의 알림 줄에는 되풀이하지 않고 초점도 옮기지 않는다) · 제안은 **학습자가 아직 고르지 않은 group 만** 채운다 · 저장된 `suggestion` 이 있으면(새로 고침) 그것으로 채운다 · 확정 뒤에 온 제안은 무시 |
 | 결과 | heading "결과…" · 글 "맞음" / "부분" / "틀림" · RETRY 와 DONE 에 정답 글 · RETRY 에 button **"도움 없이 한 번 더"** |
 | 한 번 더 | 누르면 새 "내 답"(빈 칸) — **그 절의 화면에 정답 글 · 힌트 글 · "힌트 보기"가 없다** · 새 `attempt_id` |
 | 차례 | 절의 질문이 모두 DONE 이어야 다음 절(서버의 상태 그대로 그린다) |
