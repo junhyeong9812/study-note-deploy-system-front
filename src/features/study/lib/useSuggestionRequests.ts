@@ -2,7 +2,7 @@
 import { useCallback, useRef, useState, type RefObject } from "react";
 import { latestKnownAccount, refreshAccount, useLatestAccount, type Account } from "@/shared/lib/account";
 import type { StudySuggestion } from "./studyTopic";
-import { LOGIN_REQUIRED, suggestionRefusalOf } from "./suggestionRefusal";
+import { LOGIN_REQUIRED, mayAskAfterLogin, suggestionRefusalOf } from "./suggestionRefusal";
 
 const WAITING_NOTICE = "Claude 가 내 답을 살피는 중입니다 — 기다리는 동안 먼저 골라도 됩니다.";
 const FILLED_NOTICE = "Claude 의 제안을 채웠습니다 — 근거 구절을 살펴보고 확정해 주세요.";
@@ -38,7 +38,7 @@ export function useSuggestionRequests<Data>(
     const asked = askedRef.current.get(attemptId) ?? { requests: 0, refusal: null, busy: false };
     askedRef.current.set(attemptId, asked);
     const mayAsk = asked.refusal === null ? asked.requests === 0
-      : asked.refusal === LOGIN_REQUIRED && account?.kind === "member" && asked.requests < MAX_REQUESTS;
+      : mayAskAfterLogin(asked.refusal) && account?.kind === "member" && asked.requests < MAX_REQUESTS;
     if (asked.busy || !mayAsk) return;
 
     const deletionsWhenAsked = deletionsRef.current;
@@ -93,11 +93,11 @@ export function useSuggestionRequests<Data>(
         const { suggestion, refusal } = await ask(askingAs);
         const current = waitingScreen();
         if (current === null) return;
-        if (refusal === LOGIN_REQUIRED) {
+        if (mayAskAfterLogin(refusal)) {
           // 기다리는 사이 로그인한 것을 알았으면 바로 한 번 더. 아니면 로그인한 것을 알게 될 때 확정 칸이 다시 부른다
           askingAs = latestKnownAccount();
           if (askingAs?.kind === "member" && asked.requests < MAX_REQUESTS) continue;
-          refuse(LOGIN_REQUIRED);
+          refuse(refusal);
           return;
         }
         showData(screen.withSuggestion(current, question, attemptId, suggestion));
